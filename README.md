@@ -36,3 +36,31 @@ Ambos trabajan sobre esta carpeta. Una herramienta cambia la pantalla y la otra 
 **Encargo para Codex:** «Lee AGENTS.md y README.md. Implementa la siguiente pantalla de Visitante tomando como referencia su maqueta. Reutiliza los estilos. Si faltan datos de MONFERGRA, indícalo. Enséñame cómo probarla».
 
 **Encargo para Claude Code:** «Revisa la pantalla que acaba de cambiar Codex y compárala con la maqueta. Prueba la navegación, el teclado y cada error de formulario. Dime qué pasos seguiste, qué ocurrió y qué habría que corregir».
+
+## Avance del Controlador (Marcos) · 23/11
+
+Carpeta nueva `controlador/` (Node.js + Express). No se ha modificado nada de `vista/`.
+
+**Entorno**
+- XAMPP 8.2.12 (MariaDB 10.4.32) y Node.js LTS v26 instalados. Base `monfergra` con las 18 tablas del DBML v5 (copia local para ver el diagrama; el modelo oficial es el de Jose).
+- Apache sirve la vista en `http://localhost:8080` y reenvía `/api` al backend (puerto 3000).
+- Para arrancar el backend: `cd controlador`, copiar `.env.ejemplo` a `.env` y `npm install`, luego `npm run dev`. Servidor en `http://localhost:3000`.
+- Usuario de BD de la aplicación `monfergra_app` (script en `controlador/bd/usuario_local.sql`) y datos ficticios en `controlador/bd/semilla_local.sql`. Los importes de 50 € son de prueba hasta que Juan confirme los reales.
+
+**API disponible** (respuesta siempre `{ ok, data | error }`)
+| Método y ruta | Qué hace |
+|---|---|
+| `GET /api/servicios` | Catálogo desde la BD |
+| `GET /api/carrito` | Ver el carrito (sesión) |
+| `POST /api/carrito` | Añadir solicitud de presupuesto; valida en servidor |
+| `DELETE /api/carrito/:id` | Quitar una solicitud |
+
+Errores de validación: código 400 con `{ ok:false, error, campos:{ campo: "mensaje" } }`, para pintar cada mensaje junto a su campo.
+
+**Campos que espera el carrito:** `servicio_id`, `nombre`, `telefono`, `correo`, `localidad`, `descripcion`, `privacidad`. Las fotos aún no se envían.
+
+**Cómo adaptarlo a Modelo y Vista**
+- Jose: todo el SQL está en `controlador/modelos/`. Solo hay que cambiar el cuerpo de las funciones manteniendo nombres y lo que devuelven.
+- Juan: obligatorios, formatos y mensajes están en `controlador/validadores/solicitudPresupuesto.js`. Hay que acordar los nombres de campo y cómo enviar las fotos.
+
+**Pendiente:** pasar el carrito a `pedido` en la BD, conectar `vista.js` con la API (a acordar con Juan), pago, citas, roles y login.
