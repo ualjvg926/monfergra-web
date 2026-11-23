@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Piscinas · MONFERGRA</title><link rel="stylesheet" href="estilo.css"><script defer src="vista.js"></script>
+<header><strong>MONFERGRA</strong><nav><a href="#piscinas">Piscinas</a><a href="#carrito">Carrito (<span id="cantidad">0</span>)</a></nav></header>
+<main><section id="piscinas"><h1 tabindex="-1">Piscinas</h1><article><h2>Mantenimiento de piscinas</h2><a class="action" href="#presupuesto">Pedir presupuesto</a></article></section>
+<section id="presupuesto" hidden><a href="#piscinas">Piscinas</a> / Pedir presupuesto<h1 tabindex="-1">Pedir presupuesto</h1><p>Servicio elegido · Piscinas</p><form novalidate><div class="fields">
+<div><label for="nombre">Nombre y apellidos</label><input id="nombre" name="nombre" type="text" autocomplete="name" required aria-describedby="error-nombre"><small class="error" id="error-nombre"></small></div>
+<div><label for="telefono">Teléfono</label><input id="telefono" name="telefono" type="tel" autocomplete="tel" required aria-describedby="error-telefono"><small class="error" id="error-telefono"></small></div>
+<div><label for="correo">Correo</label><input id="correo" name="correo" type="email" autocomplete="email" required aria-describedby="error-correo"><small class="error" id="error-correo"></small></div>
+<div><label for="localidad">Localidad</label><input id="localidad" name="localidad" type="text" autocomplete="address-level2" required aria-describedby="error-localidad"><small class="error" id="error-localidad"></small></div>
+</div><label for="descripcion">Descripción de lo que necesita</label><textarea id="descripcion" name="descripcion" rows="4" required aria-describedby="error-descripcion"></textarea><small class="error" id="error-descripcion"></small>
+<label for="fotos">Adjuntar fotos (opcional)</label><input id="fotos" name="fotos" type="file" accept="image/*" multiple aria-describedby="error-fotos"><small class="error" id="error-fotos"></small>
+<label><input id="privacidad" name="privacidad" type="checkbox" required aria-describedby="error-privacidad"> Acepto la política de privacidad</label><small class="error" id="error-privacidad"></small>
+<button>Añadir al carrito</button></form></section>
+<section id="carrito" hidden><h1 tabindex="-1">Carrito</h1><div id="lista"></div><a href="#piscinas">Ver servicios</a></section></main>
+<footer>MONFERGRA S.L. · Roquetas</footer></html>
