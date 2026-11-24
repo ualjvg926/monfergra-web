@@ -1,7 +1,20 @@
 <!doctype html>
 <html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Panel de administración · MONFERGRA</title><link rel="stylesheet" href="estilo.css">
+<script defer src="admin.js"></script>
 <header><strong>MONFERGRA</strong><a href="index.html">Vista de visitante</a></header>
-<main><h1>Panel de administración</h1><p>Maqueta local del menú de administración.</p><div class="panel"><aside aria-label="Secciones del panel">
+<main><h1>Panel de administración</h1><p id="estado" role="status">Comprobando la sesión…</p>
+<button id="reintentar" hidden>Volver a conectar</button>
+<form id="acceso" hidden novalidate>
+<h2>Acceso de administración</h2>
+<label for="usuario">Usuario</label>
+<input id="usuario" name="usuario" autocomplete="username" required aria-describedby="error-usuario">
+<small class="error" id="error-usuario"></small>
+<label for="contrasena">Contraseña</label>
+<input id="contrasena" name="contrasena" type="password" autocomplete="current-password" required aria-describedby="error-contrasena">
+<small class="error" id="error-contrasena"></small>
+<button>Iniciar sesión</button></form>
+<section id="gestion" hidden><button id="salir">Cerrar sesión</button><div class="panel"><aside aria-label="Secciones del panel">
 <p>WhatsApp</p><details><summary>Presupuestos</summary><ul><li>Pendientes</li><li>Confirmar presupuesto</li><li>Buscador</li></ul></details>
 <details><summary>Contenidos</summary><ul><li>Obras publicadas</li><li>Alta de obra</li></ul></details><p>Encuestas</p>
-<details><summary>Históricos</summary><ul><li>Presupuestos</li><li>Pagos y compras</li></ul></details></aside><article><h2>Solicitudes pendientes</h2><p>Pendiente de conexión con el controlador.</p></article></div></main></html>
+<details><summary>Históricos</summary><ul><li>Presupuestos</li><li>Pagos y compras</li></ul></details></aside><article><h2>Solicitudes pendientes</h2>
+<button id="actualizar">Actualizar solicitudes</button><div id="lista"></div></article></div></section></main></html>
