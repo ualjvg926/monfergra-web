@@ -1,7 +1,18 @@
 <!doctype html>
-<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Piscinas · MONFERGRA</title><link rel="stylesheet" href="estilo.css"><script defer src="vista.js"></script>
-<header><strong>MONFERGRA</strong><nav><a href="#piscinas">Piscinas</a><a href="#carrito">Carrito (<span id="cantidad">0</span>)</a></nav></header>
-<main><section id="piscinas"><h1 tabindex="-1">Piscinas</h1><article><h2>Mantenimiento de piscinas</h2><a class="action" href="#presupuesto">Pedir presupuesto</a></article></section>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inicio · MONFERGRA</title><link rel="stylesheet" href="estilo.css"><script defer src="vista.js"></script>
+<header><a class="marca" href="#inicio">MONFERGRA</a>
+<nav aria-label="Menú principal"><a href="#empresa">Quiénes somos</a><a href="#obras">Obras y mantenimiento</a><a href="#piscinas">Piscinas</a><a href="#socorrismo">Socorrismo</a><a href="#opiniones">Opiniones y encuesta</a><a href="#contacto">Contacto</a><a href="#carrito">Carrito (<span id="cantidad">0</span>)</a></nav></header>
+<main><section id="inicio">
+<div class="portada" id="empresa"><div><h1 tabindex="-1">Cuidando tu comunidad como nuestra casa</h1><p>Trabajamos junto al cliente para mantener y dar una segunda vida a lo que es suyo.</p><a class="action" href="#servicios">Pedir presupuesto</a></div>
+<img src="imagenes/equipo.webp" alt="Reunión de trabajo" width="740" height="522"></div>
+<h2 id="servicios" tabindex="-1">Nuestros servicios</h2>
+<div class="servicios">
+<article id="obras"><img src="imagenes/obras.webp" alt="" width="460" height="302"><h3>Obras y mantenimiento</h3><p>Reformas, reparaciones y mantenimiento de edificios.</p></article>
+<article><img src="imagenes/piscinas.webp" alt="" width="460" height="302"><h3>Piscinas</h3><p>Mantenimiento de piscinas.</p><a href="#piscinas">Ver Piscinas →</a></article>
+<article id="socorrismo"><img src="imagenes/socorrismo.webp" alt="" width="460" height="302"><h3>Socorrismo</h3><p>Socorristas para piscinas.</p></article></div>
+<div class="bloques"><article id="opiniones"><h2>Lo que dicen nuestros clientes</h2><p>Aún no hay opiniones publicadas.</p></article>
+<article id="contacto"><h2>¿Hablamos?</h2><p>Para consultar el mantenimiento de tu piscina, cuéntanos qué necesitas.</p><a href="#presupuesto">Pedir presupuesto de piscinas →</a></article></div>
+</section><section id="piscinas" hidden><h1 tabindex="-1">Piscinas</h1><article><h2>Mantenimiento de piscinas</h2><a class="action" href="#presupuesto">Pedir presupuesto</a></article></section>
 <section id="presupuesto" hidden><a href="#piscinas">Piscinas</a> / Pedir presupuesto<h1 tabindex="-1">Pedir presupuesto</h1><p>Servicio elegido · Piscinas</p><form novalidate><div class="fields">
 <div><label for="nombre">Nombre y apellidos</label><input id="nombre" name="nombre" type="text" autocomplete="name" required aria-describedby="error-nombre"><small class="error" id="error-nombre"></small></div>
 <div><label for="telefono">Teléfono</label><input id="telefono" name="telefono" type="tel" autocomplete="tel" required aria-describedby="error-telefono"><small class="error" id="error-telefono"></small></div>

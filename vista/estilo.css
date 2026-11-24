@@ -15,3 +15,16 @@ button, .action { display: inline-block; margin-block: 1rem; border: 0; border-r
 details { margin: .7rem 0; }
 summary { cursor: pointer; }
 @media (max-width: 42rem) { .fields, .panel { grid-template-columns: 1fr; } }
+.marca { font-weight: 800; text-decoration: none; }
+header nav { justify-content: flex-start; font-size: .9rem; }
+.portada, .bloques, .servicios { display: grid; gap: 1.25rem; }
+.portada, .bloques { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.portada { align-items: center; margin-bottom: 2rem; }
+.portada h1 { margin: 0; }
+#inicio img { display: block; width: 100%; height: auto; }
+.servicios { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.servicios article, .bloques article { padding: 1rem; }
+.servicios h3 { margin-bottom: 0; }
+.bloques { margin-top: 2rem; }
+.bloques h2 { font-size: 1.2rem; }
+@media (max-width: 44rem) { .portada, .bloques, .servicios { grid-template-columns: 1fr; } }

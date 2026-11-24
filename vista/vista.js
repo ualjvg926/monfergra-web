@@ -51,7 +51,14 @@ function showPage() {
   const page = sections.find(section => '#' + section.id === location.hash) || sections[0];
   for (const section of sections) section.hidden = section !== page;
   document.title = page.querySelector('h1').textContent + ' · MONFERGRA';
-  page.querySelector('h1').focus();
+  const target = document.getElementById(location.hash.slice(1));
+  if (target && target !== page && page.contains(target)) {
+    target.tabIndex = -1;
+    target.focus();
+    target.scrollIntoView();
+  } else {
+    page.querySelector('h1').focus();
+  }
 }
 
 form.addEventListener('input', event => {
