@@ -1,4 +1,4 @@
-const form = document.querySelector('form');
+const forms = document.querySelectorAll('form[data-servicio]');
 const requests = [];
 const messages = {
   nombre: 'Escribe tu nombre y apellidos.',
@@ -7,19 +7,22 @@ const messages = {
   localidad: 'Escribe la localidad del servicio.',
   descripcion: 'Cuéntanos qué necesitas para poder preparar el presupuesto.',
   privacidad: 'Acepta la política de privacidad para continuar.',
+  direccion_piscina: 'Indica la dirección de la piscina.',
+  fecha_inicio: 'Elige la fecha de inicio.',
+  fecha_fin: 'Elige una fecha final igual o posterior al inicio.',
+  horario: 'Indica el horario para el que necesitas socorrista.',
   fotos: 'Elige archivos de imagen para adjuntar las fotos.'
 };
 
 function validate(field) {
   let valid = field.checkValidity();
   if (field.required && field.type !== 'checkbox') valid = valid && Boolean(field.value.trim());
-  if (field.id === 'telefono') {
-    const digits = field.value.replace(/[\s().-]/g, '');
-    valid = /^\+?\d{7,15}$/.test(digits);
-  }
-  if (field.id === 'fotos') valid = [...field.files].every(file => file.type.startsWith('image/'));
+  if (field.name === 'telefono') valid = /^\+?[\d ]{9,15}$/.test(field.value.trim()) && /\d{9,15}/.test(field.value.replace(/ /g, ''));
+  if (field.name === 'correo') valid = valid && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(field.value.trim());
+  if (field.name === 'fecha_fin') valid = valid && field.value >= field.form.elements.fecha_inicio.value;
+  if (field.name === 'fotos') valid = [...field.files].every(file => file.type.startsWith('image/'));
   field.setAttribute('aria-invalid', String(!valid));
-  document.getElementById('error-' + field.id).textContent = valid ? '' : messages[field.id];
+  document.getElementById('error-' + field.id).textContent = valid ? '' : messages[field.name];
   return valid;
 }
 
@@ -31,9 +34,11 @@ function drawCart() {
   for (const request of requests) {
     const row = document.createElement('article');
     const title = document.createElement('h2');
-    title.textContent = 'Solicitud de piscinas';
+    title.textContent = 'Solicitud de ' + request.get('servicio');
     const detail = document.createElement('p');
-    detail.textContent = request.get('localidad') + ' · ' + request.get('descripcion');
+    detail.textContent = request.has('direccion_piscina')
+      ? [request.get('direccion_piscina'), request.get('fecha_inicio'), request.get('fecha_fin'), request.get('horario')].join(' · ')
+      : request.get('localidad') + ' · ' + request.get('descripcion');
     const remove = document.createElement('button');
     remove.textContent = 'Quitar solicitud';
     remove.onclick = () => {
@@ -61,18 +66,23 @@ function showPage() {
   }
 }
 
-form.addEventListener('input', event => {
-  if (event.target.getAttribute('aria-invalid') === 'true') validate(event.target);
-});
-form.addEventListener('submit', event => {
-  event.preventDefault();
-  const invalid = [...form.querySelectorAll('input, textarea')].filter(field => !validate(field));
-  if (invalid.length) return invalid[0].focus();
-  requests.push(new FormData(form));
-  form.reset();
-  drawCart();
-  location.hash = 'carrito';
-});
+for (const form of forms) {
+  form.addEventListener('input', event => {
+    if (event.target.name === 'fecha_inicio' && form.elements.fecha_fin.value) validate(form.elements.fecha_fin);
+    if (event.target.getAttribute('aria-invalid') === 'true') validate(event.target);
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const invalid = [...form.querySelectorAll('input, textarea')].filter(field => !validate(field));
+    if (invalid.length) return invalid[0].focus();
+    const request = new FormData(form);
+    request.set('servicio', form.dataset.servicio);
+    requests.push(request);
+    form.reset();
+    drawCart();
+    location.hash = 'carrito';
+  });
+}
 window.addEventListener('hashchange', showPage);
 drawCart();
 showPage();

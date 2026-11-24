@@ -14,3 +14,7 @@ Revisé las directrices de Marcos. Para probar la vista con datos necesito el ba
 
 ## 24 de noviembre de 2026 · Inicio del visitante
 Con ayuda de Codex trasladé la portada de la diapositiva 19 al navegador. Reutilicé las cuatro imágenes de la maqueta, el titular y las tarjetas de servicios. El botón principal lleva a elegir servicio y Piscinas continúa hasta su formulario. Las entradas de menú sin página propia apuntan a bloques de Inicio. Quedan pendientes las fichas completas, la encuesta, los datos de contacto y los destacados gestionados por Administración. En Edge se comprobó la carga de las cuatro imágenes, el recorrido Inicio → servicios → Piscinas → presupuesto y los seis avisos al enviar vacío.
+
+## 24 de noviembre de 2026 — Solicitudes de los tres servicios
+Con ayuda de Codex se ampliaron las tarjetas de Obras y Socorrismo y sus recorridos al carrito tomando como referencia las diapositivas 20–22, los datos ficticios y el validador de presupuestos. Cada servicio conserva su propio borrador. Socorrismo incluye dirección de la piscina, fechas, horario y observaciones opcionales. Se considera válido que inicio y fin coincidan. El importe queda pendiente de confirmación.
+En una copia temporal de la vista se probó con Edge el envío vacío de los tres formularios, la corrección de un intervalo invertido, la incorporación de tres solicitudes y la retirada de una. JavaScript pasó la comprobación de sintaxis. Pendientes: galerías con trabajos identificados, conexión con el controlador y comprobación con base real.

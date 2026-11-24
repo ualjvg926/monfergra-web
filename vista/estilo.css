@@ -28,3 +28,4 @@ header nav { justify-content: flex-start; font-size: .9rem; }
 .bloques { margin-top: 2rem; }
 .bloques h2 { font-size: 1.2rem; }
 @media (max-width: 44rem) { .portada, .bloques, .servicios { grid-template-columns: 1fr; } }
+.foto-servicio { display: block; width: 100%; max-width: 40rem; height: auto; }
