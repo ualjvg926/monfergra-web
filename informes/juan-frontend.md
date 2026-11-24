@@ -1,0 +1,11 @@
+# Informe individual de Juan · Vista de MONFERGRA
+
+## 23 de noviembre de 2026 · Primera demostración
+Mi responsabilidad es preparar las pantallas de Visitante y Administración. Con ayuda de Codex, partí de la propuesta aprobada y de la maqueta de Piscinas para preparar el recorrido de solicitud de presupuesto en HTML, CSS y JavaScript. Se incluyeron los campos de contacto, localidad, descripción, fotos opcionales y aceptación de privacidad.
+
+La vista muestra el error junto al campo y conserva los datos al corregirlo. Codex probó en Edge el envío vacío (seis avisos), el teléfono y el correo incorrectos (dos avisos), la corrección, la incorporación al carrito y la retirada de la solicitud. El carrito es local y se vacía al recargar. Queda por acordar con el equipo la validación definitiva y el envío al controlador.
+
+También se preparó el menú lateral desplegable de Administración. El acceso y la gestión de solicitudes quedan pendientes. Se creó el repositorio del equipo y se guardaron las instrucciones de trabajo para Codex y Claude Code. Referencia de la primera versión en Git: 81a5618.
+
+## 24 de noviembre de 2026 · Preparación del entorno
+Se abrió este informe para registrar mi parte del proyecto. La revisión local encontró Node.js y npm. XAMPP no apareció en la ruta habitual ni entre los programas consultados. La vista actual se puede probar abriendo vista/index.html. Para comprobar la configuración común con mis compañeros falta recibir sus instrucciones de XAMPP.
