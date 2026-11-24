@@ -1,6 +1,6 @@
 # MONFERGRA · Tecnologías Web
 
-Abre vista/index.html con doble clic. La primera prueba cubre Piscinas → Pedir presupuesto → Carrito. El carrito vive en la pestaña y se vacía al recargar. Usa datos de prueba. Para revisar la estructura del panel abre vista/admin.html.
+La entrega actual y las pruebas están en [Entrega del frontend de fase 1](informes/entrega-frontend-fase1.md). La demo empieza en vista/index.html y el panel ficticio en vista/admin.html?demo=1. El controlador sirve las dos páginas desde el mismo origen.
 
 ## Qué construimos
 

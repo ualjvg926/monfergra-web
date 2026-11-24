@@ -7,6 +7,7 @@ const actualizar = document.querySelector('#actualizar');
 const salir = document.querySelector('#salir');
 
 async function api(ruta, metodo = 'GET', datos) {
+  if (demo) return respuestaDemo(ruta, datos);
   const respuesta = await fetch('/api/' + ruta, {
     method: metodo,
     cache: 'no-store',
@@ -126,15 +127,17 @@ async function abrirPanel() {
   acceso.reset();
   acceso.hidden = true;
   gestion.hidden = false;
+  cambiarPanel('pendientes', 'Pendientes');
   estado.textContent = '';
   actualizar.focus();
   await cargar();
+  if (demo) estado.textContent = 'Panel de demostración con datos ficticios.';
 }
 
 async function iniciar() {
   reintentar.hidden = true;
   try {
-    if (location.protocol === 'file:') throw new Error();
+    if (!demo && location.protocol === 'file:') throw new Error();
     const sesion = await api('auth/yo');
     if (sesion.rol === 'administrador') await abrirPanel();
     else { mostrarAcceso(); estado.textContent = 'Accede con una cuenta de administración.'; }

@@ -25,3 +25,6 @@ Una prueba en Edge con respuestas simuladas comprobó el acceso vacío, la entra
 
 ## 24 de noviembre de 2026 — Galerías de los servicios
 Se añadieron con ayuda de Codex las galerías de Obras y Piscinas según las diapositivas 20 y 21. Se extrajeron las fotografías de las dos maquetas, incluida la repetida en Piscinas. El visitante puede volver al servicio o continuar al presupuesto correspondiente. Se verificaron los enlaces y la integridad de las doce imágenes mostradas. La prueba automática en Edge móvil no produjo un resultado concluyente. Faltan los títulos y años reales de los trabajos.
+
+## Entrega de la vista de fase 1
+Con ayuda de Codex se ampliaron las pantallas públicas, el carrito conectado, el pago de prueba y las herramientas de Administración. El contrato del controlador, las pruebas realizadas en Edge con datos ficticios y las integraciones pendientes se recogen en entrega-frontend-fase1.md. No se verificó el circuito completo con MariaDB ni se realizó ningún cobro.
