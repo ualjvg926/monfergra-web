@@ -6,6 +6,7 @@ module.exports = mysql.createPool({
   user: process.env.BD_USUARIO,
   password: process.env.BD_CLAVE,
   database: process.env.BD_NOMBRE,
+  dateStrings: true, // fechas como texto 'YYYY-MM-DD HH:mm:ss', sin conversiones de zona horaria
   waitForConnections: true,
   connectionLimit: 10
 });
