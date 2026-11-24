@@ -22,3 +22,6 @@ En una copia temporal de la vista se probó con Edge el envío vacío de los tre
 ## 24 de noviembre de 2026 — Administración y solicitudes
 Con ayuda de Codex se conectó la vista admin.html con las rutas existentes de sesión, listado de pendientes y confirmación. Presupuesto solicita fecha y hora; socorrismo se confirma sin visita. El panel comunica los errores del controlador y permite actualizar el listado y cerrar sesión.
 Una prueba en Edge con respuestas simuladas comprobó el acceso vacío, la entrada al panel, la fecha obligatoria, la retirada de ambas solicitudes tras la confirmación y el cierre de sesión. Se verificó la sintaxis del JavaScript. Queda probar con el controlador y MariaDB en el entorno del equipo. Para abrir el panel real, arrancar el controlador y acceder a /admin.html en su mismo servidor.
+
+## 24 de noviembre de 2026 — Galerías de los servicios
+Se añadieron con ayuda de Codex las galerías de Obras y Piscinas según las diapositivas 20 y 21. Se extrajeron las fotografías de las dos maquetas, incluida la repetida en Piscinas. El visitante puede volver al servicio o continuar al presupuesto correspondiente. Se verificaron los enlaces y la integridad de las doce imágenes mostradas. La prueba automática en Edge móvil no produjo un resultado concluyente. Faltan los títulos y años reales de los trabajos.

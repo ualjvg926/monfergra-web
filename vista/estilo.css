@@ -30,3 +30,5 @@ header nav { justify-content: flex-start; font-size: .9rem; }
 @media (max-width: 44rem) { .portada, .bloques, .servicios { grid-template-columns: 1fr; } }
 .foto-servicio { display: block; width: 100%; max-width: 40rem; height: auto; }
 [hidden] { display: none !important; }
+.galeria { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 1rem; }
+.galeria img { width: 100%; height: auto; display: block; }
