@@ -9,3 +9,5 @@ También se preparó el menú lateral desplegable de Administración. El acceso 
 
 ## 24 de noviembre de 2026 · Preparación del entorno
 Se abrió este informe para registrar mi parte del proyecto. La revisión local encontró Node.js y npm. XAMPP no apareció en la ruta habitual ni entre los programas consultados. La vista actual se puede probar abriendo vista/index.html. Para comprobar la configuración común con mis compañeros falta recibir sus instrucciones de XAMPP.
+
+Revisé las directrices de Marcos. Para probar la vista con datos necesito el backend en marcha. Para reproducir el entorno completo se propone XAMPP 8.2.x con MariaDB 10.4.32 y PHP 8.2, base monfergra en utf8mb4, tablas InnoDB, puerto 3306 y usuario monfergra_app limitado a esa base. Mi Node es v22.20.0. Falta confirmar la versión LTS común y recibir los dos scripts SQL de Jose y la plantilla de Marcos. Ajusté Git para admitir .env.ejemplo y seguir excluyendo .env.
