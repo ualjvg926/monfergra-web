@@ -37,30 +37,56 @@ Ambos trabajan sobre esta carpeta. Una herramienta cambia la pantalla y la otra 
 
 **Encargo para Claude Code:** «Revisa la pantalla que acaba de cambiar Codex y compárala con la maqueta. Prueba la navegación, el teclado y cada error de formulario. Dime qué pasos seguiste, qué ocurrió y qué habría que corregir».
 
-## Avance del Controlador (Marcos) · 23/11
+## Controlador (Marcos) · estado a 26/11
 
-Carpeta nueva `controlador/` (Node.js + Express). No se ha modificado nada de `vista/`.
+Carpeta `controlador/` (Node.js + Express, JavaScript). No se ha modificado nada de `vista/`. Informe detallado: `informes/marcos-controlador.md`.
 
 **Entorno**
-- XAMPP 8.2.12 (MariaDB 10.4.32) y Node.js LTS v26 instalados. Base `monfergra` con las 18 tablas del DBML v5 (copia local para ver el diagrama; el modelo oficial es el de Jose).
-- Apache sirve la vista en `http://localhost:8080` y reenvía `/api` al backend (puerto 3000).
-- Para arrancar el backend: `cd controlador`, copiar `.env.ejemplo` a `.env` y `npm install`, luego `npm run dev`. Servidor en `http://localhost:3000`.
-- Usuario de BD de la aplicación `monfergra_app` (script en `controlador/bd/usuario_local.sql`) y datos ficticios en `controlador/bd/semilla_local.sql`. Los importes de 50 € son de prueba hasta que Juan confirme los reales.
+- Configuración común: XAMPP 8.2.x (MariaDB 10.4.32), base `monfergra` en `utf8mb4`, tablas InnoDB, puerto 3306, usuario `monfergra_app` limitado a esa base, y la misma versión LTS de Node.js.
+- Arrancar: `cd controlador`, copiar `.env.ejemplo` a `.env`, `npm install` y `npm run dev`. Servidor en `http://localhost:3000` (sirve la API y `vista/`).
+- Base de datos local: crear las tablas con el script de Jose (o desde el DBML v5) y cargar, en este orden, `controlador/bd/usuario_local.sql`, `semilla_local.sql`, `semilla_admin_local.sql`, `semilla_solicitudes_local.sql` y `semilla_chat_local.sql`. Son **datos ficticios solo para desarrollo** (importes de 50 €, administrador de prueba): hay que cambiarlos antes de producción.
+- Pasarela de pago: `PASARELA=simulada` en `.env` (solo desarrollo). Sin ella, o con `NODE_ENV=production`, `POST /api/pagos` responde 501.
 
-**API disponible** (respuesta siempre `{ ok, data | error }`)
-| Método y ruta | Qué hace |
-|---|---|
-| `GET /api/servicios` | Catálogo desde la BD |
-| `GET /api/carrito` | Ver el carrito (sesión) |
-| `POST /api/carrito` | Añadir solicitud de presupuesto; valida en servidor |
-| `DELETE /api/carrito/:id` | Quitar una solicitud |
+**Estructura (MVC)**: `rutas/` (mapa de la API), `controladores/` (lógica), `modelos/` (**todo el SQL**), `validadores/` (reglas y mensajes), `logica/` (importes y ofertas), `almacen/` (fotos), `middleware/` (permisos y frenos).
 
-Errores de validación: código 400 con `{ ok:false, error, campos:{ campo: "mensaje" } }`, para pintar cada mensaje junto a su campo.
+**Respuestas**: siempre `{ ok, data }` o `{ ok:false, error, campos? }`. Errores de validación: 400 con `campos: { campo: "mensaje" }`.
 
-**Campos que espera el carrito:** `servicio_id`, `nombre`, `telefono`, `correo`, `localidad`, `descripcion`, `privacidad`. Las fotos aún no se envían.
+**API disponible**
 
-**Cómo adaptarlo a Modelo y Vista**
-- Jose: todo el SQL está en `controlador/modelos/`. Solo hay que cambiar el cuerpo de las funciones manteniendo nombres y lo que devuelven.
-- Juan: obligatorios, formatos y mensajes están en `controlador/validadores/solicitudPresupuesto.js`. Hay que acordar los nombres de campo y cómo enviar las fotos.
+| Método y ruta | Quién | Qué hace |
+|---|---|---|
+| `GET /api/servicios` | Público | Catálogo |
+| `GET/POST /api/carrito`, `DELETE /api/carrito/:id` | Público | Carrito en sesión (presupuesto y socorrismo; aplica la oferta vigente) |
+| `POST /api/carrito/:id/fotos` | Público | 1 a 5 fotos (JPG, PNG, WebP, 5 MB) solo en presupuestos; `multipart`, campo `fotos` |
+| `POST /api/pedidos`, `GET /api/pedidos/:id` | Público | Convierte el carrito en pedido (`titular`, `domicilio`, `emailfactura`, `nif?`) |
+| `POST /api/pagos`, `GET /api/pagos/:id` | Público | Pago simulado (`pedido_id`, `resultado?`); rechazado se puede reintentar |
+| `POST /api/contacto` | Público | `nombre`, `contacto`, `mensaje` |
+| `POST /api/encuestas`, `GET /api/encuestas/resumen`, `GET /api/encuestas/publicadas` | Público | Valoración, nota media y opiniones publicadas |
+| `GET /api/ofertas/activas` | Público | Ofertas vigentes con el importe ya descontado |
+| `GET /api/obras?servicio=` | Público | Obras realizadas con URLs de fotos (`/api/obras/imagenes/...`) |
+| `GET/POST /api/chat/mensajes` | Público | Chat interno del visitante (por sesión) |
+| `POST /api/auth/admin/login`, `POST /api/auth/logout`, `GET /api/auth/yo` | Todos | Sesión y rol |
+| `GET /api/admin/solicitudes?estado=&q=`, `PATCH /api/admin/solicitudes/:id/confirmar` | Admin | Pendientes, buscador y confirmación de cita |
+| `GET /api/admin/chats`, `GET/POST /api/admin/chats/:id/mensajes` | Admin | Chat interno con no leídos |
+| `GET /api/admin/contactos`, `PATCH /api/admin/contactos/:id/respondido` | Admin | Mensajes de contacto |
+| `GET /api/admin/encuestas`, `PATCH /api/admin/encuestas/:id` | Admin | Interruptor «En inicio» (`publicada`) |
+| `GET/POST /api/admin/ofertas`, `PUT /:id`, `PATCH /:id/activa`, `DELETE /:id` | Admin | Gestión de ofertas |
+| `GET/POST /api/admin/obras` (`multipart`), `PUT /:id`, `DELETE /:id` | Admin | Gestión de obras con fotos |
+| `GET /api/admin/historicos/presupuestos`, `GET /api/admin/historicos/pagos` | Admin | Históricos con `estado`, `q`, `desde`, `hasta`, `limite`, `offset` |
 
-**Pendiente:** pasar el carrito a `pedido` en la BD, conectar `vista.js` con la API (a acordar con Juan), pago, citas, roles y login.
+**Para Juan: nombres de campo de la API**
+- Contacto: `remitente` pasa a `nombre`, `respuesta` a `contacto`, `consulta` a `mensaje`.
+- Encuesta: `nota` pasa a `puntuacion` y hace falta un desplegable de servicio (`servicio_id`, obligatorio en la base de datos).
+- Carrito: se crea la línea con `POST /api/carrito` (JSON) y las fotos se envían después a `/api/carrito/:id/fotos`.
+- Pago: el carrito se vacía al crear el pedido. Si el pago falla, se reintenta sobre el mismo `pedido_id`.
+- Fecha de inicio de Socorrismo: el servidor no admite fechas anteriores a hoy.
+
+**Para Jose**
+- Todo el SQL está en `controlador/modelos/`; basta sustituir el cuerpo de las funciones manteniendo lo que reciben y devuelven (está documentado al inicio de cada archivo).
+- Cambios que pedimos al modelo: `obra_realizada.destacada` (obras destacadas del inicio), `documento.emitido_por` nullable (factura automática), un campo para adjuntos en `mensaje_chat`, teléfono en `conversacion` y un campo de técnico en la cita.
+
+**Pendiente**
+- Correo de confirmación de cita y generación de PDF (valores añadidos, por decidir).
+- Login, registro y «Mi área» del cliente (fase 2).
+- Pasarela de pago real y despliegue.
+- Decisiones del equipo: si la nota media cuenta todas las valoraciones o solo las publicadas, y cuáles son los tres valores añadidos.

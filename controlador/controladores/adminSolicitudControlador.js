@@ -4,12 +4,12 @@ const { exito, fallo, invalido } = require('../respuestas');
 
 const ESTADOS = ['pendiente', 'confirmada', 'rechazada', 'completada'];
 
-// GET /api/admin/solicitudes?estado=pendiente
+// GET /api/admin/solicitudes?estado=pendiente&q=texto   (q: nº, nombre, correo, teléfono o localidad)
 exports.listar = async (req, res) => {
   try {
     const estado = req.query.estado || 'pendiente';
     if (!ESTADOS.includes(estado)) return invalido(res, { estado: 'Estado no válido.' });
-    exito(res, await solicitudes.listarPorEstado(estado));
+    exito(res, await solicitudes.listarPorEstado(estado, String(req.query.q ?? '').trim().slice(0, 100)));
   } catch (e) { console.error(e); fallo(res, 'No se pudieron leer las solicitudes'); }
 };
 

@@ -1,0 +1,54 @@
+// MODELO de pago. Único sitio con SQL de pagos. Si Jose cambia el modelo, solo se sustituye
+// el cuerpo de estas funciones manteniendo lo que reciben y devuelven:
+//   registrar({ pedidoId, importe, numeroOperacion, estado }) -> pago | null
+//     Transacción con el pedido bloqueado. Devuelve null si el pedido NO está 'pendiente_pago'
+//     (ya pagado o cancelado). Si estado = 'aceptado', el pedido pasa a 'pagado'.
+//   buscarPorId(id) -> { id, pedido_id, numero_operacion, importe, fecha, estado, pedido_estado } | null
+const bd = require('./conexion');
+
+const SELECT = `
+  SELECT p.id, p.pedido_id, p.numero_operacion, p.importe, p.fecha, p.estado, pe.estado AS pedido_estado
+  FROM pago p JOIN pedido pe ON pe.id = p.pedido_id`;
+
+async function registrar({ pedidoId, importe, numeroOperacion, estado }) {
+  const con = await bd.getConnection();
+  try {
+    await con.beginTransaction();
+    const [pe] = await con.query('SELECT estado FROM pedido WHERE id = ? FOR UPDATE', [pedidoId]);
+    if (!pe[0] || pe[0].estado !== 'pendiente_pago') { await con.rollback(); return null; }
+    const [r] = await con.query(
+      'INSERT INTO pago (pedido_id, numero_operacion, importe, estado) VALUES (?, ?, ?, ?)',
+      [pedidoId, numeroOperacion, importe, estado]);
+    if (estado === 'aceptado') await con.query("UPDATE pedido SET estado = 'pagado' WHERE id = ?", [pedidoId]);
+    await con.commit();
+    return buscarPorId(r.insertId);
+  } catch (e) { await con.rollback(); throw e; }
+  finally { con.release(); }
+}
+
+async function buscarPorId(id) {
+  const [f] = await bd.query(`${SELECT} WHERE p.id = ?`, [id]);
+  return f[0] || null;
+}
+// Histórico de pagos y compras con filtros y paginación.
+//   historico({ estado?, texto?, desde?, hasta?, limite, offset }) -> { filas, total }
+//   fila: { id, pedido_id, numero_operacion, importe, fecha, estado, pedido_estado, visitante_nombre, visitante_correo }
+async function historico({ estado, texto, desde, hasta, limite, offset }) {
+  const cond = ['1 = 1'], params = [];
+  if (estado) { cond.push('p.estado = ?'); params.push(estado); }
+  if (texto) {
+    cond.push('(p.pedido_id = ? OR p.numero_operacion LIKE ? OR v.nombre LIKE ? OR v.correo LIKE ?)');
+    params.push(Number(texto) || 0, `%${texto}%`, `%${texto}%`, `%${texto}%`);
+  }
+  if (desde) { cond.push('DATE(p.fecha) >= ?'); params.push(desde); }
+  if (hasta) { cond.push('DATE(p.fecha) <= ?'); params.push(hasta); }
+  const where = cond.join(' AND ');
+  const DESDE = `FROM pago p JOIN pedido pe ON pe.id = p.pedido_id JOIN visitante v ON v.id = pe.visitante_id`;
+  const [filas] = await bd.query(
+    `SELECT p.id, p.pedido_id, p.numero_operacion, p.importe, p.fecha, p.estado, pe.estado AS pedido_estado,
+            v.nombre AS visitante_nombre, v.correo AS visitante_correo
+     ${DESDE} WHERE ${where} ORDER BY p.fecha DESC, p.id DESC LIMIT ? OFFSET ?`, [...params, limite, offset]);
+  const [t] = await bd.query(`SELECT COUNT(*) AS n ${DESDE} WHERE ${where}`, params);
+  return { filas, total: t[0].n };
+}
+module.exports = { registrar, buscarPorId, historico };

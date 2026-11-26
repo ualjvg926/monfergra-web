@@ -32,4 +32,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ ok: false, error: 'Error interno del servidor' });
 });
 
+require('./almacen/fotos').limpiarAntiguas();
+setInterval(() => require('./almacen/fotos').limpiarAntiguas(), 60 * 60 * 1000).unref();
+
 app.listen(PUERTO, () => console.log(`MONFERGRA en http://localhost:${PUERTO}`));

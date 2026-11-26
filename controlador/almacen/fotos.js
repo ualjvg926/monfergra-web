@@ -1,0 +1,76 @@
+// ALMACÉN de fotos de solicitudes (archivos en disco; las filas de foto_solicitud las crea el modelo
+// cuando exista el pedido). Las fotos NO se sirven como archivos públicos.
+//   guardar(lineaId, buffer, orden) -> { archivo, tipo } | lanza Error si no es imagen válida
+//   borrarLinea(lineaId)            -> borra la carpeta de esa línea
+//   moverASolicitud(lineaId, solicitudId) -> mueve a subidas/solicitudes/<id>/ y devuelve rutas relativas
+//   limpiarAntiguas()               -> borra pendientes de más de 24 h (sesiones abandonadas)
+const fs = require('fs/promises');
+const path = require('path');
+
+const RAIZ = path.join(__dirname, '..', 'subidas');
+const PENDIENTES = path.join(RAIZ, 'pendientes');
+const SOLICITUDES = path.join(RAIZ, 'solicitudes');
+const OBRAS = path.join(RAIZ, 'obras');
+const ARCHIVO_OBRA = /^[a-f0-9]{16}\.(jpg|png|webp)$/;
+const ID_VALIDO = /^[a-f0-9]{12}$/;
+
+// Tipo real por el contenido (no por el nombre ni por lo que diga el navegador)
+function tipoReal(b) {
+  if (b.length > 12 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
+  if (b.length > 12 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'webp';
+  return null;
+}
+
+function carpeta(lineaId) {
+  if (!ID_VALIDO.test(lineaId)) throw new Error('Id de línea no válido');
+  return path.join(PENDIENTES, lineaId);
+}
+
+async function guardar(lineaId, buffer, orden) {
+  const tipo = tipoReal(buffer);
+  if (!tipo) throw new Error('Formato no válido');
+  const dir = carpeta(lineaId);
+  await fs.mkdir(dir, { recursive: true });
+  const archivo = `${orden}-${require('crypto').randomBytes(8).toString('hex')}.${tipo}`;
+  await fs.writeFile(path.join(dir, archivo), buffer);
+  return { archivo, tipo };
+}
+
+async function borrarLinea(lineaId) {
+  await fs.rm(carpeta(lineaId), { recursive: true, force: true });
+}
+
+async function moverASolicitud(lineaId, solicitudId) {
+  const origen = carpeta(lineaId);
+  const destino = path.join(SOLICITUDES, String(Number(solicitudId)));
+  await fs.mkdir(destino, { recursive: true });
+  const archivos = await fs.readdir(origen);
+  for (const a of archivos) await fs.rename(path.join(origen, a), path.join(destino, a));
+  await fs.rm(origen, { recursive: true, force: true });
+  return archivos.map((a) => ['solicitudes', String(Number(solicitudId)), a].join('/'));
+}
+
+async function limpiarAntiguas() {
+  try {
+    const limite = Date.now() - 24 * 60 * 60 * 1000;
+    for (const d of await fs.readdir(PENDIENTES)) {
+      const ruta = path.join(PENDIENTES, d);
+      if ((await fs.stat(ruta)).mtimeMs < limite) await fs.rm(ruta, { recursive: true, force: true });
+    }
+  } catch { /* la carpeta aún no existe */ }
+}
+// Fotos de obras realizadas (contenido PÚBLICO que sube el administrador; se sirve desde /api/obras/imagenes)
+async function guardarObra(buffer) {
+  const tipo = tipoReal(buffer);
+  if (!tipo) throw new Error('Formato no válido');
+  await fs.mkdir(OBRAS, { recursive: true });
+  const archivo = `${require('crypto').randomBytes(8).toString('hex')}.${tipo}`;
+  await fs.writeFile(path.join(OBRAS, archivo), buffer);
+  return archivo;
+}
+async function borrarObra(archivo) {
+  if (!ARCHIVO_OBRA.test(archivo)) return; // nunca se borra nada fuera de la carpeta de obras
+  await fs.rm(path.join(OBRAS, archivo), { force: true });
+}
+module.exports = { guardarObra, borrarObra, CARPETA_OBRAS: OBRAS, guardar, borrarLinea, moverASolicitud, limpiarAntiguas, tipoReal };
