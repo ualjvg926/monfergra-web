@@ -27,7 +27,7 @@ exports.listar = async (req, res) => {
   } catch (e) { console.error(e); fallo(res, 'No se pudieron leer las obras'); }
 };
 
-// POST /api/admin/obras   multipart: servicio_id, titulo, anio?, fotos (1 a 10 imágenes JPG/PNG/WebP, 5 MB)
+// POST /api/admin/obras   multipart: servicio_id, titulo, anio?, destacada?, fotos (1 a 10 imágenes JPG/PNG/WebP, 5 MB)
 exports.crear = (req, res) => {
   subida(req, res, async (err) => {
     const guardadas = [];
@@ -51,7 +51,7 @@ exports.crear = (req, res) => {
   });
 };
 
-// PUT /api/admin/obras/:id   { servicio_id, titulo, anio? }
+// PUT /api/admin/obras/:id   { servicio_id, titulo, anio?, destacada? }
 exports.actualizar = async (req, res) => {
   try {
     const id = entero(req.params.id);

@@ -37,14 +37,15 @@ Ambos trabajan sobre esta carpeta. Una herramienta cambia la pantalla y la otra 
 
 **Encargo para Claude Code:** «Revisa la pantalla que acaba de cambiar Codex y compárala con la maqueta. Prueba la navegación, el teclado y cada error de formulario. Dime qué pasos seguiste, qué ocurrió y qué habría que corregir».
 
-## Controlador (Marcos) · estado a 26/11
+## Controlador (Marcos) · estado a 04/12
 
-Carpeta `controlador/` (Node.js + Express, JavaScript). No se ha modificado nada de `vista/`. Informe detallado: `informes/marcos-controlador.md`.
+Carpeta `controlador/` (Node.js + Express, JavaScript) y base de datos en `modelo/`. No se ha modificado nada de `vista/`. Informe detallado: `informes/marcos-controlador.md`.
 
 **Entorno**
 - Configuración común: XAMPP 8.2.x (MariaDB 10.4.32), base `monfergra` en `utf8mb4`, tablas InnoDB, puerto 3306, usuario `monfergra_app` limitado a esa base, y la misma versión LTS de Node.js.
 - Arrancar: `cd controlador`, copiar `.env.ejemplo` a `.env`, `npm install` y `npm run dev`. Servidor en `http://localhost:3000` (sirve la API y `vista/`).
-- Base de datos local: crear las tablas con el script de Jose (o desde el DBML v5) y cargar, en este orden, `controlador/bd/usuario_local.sql`, `semilla_local.sql`, `semilla_admin_local.sql`, `semilla_solicitudes_local.sql` y `semilla_chat_local.sql`. Son **datos ficticios solo para desarrollo** (importes de 50 €, administrador de prueba): hay que cambiarlos antes de producción.
+- Base de datos local: importar `modelo/monfergra.sql` (en phpMyAdmin, pestaña «Importar»; crea la base `monfergra` y sus 18 tablas) y cargar, en este orden, `controlador/bd/usuario_local.sql`, `semilla_local.sql`, `semilla_admin_local.sql`, `semilla_solicitudes_local.sql` y `semilla_chat_local.sql`. Son **datos ficticios solo para desarrollo** (importes de 50 €, administrador de prueba): hay que cambiarlos antes de producción.
+- Si ya tenías una base `monfergra`, la importación se detiene sin borrar nada: haz una copia, elimínala y vuelve a importar.
 - Pasarela de pago: `PASARELA=simulada` en `.env` (solo desarrollo). Sin ella, o con `NODE_ENV=production`, `POST /api/pagos` responde 501.
 
 **Estructura (MVC)**: `rutas/` (mapa de la API), `controladores/` (lógica), `modelos/` (**todo el SQL**), `validadores/` (reglas y mensajes), `logica/` (importes y ofertas), `almacen/` (fotos), `middleware/` (permisos y frenos).
@@ -71,7 +72,7 @@ Carpeta `controlador/` (Node.js + Express, JavaScript). No se ha modificado nada
 | `GET /api/admin/contactos`, `PATCH /api/admin/contactos/:id/respondido` | Admin | Mensajes de contacto |
 | `GET /api/admin/encuestas`, `PATCH /api/admin/encuestas/:id` | Admin | Interruptor «En inicio» (`publicada`) |
 | `GET/POST /api/admin/ofertas`, `PUT /:id`, `PATCH /:id/activa`, `DELETE /:id` | Admin | Gestión de ofertas |
-| `GET/POST /api/admin/obras` (`multipart`), `PUT /:id`, `DELETE /:id` | Admin | Gestión de obras con fotos |
+| `GET/POST /api/admin/obras` (`multipart`), `PUT /:id`, `DELETE /:id` | Admin | Gestión de obras con fotos y casilla `destacada` |
 | `GET /api/admin/historicos/presupuestos`, `GET /api/admin/historicos/pagos` | Admin | Históricos con `estado`, `q`, `desde`, `hasta`, `limite`, `offset` |
 
 **Para Juan: nombres de campo de la API**
@@ -80,10 +81,13 @@ Carpeta `controlador/` (Node.js + Express, JavaScript). No se ha modificado nada
 - Carrito: se crea la línea con `POST /api/carrito` (JSON) y las fotos se envían después a `/api/carrito/:id/fotos`.
 - Pago: el carrito se vacía al crear el pedido. Si el pago falla, se reintenta sobre el mismo `pedido_id`.
 - Fecha de inicio de Socorrismo: el servidor no admite fechas anteriores a hoy.
+- Obras: el alta es `multipart` con el campo `fotos`; `destacada` es opcional (`true`/`false`) y las consultas la devuelven como booleano.
 
 **Para Jose**
 - Todo el SQL está en `controlador/modelos/`; basta sustituir el cuerpo de las funciones manteniendo lo que reciben y devuelven (está documentado al inicio de cada archivo).
-- Cambios que pedimos al modelo: `obra_realizada.destacada` (obras destacadas del inicio), `documento.emitido_por` nullable (factura automática), un campo para adjuntos en `mensaje_chat`, teléfono en `conversacion` y un campo de técnico en la cita.
+- **Modelo actualizado (04/12)** en `modelo/`: `monfergra.mwb` (MySQL Workbench) y `monfergra.sql`. Partiendo del diseño de Workbench: base `monfergra` (sin el esquema vacío `mydb`), columnas nuevas `mensaje_contacto.fecha_respuesta` y `obra_realizada.destacada`, `documento.emitido_por` admite nulo y no se pueden borrar ofertas usadas ni visitantes o pedidos con pagos. Falta abrir el `.mwb` en Workbench para confirmar que carga bien; si es así, seguid trabajando sobre él.
+- Por decidir entre todos: adjuntos en `mensaje_chat`, teléfono en `conversacion`, técnico en la cita y fecha de aceptación de la privacidad.
+- Faltan los datos iniciales reales (tres servicios con sus importes de reserva, a confirmar con Juan).
 
 **Pendiente**
 - Correo de confirmación de cita y generación de PDF (valores añadidos, por decidir).
