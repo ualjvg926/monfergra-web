@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Panel de administración · MONFERGRA</title><link rel="stylesheet" href="estilo.css">
-<script defer src="demo.js"></script><script defer src="panel.js"></script><script defer src="admin.js"></script>
+<script defer src="demo.js"></script><script defer src="demo-admin.js"></script><script defer src="admin.js"></script><script defer src="panel.js"></script>
+<a class="saltar" href="#zona">Saltar al contenido</a>
 <header><strong>MONFERGRA</strong><a href="index.html">Vista de visitante</a></header>
-<main><h1>Panel de administración</h1><p id="estado" role="status">Comprobando la sesión…</p>
+<main class="ancho"><h1>Panel de administración</h1><p id="estado" role="status">Comprobando la sesión…</p>
 <button id="reintentar" hidden>Volver a conectar</button>
 <p><a href="?demo=1">Explorar el panel con datos ficticios</a></p><form id="acceso" hidden novalidate>
 <h2>Acceso de administración</h2>
@@ -13,9 +14,23 @@
 <input id="contrasena" name="contrasena" type="password" autocomplete="current-password" required aria-describedby="error-contrasena">
 <small class="error" id="error-contrasena"></small>
 <button>Iniciar sesión</button></form>
-<section id="gestion" hidden><button id="salir">Cerrar sesión</button><div class="panel"><aside aria-label="Secciones del panel">
-<nav aria-label="Tareas"><button type="button" data-panel="pendientes">Pendientes y citas</button><button type="button" data-panel="buscador">Buscar presupuestos</button><button type="button" data-panel="contenidos">Obras y destacados</button><button type="button" data-panel="encuestas">Encuestas</button><button type="button" data-panel="whatsapp">WhatsApp</button><button type="button" data-panel="historicos">Histórico de presupuestos</button><button type="button" data-panel="pagos">Histórico de pagos</button></nav></aside><article id="pendientes"><h2>Solicitudes pendientes</h2>
-<button id="actualizar">Actualizar solicitudes</button><div id="lista"></div></article>
-<article id="consultas" hidden><h2></h2><label for="buscar">Buscar por servicio, cliente o referencia</label><input id="buscar" type="search"><div id="filas"></div></article>
-<article id="contenidos" hidden><h2>Obras y destacados</h2><p>Edición de prueba en esta pestaña.</p><form id="obra"><label>Servicio<select name="servicio"><option>Obras y mantenimiento</option><option>Piscinas</option></select></label><label>Título<input name="titulo" required></label><label>Año<input name="anio" type="number" min="1000" max="9999" required></label><label>Fotografía<input name="foto" type="file" accept="image/*" required></label><label><input name="destacada" type="checkbox"> Destacar en portada</label><button>Añadir obra de prueba</button></form><div id="obras-panel"></div></article>
-<article id="otros" hidden><h2></h2><p></p></article></div></section></main></html>
+<section id="gestion" hidden><button id="salir">Cerrar sesión</button><div class="panel">
+<aside><nav class="lateral" aria-label="Secciones del panel"><ul>
+<li><button type="button" data-panel="inicio">Panel</button></li>
+<li><details open><summary>Presupuestos</summary><ul>
+  <li><button type="button" data-panel="pendientes">Pendientes y citas</button></li>
+  <li><button type="button" data-panel="buscador">Buscador</button></li></ul></details></li>
+<li><details><summary>Mensajes</summary><ul>
+  <li><button type="button" data-panel="chat">Conversaciones</button></li>
+  <li><button type="button" data-panel="contactos">Formulario de contacto</button></li></ul></details></li>
+<li><details><summary>Contenidos</summary><ul>
+  <li><details><summary>Obras</summary><ul>
+    <li><button type="button" data-panel="obras">Obras publicadas y destacados</button></li>
+    <li><button type="button" data-panel="alta">Dar de alta una obra</button></li></ul></details></li>
+  <li><button type="button" data-panel="ofertas">Ofertas</button></li></ul></details></li>
+<li><button type="button" data-panel="encuestas">Encuestas</button></li>
+<li><details><summary>Históricos</summary><ul>
+  <li><button type="button" data-panel="historicoPresupuestos">Presupuestos</button></li>
+  <li><button type="button" data-panel="historicoPagos">Pagos</button></li></ul></details></li>
+</ul></nav></aside>
+<div id="zona" tabindex="-1"></div></div></section></main></html>

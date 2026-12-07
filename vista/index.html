@@ -1,8 +1,10 @@
 <!doctype html>
 <html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inicio · MONFERGRA</title><link rel="stylesheet" href="estilo.css"><script defer src="demo.js"></script><script defer src="vista.js"></script><script defer src="carrito-api.js"></script><script defer src="visitante.js"></script>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
 <header><a class="marca" href="#inicio">MONFERGRA</a>
 <nav aria-label="Menú principal"><a href="#empresa">Quiénes somos</a><a href="#obras">Obras y mantenimiento</a><a href="#piscinas">Piscinas</a><a href="#socorrismo">Socorrismo</a><a href="#opiniones">Opiniones y encuesta</a><a href="#contacto">Contacto</a><a href="#carrito">Carrito (<span id="cantidad">0</span>)</a></nav></header>
-<main><section id="inicio">
+<main id="contenido"><nav id="pasos" aria-label="Pasos del pedido" hidden><ol></ol></nav>
+<section id="inicio">
 <div class="portada"><div><h1 tabindex="-1">Cuidando tu comunidad como nuestra casa</h1><p>Trabajamos junto al cliente para mantener y dar una segunda vida a lo que es suyo.</p><a class="action" href="#servicios">Pedir presupuesto</a></div>
 <img src="imagenes/equipo.webp" alt="Reunión de trabajo" width="740" height="522"></div>
 <h2 id="servicios" tabindex="-1">Nuestros servicios</h2>
@@ -10,20 +12,19 @@
 <article><img src="imagenes/obras.webp" alt="" width="460" height="302"><h3>Obras y mantenimiento</h3><p>Reformas, reparaciones y mantenimiento de edificios.</p><a href="#obras">Ver Obras y mantenimiento →</a></article>
 <article><img src="imagenes/piscinas.webp" alt="" width="460" height="302"><h3>Piscinas</h3><p>Mantenimiento de piscinas.</p><a href="#piscinas">Ver Piscinas →</a></article>
 <article><img src="imagenes/socorrismo.webp" alt="" width="460" height="302"><h3>Socorrismo</h3><p>Socorristas para piscinas.</p><a href="#socorrismo">Ver Socorrismo →</a></article></div>
-<div id="destacadas" hidden><h2>Trabajos destacados</h2></div><div class="bloques"><article><h2>Lo que dicen nuestros clientes</h2><p>Aún no hay opiniones publicadas.</p><a href="#opiniones">Valorar el servicio</a></article>
+<div id="destacadas" hidden><h2>Trabajos destacados</h2></div><div id="ofertas" hidden><h2>Ofertas del momento</h2><div class="servicios"></div></div><div class="bloques"><article><h2>Lo que dicen nuestros clientes</h2><div id="opiniones-inicio"><p>Aún no hay opiniones publicadas.</p></div><a href="#opiniones">Valorar el servicio</a></article>
 <article><h2>¿Hablamos?</h2><p>Para consultar el mantenimiento de tu piscina, cuéntanos qué necesitas.</p><a href="#presupuesto">Pedir presupuesto de piscinas →</a></article></div>
 </section><section id="piscinas" hidden><h1 tabindex="-1">Piscinas</h1><article><h2>Mantenimiento de piscinas</h2><a href="#galeria-piscinas">Ver obras realizadas</a> <a class="action" href="#presupuesto">Pedir presupuesto</a></article></section>
 <section id="galeria-piscinas" hidden>
 <a href="#piscinas">Piscinas</a>
 <h1 tabindex="-1">Obras realizadas · Piscinas</h1>
-<p>Fotografías de la propuesta de diseño. Los trabajos están pendientes de identificar.</p>
+<p class="provisional">Imágenes ilustrativas. Aquí aparecerán las obras que publique MONFERGRA.</p>
 <div class="galeria">
-<img src="imagenes/galeria-piscinas-1.webp" alt="Fotografía 1 de la maqueta de Piscinas" loading="lazy">
-<img src="imagenes/galeria-piscinas-2.webp" alt="Fotografía 2 de la maqueta de Piscinas" loading="lazy">
-<img src="imagenes/galeria-piscinas-3.webp" alt="Fotografía 3 de la maqueta de Piscinas" loading="lazy">
-<img src="imagenes/galeria-piscinas-4.webp" alt="Fotografía 4 de la maqueta de Piscinas" loading="lazy">
-<img src="imagenes/galeria-piscinas-5.webp" alt="Fotografía 5 de la maqueta de Piscinas" loading="lazy">
-<img src="imagenes/galeria-piscinas-1.webp" alt="Fotografía 6 de la maqueta de Piscinas" loading="lazy">
+<img src="imagenes/galeria-piscinas-1.webp" alt="Gresite azul del fondo de una piscina" loading="lazy">
+<img src="imagenes/galeria-piscinas-2.webp" alt="Agua en movimiento sobre las líneas del fondo de una piscina" loading="lazy">
+<img src="imagenes/galeria-piscinas-3.webp" alt="Escalera de acero junto a una tarima de madera" loading="lazy">
+<img src="imagenes/galeria-piscinas-4.webp" alt="Termómetro flotante en el borde de una piscina" loading="lazy">
+<img src="imagenes/galeria-piscinas-5.webp" alt="Vaso de piscina vacío con las calles marcadas" loading="lazy">
 </div>
 <a class="action" href="#presupuesto">Pedir presupuesto</a>
 </section>
@@ -33,21 +34,21 @@
 <div><label for="correo">Correo</label><input id="correo" name="correo" maxlength="150" type="email" autocomplete="email" required aria-describedby="error-correo"><small class="error" id="error-correo"></small></div>
 <div><label for="localidad">Localidad</label><input id="localidad" name="localidad" maxlength="100" type="text" autocomplete="address-level2" required aria-describedby="error-localidad"><small class="error" id="error-localidad"></small></div>
 </div><label for="descripcion">Descripción de lo que necesita</label><textarea id="descripcion" name="descripcion" maxlength="2000" rows="4" required aria-describedby="error-descripcion"></textarea><small class="error" id="error-descripcion"></small>
-<label for="fotos">Adjuntar fotos (opcional)</label><input id="fotos" name="fotos" type="file" accept="image/*" multiple aria-describedby="error-fotos"><small class="error" id="error-fotos"></small>
+<label for="fotos">Adjuntar fotos (opcional, hasta 5 de 5 MB)</label><input id="fotos" name="fotos" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="error-fotos"><small class="error" id="error-fotos"></small>
 <label><input id="privacidad" name="privacidad" type="checkbox" required aria-describedby="error-privacidad"> Acepto la política de privacidad</label><small class="error" id="error-privacidad"></small>
-<button>Añadir al carrito</button></form></section>
+<p class="importe">Importe pendiente de confirmar.</p><button>Añadir al carrito</button></form></section>
 <section id="obras" hidden><a href="#servicios">Nuestros servicios</a><h1 tabindex="-1">Obras y mantenimiento</h1><article><img class="foto-servicio" src="imagenes/obras.webp" alt=""><p>Reformas, reparaciones y mantenimiento de edificios.</p><a href="#galeria-obras">Ver obras realizadas</a> <a class="action" href="#solicitud-obras">Pedir presupuesto</a></article></section>
 <section id="galeria-obras" hidden>
 <a href="#obras">Obras y mantenimiento</a>
 <h1 tabindex="-1">Obras realizadas · Obras y mantenimiento</h1>
-<p>Fotografías de la propuesta de diseño. Los trabajos están pendientes de identificar.</p>
+<p class="provisional">Imágenes ilustrativas. Aquí aparecerán las obras que publique MONFERGRA.</p>
 <div class="galeria">
-<img src="imagenes/galeria-obras-1.webp" alt="Fotografía 1 de la maqueta de Obras y mantenimiento" loading="lazy">
-<img src="imagenes/galeria-obras-2.webp" alt="Fotografía 2 de la maqueta de Obras y mantenimiento" loading="lazy">
-<img src="imagenes/galeria-obras-3.webp" alt="Fotografía 3 de la maqueta de Obras y mantenimiento" loading="lazy">
-<img src="imagenes/galeria-obras-4.webp" alt="Fotografía 4 de la maqueta de Obras y mantenimiento" loading="lazy">
-<img src="imagenes/galeria-obras-5.webp" alt="Fotografía 5 de la maqueta de Obras y mantenimiento" loading="lazy">
-<img src="imagenes/galeria-obras-6.webp" alt="Fotografía 6 de la maqueta de Obras y mantenimiento" loading="lazy">
+<img src="imagenes/galeria-obras-1.webp" alt="Grúas junto a un edificio con cúpula en construcción" loading="lazy">
+<img src="imagenes/galeria-obras-2.webp" alt="Operario trabajando subido a un andamio" loading="lazy">
+<img src="imagenes/galeria-obras-3.webp" alt="Dos operarios levantando un muro de bloques" loading="lazy">
+<img src="imagenes/galeria-obras-4.webp" alt="Edificios en obras con una grúa torre" loading="lazy">
+<img src="imagenes/galeria-obras-5.webp" alt="Apisonadora entre bloques de viviendas" loading="lazy">
+<img src="imagenes/galeria-obras-6.webp" alt="Estructura de pilares y encofrados en una gran obra" loading="lazy">
 </div>
 <a class="action" href="#solicitud-obras">Pedir presupuesto</a>
 </section>
@@ -57,9 +58,9 @@
 <div><label for="correo-obras">Correo</label><input id="correo-obras" name="correo" maxlength="150" type="email" autocomplete="email" required aria-describedby="error-correo-obras"><small class="error" id="error-correo-obras"></small></div>
 <div><label for="localidad-obras">Localidad</label><input id="localidad-obras" name="localidad" maxlength="100" type="text" autocomplete="address-level2" required aria-describedby="error-localidad-obras"><small class="error" id="error-localidad-obras"></small></div>
 </div><label for="descripcion-obras">Descripción de lo que necesita</label><textarea id="descripcion-obras" name="descripcion" maxlength="2000" rows="4" required aria-describedby="error-descripcion-obras"></textarea><small class="error" id="error-descripcion-obras"></small>
-<label for="fotos-obras">Adjuntar fotos (opcional)</label><input id="fotos-obras" name="fotos" type="file" accept="image/*" multiple aria-describedby="error-fotos-obras"><small class="error" id="error-fotos-obras"></small>
+<label for="fotos-obras">Adjuntar fotos (opcional, hasta 5 de 5 MB)</label><input id="fotos-obras" name="fotos" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="error-fotos-obras"><small class="error" id="error-fotos-obras"></small>
 <label><input id="privacidad-obras" name="privacidad" type="checkbox" required aria-describedby="error-privacidad-obras"> Acepto la política de privacidad</label><small class="error" id="error-privacidad-obras"></small>
-<button>Añadir al carrito</button></form></section>
+<p class="importe">Importe pendiente de confirmar.</p><button>Añadir al carrito</button></form></section>
 <section id="socorrismo" hidden><a href="#servicios">Nuestros servicios</a><h1 tabindex="-1">Socorrismo</h1><article><img class="foto-servicio" src="imagenes/socorrismo.webp" alt=""><p>Socorristas para piscinas.</p><a class="action" href="#solicitud-socorrismo">Solicitar socorrismo</a></article></section>
 <section id="solicitud-socorrismo" hidden><a href="#socorrismo">Socorrismo</a> / Solicitud de socorrismo<h1 tabindex="-1">Solicitud de socorrismo</h1><p>Servicio elegido · Socorrismo</p><form novalidate data-servicio="Socorrismo"><div class="fields">
 <div><label for="nombre-socorrismo">Nombre y apellidos</label><input id="nombre-socorrismo" name="nombre" maxlength="100" type="text" autocomplete="name" required aria-describedby="error-nombre-socorrismo"><small class="error" id="error-nombre-socorrismo"></small></div>
@@ -69,14 +70,30 @@
 <div><label for="fecha_inicio-socorrismo">Fecha de inicio</label><input id="fecha_inicio-socorrismo" name="fecha_inicio" type="date" required aria-describedby="error-fecha_inicio-socorrismo"><small class="error" id="error-fecha_inicio-socorrismo"></small></div>
 <div><label for="fecha_fin-socorrismo">Fecha de fin</label><input id="fecha_fin-socorrismo" name="fecha_fin" type="date" required aria-describedby="error-fecha_fin-socorrismo"><small class="error" id="error-fecha_fin-socorrismo"></small></div>
 <div><label for="horario-socorrismo">Horario</label><input id="horario-socorrismo" name="horario" type="text" required aria-describedby="error-horario-socorrismo"><small class="error" id="error-horario-socorrismo"></small></div>
-</div><label for="observaciones-socorrismo">Observaciones (opcional)</label><textarea id="observaciones-socorrismo" name="observaciones" rows="4" aria-describedby="error-observaciones-socorrismo"></textarea><small id="error-observaciones-socorrismo" class="error"></small><p>Importe de la reserva pendiente de confirmar.</p>
+</div><label for="observaciones-socorrismo">Observaciones (opcional)</label><textarea id="observaciones-socorrismo" name="observaciones" rows="4" aria-describedby="error-observaciones-socorrismo"></textarea><small id="error-observaciones-socorrismo" class="error"></small>
 <label><input id="privacidad-socorrismo" name="privacidad" type="checkbox" required aria-describedby="error-privacidad-socorrismo"> Acepto la política de privacidad</label><small class="error" id="error-privacidad-socorrismo"></small>
-<button>Añadir al carrito</button></form></section>
-<section id="carrito" hidden><h1 tabindex="-1">Carrito</h1><div id="lista"></div><a class="action" id="tramitar" href="#confirmacion">Confirmar pedido de prueba</a> <a href="#servicios">Ver servicios</a></section><section id="empresa" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Quiénes somos</h1><div class="portada"><div><h2>MONFERGRA</h2><p>Obras y mantenimiento, piscinas y socorrismo para comunidades en Roquetas.</p><a href="#servicios">Conocer nuestros servicios</a></div><img class="foto-servicio" src="imagenes/equipo.webp" alt="Equipo en una reunión de trabajo"></div></section>
-<section id="opiniones" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Opiniones y encuesta</h1><h2>Opiniones de clientes</h2><p>Aún no hay opiniones publicadas.</p><h2>Valora el servicio</h2><form id="encuesta" novalidate><label for="nota">Valoración del 1 al 5</label><select id="nota" required aria-describedby="aviso-nota"><option value="">Elige una valoración</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select><small class="error" id="aviso-nota"></small><label for="comentario">Comentario (opcional)</label><textarea id="comentario" maxlength="2000"></textarea><button>Probar encuesta</button><p role="status"></p></form></section>
-<section id="contacto" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Contacto</h1><form id="mensaje" novalidate><label for="remitente">Nombre</label><input type="text" name="remitente" id="remitente" required aria-describedby="aviso-remitente"><small class="error" id="aviso-remitente"></small><label for="respuesta">Correo de respuesta</label><input type="email" name="respuesta" id="respuesta" required aria-describedby="aviso-respuesta"><small class="error" id="aviso-respuesta"></small><label for="consulta">Mensaje</label><textarea id="consulta" required aria-describedby="aviso-consulta"></textarea><small class="error" id="aviso-consulta"></small><button>Probar mensaje</button><p role="status"></p></form></section>
-<section id="confirmacion" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Confirmar pedido</h1><a href="#carrito">Volver al carrito</a><ul class="resumen"></ul><form id="facturacion" novalidate><label for="titular">Nombre o razón social</label><input type="text" name="titular" id="titular" required aria-describedby="aviso-titular"><small class="error" id="aviso-titular"></small><label for="domicilio">Dirección de facturación</label><input type="text" name="domicilio" id="domicilio" required aria-describedby="aviso-domicilio"><small class="error" id="aviso-domicilio"></small><label for="emailfactura">Correo de facturación</label><input type="email" name="emailfactura" id="emailfactura" required aria-describedby="aviso-emailfactura"><small class="error" id="aviso-emailfactura"></small><button>Continuar al pago de prueba</button><p role="status"></p></form></section>
-<section id="pago" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Pago de prueba</h1><a href="#confirmacion">Volver a facturación</a><ul class="resumen"></ul><p>Simulación sin cargo. Utiliza datos ficticios.</p><button id="aprobar">Simular pago aprobado</button> <button id="rechazar">Simular pago rechazado</button></section>
-<section id="resultado" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Resultado del pago</h1><p id="resultado-texto"></p><ul class="resumen"></ul><a id="reintento" href="#pago">Volver a intentarlo</a> <a href="#contacto">Contacto</a> <a href="#servicios">Volver a servicios</a></section>
+<p class="importe">Importe pendiente de confirmar.</p><button>Añadir al carrito</button></form></section>
+<section id="carrito" hidden><h1 tabindex="-1">Carrito</h1><p class="pendiente" hidden></p><div id="lista"></div><a class="action" id="tramitar" href="#confirmacion">Tramitar pedido</a> <a href="#servicios">Ver servicios</a></section><section id="empresa" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Quiénes somos</h1><div class="portada"><div><h2>MONFERGRA</h2><p>Obras y mantenimiento, piscinas y socorrismo para comunidades en Roquetas.</p><a href="#servicios">Conocer nuestros servicios</a></div><img class="foto-servicio" src="imagenes/equipo.webp" alt="Equipo en una reunión de trabajo"></div></section>
+<section id="opiniones" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Opiniones y encuesta</h1><h2>Opiniones de clientes</h2><div id="opiniones-lista"><p>Aún no hay opiniones publicadas.</p></div><button type="button" id="mas-opiniones" hidden>Ver más opiniones</button><h2>Valora el servicio</h2><form id="encuesta" novalidate>
+<label for="nota">Valoración del 1 al 5</label><select id="nota" name="puntuacion" required aria-describedby="aviso-nota" data-error="Elige una valoración del 1 al 5."><option value="">Elige una valoración</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select><small class="error" id="aviso-nota"></small>
+<label for="servicio-encuesta">Servicio recibido</label><select id="servicio-encuesta" name="servicio_id" required aria-describedby="aviso-servicio-encuesta" data-error="Elige el servicio que quieres valorar."><option value="">Elige un servicio</option></select><small class="error" id="aviso-servicio-encuesta"></small>
+<label for="comentario">Comentario (opcional)</label><textarea id="comentario" name="comentario" maxlength="2000"></textarea>
+<label for="nombre-opinion">Tu nombre, si quieres que se muestre (opcional)</label><input type="text" id="nombre-opinion" name="nombre_mostrado" maxlength="100">
+<button>Enviar valoración</button><p role="status"></p></form></section>
+<section id="contacto" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Contacto</h1><form id="mensaje" novalidate>
+<label for="contacto-nombre">Nombre</label><input type="text" name="nombre" id="contacto-nombre" maxlength="100" autocomplete="name" required aria-describedby="aviso-contacto-nombre" data-error="Escribe tu nombre."><small class="error" id="aviso-contacto-nombre"></small>
+<label for="contacto-respuesta">Correo o teléfono de respuesta</label><input type="text" name="contacto" id="contacto-respuesta" maxlength="150" pattern="[^\s@]+@[^\s@]+\.[^\s@]+|\+?[0-9 ]{9,15}" required aria-describedby="aviso-contacto-respuesta" data-error="Escribe un correo válido o un teléfono de 9 a 15 cifras."><small class="error" id="aviso-contacto-respuesta"></small>
+<label for="contacto-mensaje">Mensaje</label><textarea id="contacto-mensaje" name="mensaje" maxlength="2000" rows="4" required aria-describedby="aviso-contacto-mensaje" data-error="Escribe tu mensaje."></textarea><small class="error" id="aviso-contacto-mensaje"></small>
+<label><input type="checkbox" id="contacto-privacidad" name="privacidad" required aria-describedby="aviso-contacto-privacidad" data-error="Acepta la política de privacidad para continuar."> Acepto la política de privacidad</label><small class="error" id="aviso-contacto-privacidad"></small>
+<button>Enviar mensaje</button><p role="status"></p></form></section>
+<section id="confirmacion" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Confirmar pedido</h1><a href="#carrito">Volver al carrito</a><p class="pendiente" hidden></p><ul class="resumen"></ul><form id="facturacion" novalidate>
+<label for="emailfactura">Correo</label><input type="email" name="emailfactura" id="emailfactura" maxlength="150" autocomplete="email" required aria-describedby="aviso-emailfactura" data-error="Escribe un correo válido, por ejemplo nombre@dominio.es."><small class="error" id="aviso-emailfactura"></small>
+<label for="titular">Nombre o razón social</label><input type="text" name="titular" id="titular" maxlength="100" required aria-describedby="aviso-titular" data-error="Escribe el nombre o la razón social."><small class="error" id="aviso-titular"></small>
+<label for="nif">NIF o CIF (opcional)</label><input type="text" name="nif" id="nif" maxlength="15" pattern="[A-Za-z0-9\-]{8,15}" aria-describedby="aviso-nif" data-error="El NIF o CIF no es válido."><small class="error" id="aviso-nif"></small>
+<label for="domicilio">Dirección de facturación</label><input type="text" name="domicilio" id="domicilio" maxlength="255" autocomplete="street-address" required aria-describedby="aviso-domicilio" data-error="Escribe la dirección de facturación."><small class="error" id="aviso-domicilio"></small>
+<label><input type="checkbox" name="condiciones" id="condiciones" required aria-describedby="aviso-condiciones" data-error="Acepta las condiciones para continuar."> Acepto las condiciones de la reserva</label><small class="error" id="aviso-condiciones"></small>
+<button>Confirmar y pagar</button><p role="status"></p></form></section>
+<section id="pago" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Pasarela de pago</h1><a id="volver-datos" href="#confirmacion">Volver a facturación</a><ul class="resumen"></ul><p id="total-pago" class="total"></p><p>Simulación sin cargo: no se piden datos de tarjeta.</p><button id="aprobar">Simular pago aprobado</button> <button id="rechazar">Simular pago rechazado</button><p id="estado-pago" role="status"></p></section>
+<section id="resultado" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Resultado del pago</h1><p id="resultado-texto"></p><dl id="resultado-datos"></dl><ul class="resumen"></ul><button type="button" id="justificante">Descargar justificante</button> <a id="reintento" href="#pago">Volver a intentarlo</a> <a href="#contacto">Contacto</a> <a href="#servicios">Volver a servicios</a></section>
 </main>
 <footer>MONFERGRA S.L. · Roquetas</footer></html>

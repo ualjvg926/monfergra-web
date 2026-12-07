@@ -1,18 +1,20 @@
+// Sesión del administrador, llamadas a la API y navegación entre las secciones de panel.js.
+const demo = new URLSearchParams(location.search).get('demo') === '1';
 const acceso = document.querySelector('#acceso');
 const gestion = document.querySelector('#gestion');
 const estado = document.querySelector('#estado');
-const lista = document.querySelector('#lista');
+const zona = document.querySelector('#zona');
 const reintentar = document.querySelector('#reintentar');
-const actualizar = document.querySelector('#actualizar');
 const salir = document.querySelector('#salir');
 
 async function api(ruta, metodo = 'GET', datos) {
-  if (demo) return respuestaDemo(ruta, datos);
+  if (demo) return respuestaDemo(ruta, metodo, datos);
+  const archivos = datos instanceof FormData;
   const respuesta = await fetch('/api/' + ruta, {
     method: metodo,
     cache: 'no-store',
-    headers: datos ? { 'Content-Type': 'application/json' } : {},
-    body: datos ? JSON.stringify(datos) : undefined
+    headers: datos && !archivos ? { 'Content-Type': 'application/json' } : {},
+    body: !datos || archivos ? datos : JSON.stringify(datos)
   });
   const resultado = await respuesta.json();
   if (!respuesta.ok || !resultado.ok) {
@@ -24,7 +26,7 @@ async function api(ruta, metodo = 'GET', datos) {
 }
 
 function mostrarAcceso() {
-  lista.replaceChildren();
+  zona.replaceChildren();
   gestion.hidden = true;
   acceso.hidden = false;
   acceso.elements.usuario.focus();
@@ -40,98 +42,42 @@ function errorCampo(campo, mensaje) {
   document.getElementById(campo.getAttribute('aria-describedby')).textContent = mensaje;
 }
 
-function tarjeta(solicitud) {
-  const ficha = document.createElement('details');
-  const titulo = document.createElement('summary');
-  titulo.textContent = '#' + solicitud.id + ' · ' + solicitud.servicio + ' · ' + solicitud.visitante_nombre;
-  ficha.append(titulo);
-  const presupuesto = solicitud.tipo_solicitud === 'presupuesto';
-  const detalles = [
-    ['Correo', solicitud.visitante_correo], ['Teléfono', solicitud.visitante_telefono],
-    ['Localidad', solicitud.localidad], ['Descripción', solicitud.descripcion],
-    ['Piscina', solicitud.direccion_piscina], ['Inicio', solicitud.fecha_inicio?.slice(0, 10)],
-    ['Fin', solicitud.fecha_fin?.slice(0, 10)], ['Horario', solicitud.horario],
-    ['Observaciones', solicitud.observaciones]
-  ];
-  const form = document.createElement('form');
-  form.noValidate = true;
-  for (const [nombre, valor] of detalles) {
-    if (!valor) continue;
-    const linea = document.createElement('p');
-    linea.textContent = nombre + ': ' + valor;
-    form.append(linea);
-  }
-  const fecha = document.createElement('input');
-  if (presupuesto) {
-    fecha.type = 'datetime-local';
-    fecha.id = 'cita-' + solicitud.id;
-    const etiqueta = document.createElement('label');
-    etiqueta.htmlFor = fecha.id;
-    etiqueta.textContent = 'Fecha y hora de la visita';
-    const aviso = document.createElement('small');
-    aviso.id = 'error-' + fecha.id;
-    aviso.className = 'error';
-    fecha.required = true;
-    fecha.setAttribute('aria-describedby', aviso.id);
-    fecha.oninput = () => errorCampo(fecha, '');
-    form.append(etiqueta, fecha, aviso);
-  }
-  const confirmar = document.createElement('button');
-  confirmar.textContent = presupuesto ? 'Confirmar cita' : 'Confirmar socorrismo';
-  form.append(confirmar);
-  ficha.append(form);
-  form.onsubmit = async event => {
-    event.preventDefault();
-    if (presupuesto && !fecha.value) {
-      errorCampo(fecha, 'Indica la fecha y la hora de la visita.');
-      fecha.focus();
-      return;
+// Cada visita dibuja en un bloque nuevo: una respuesta lenta de otra sección no puede pisar la actual.
+let visita = 0;
+async function abrir(clave) {
+  const turno = ++visita;
+  const bloque = nuevo('div', 'Cargando…');
+  zona.replaceChildren(bloque);
+  for (const boton of document.querySelectorAll('[data-panel]')) {
+    boton.removeAttribute('aria-current');
+    if (boton.dataset.panel === clave) {
+      boton.setAttribute('aria-current', 'page');
+      for (let d = boton.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
     }
-    confirmar.disabled = true;
-    try {
-      await api('admin/solicitudes/' + solicitud.id + '/confirmar', 'PATCH', presupuesto ? { fecha_hora: fecha.value } : {});
-      ficha.remove();
-      if (!lista.children.length) lista.textContent = 'No hay solicitudes pendientes.';
-      estado.textContent = 'Solicitud #' + solicitud.id + ' confirmada.';
-      actualizar.focus();
-    } catch (error) {
-      if (error.campos?.fecha_hora) {
-        errorCampo(fecha, error.campos.fecha_hora);
-        fecha.focus();
-      }
-      fallo(error);
-      if ([404, 409].includes(error.codigo)) await cargar();
-    } finally {
-      confirmar.disabled = false;
-    }
-  };
-  return ficha;
-}
-
-async function cargar() {
-  actualizar.disabled = true;
-  lista.replaceChildren();
+  }
   try {
-    const solicitudes = await api('admin/solicitudes?estado=pendiente');
-    if (gestion.hidden) return;
-    lista.replaceChildren(...solicitudes.map(tarjeta));
-    if (!solicitudes.length) lista.textContent = 'No hay solicitudes pendientes.';
+    const nodos = await vistas[clave]();
+    if (turno === visita) bloque.replaceChildren(...nodos);
   } catch (error) {
+    if (turno !== visita) return;
+    bloque.textContent = '';
     fallo(error);
-  } finally {
-    actualizar.disabled = false;
   }
+}
+for (const boton of document.querySelectorAll('[data-panel]')) {
+  boton.onclick = async () => {
+    estado.textContent = '';
+    await abrir(boton.dataset.panel);
+    if (matchMedia('(max-width: 42rem)').matches) zona.scrollIntoView(); // en móvil el menú queda encima
+  };
 }
 
 async function abrirPanel() {
   acceso.reset();
   acceso.hidden = true;
   gestion.hidden = false;
-  cambiarPanel('pendientes', 'Pendientes');
-  estado.textContent = '';
-  actualizar.focus();
-  await cargar();
-  if (demo) estado.textContent = 'Panel de demostración con datos ficticios.';
+  estado.textContent = demo ? 'Panel de demostración con datos ficticios.' : '';
+  await abrir('inicio');
 }
 
 async function iniciar() {
@@ -161,14 +107,14 @@ acceso.onsubmit = async event => {
     await api('auth/admin/login', 'POST', { usuario: usuario.value.trim(), contrasena: contrasena.value });
     await abrirPanel();
   } catch (error) {
-    fallo(error);
+    // Un 401 aquí es «usuario o contraseña incorrectos», no una sesión caducada.
+    estado.textContent = error.message;
     for (const [nombre, mensaje] of Object.entries(error.campos || {})) {
       if (acceso.elements[nombre]) errorCampo(acceso.elements[nombre], mensaje);
     }
   } finally { boton.disabled = false; }
 };
 acceso.oninput = event => errorCampo(event.target, '');
-actualizar.onclick = () => { estado.textContent = ''; cargar(); };
 reintentar.onclick = iniciar;
 salir.onclick = async () => {
   salir.disabled = true;
@@ -179,4 +125,3 @@ salir.onclick = async () => {
   } catch (error) { fallo(error); }
   finally { salir.disabled = false; }
 };
-iniciar();

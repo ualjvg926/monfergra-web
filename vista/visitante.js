@@ -1,78 +1,282 @@
+// Contacto, encuesta, pedido, pago y contenidos que publica Administración.
 const seleccion = selector => document.querySelector(selector);
-let justificante = [];
-let aprobado = null;
+const PASOS = [['carrito', 'Carrito'], ['confirmacion', 'Tus datos'], ['pago', 'Pago'], ['resultado', 'Confirmación']];
+const SOLICITUD = { 'Obras y mantenimiento': '#solicitud-obras', Piscinas: '#presupuesto', Socorrismo: '#solicitud-socorrismo' };
+let resultado = null; // último intento de pago
 
-function resumenPedido() {
-  return requests.map(linea => linea.get('servicio') + ' · ' + (linea.get('localidad') || linea.get('direccion_piscina')));
+// El pedido sin pagar se recuerda en la pestaña para poder reintentar tras recargar.
+function leerPedido() {
+  try { return JSON.parse(sessionStorage.getItem('monfergra-pedido')); } catch { return null; }
+}
+function guardarPedido(pedido) {
+  if (pedido) sessionStorage.setItem('monfergra-pedido', JSON.stringify(pedido));
+  else sessionStorage.removeItem('monfergra-pedido');
 }
 
-function revisarPedido() {
-  const ruta = location.hash;
-  if (['#pago', '#confirmacion'].includes(ruta) && !requests.length) location.replace('#carrito');
-  if (ruta === '#resultado' && aprobado === null) location.replace('#carrito');
-  const datos = ruta === '#resultado' ? justificante : resumenPedido();
-  for (const lista of document.querySelectorAll('.resumen')) {
-    lista.replaceChildren(...datos.map(texto => {
-      const li = document.createElement('li');
-      li.textContent = texto;
-      return li;
-    }));
-  }
+/* ---------- Formularios de contacto, encuesta y facturación ---------- */
+
+function marcar(campo, mensaje) {
+  campo.setAttribute('aria-invalid', String(Boolean(mensaje)));
+  document.getElementById('aviso-' + campo.id).textContent = mensaje;
+}
+function comprobar(campo) {
+  const valor = campo.value.trim();
+  let valido = campo.checkValidity() && (!campo.required || campo.type === 'checkbox' || Boolean(valor));
+  if (campo.type === 'email' && valor) valido = valido && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor);
+  marcar(campo, valido ? '' : campo.dataset.error);
+  return valido;
 }
 
-for (const id of ['encuesta', 'mensaje', 'facturacion']) {
+function prepararFormulario(id, enviar) {
   const form = document.getElementById(id);
-  function comprobar(campo) {
-    const valido = campo.checkValidity() && Boolean(campo.value.trim());
-    const aviso = document.getElementById('aviso-' + campo.id);
-    aviso.textContent = valido ? '' : campo.type === 'email' ? 'Escribe un correo válido.' :
-      'Completa el campo «' + campo.labels[0].textContent + '».';
-    campo.setAttribute('aria-invalid', String(!valido));
-    return valido;
-  }
+  const estado = form.querySelector('[role=status]');
+  const campos = [...form.querySelectorAll('[aria-describedby]')];
   form.oninput = event => {
-    form.querySelector('[role=status]').textContent = '';
+    estado.textContent = '';
     if (event.target.getAttribute('aria-invalid') === 'true') comprobar(event.target);
   };
-  form.onsubmit = event => {
+  form.onsubmit = async event => {
     event.preventDefault();
-    const errores = [...form.querySelectorAll('[required]')].filter(campo => !comprobar(campo));
+    const errores = campos.filter(campo => !comprobar(campo));
     if (errores.length) return errores[0].focus();
-    if (id === 'facturacion') location.hash = 'pago';
-    else if (id === 'encuesta') {
-      const ok = anotarDemo('encuestas', {nota: Number(form.querySelector('select').value), comentario: form.querySelector('textarea').value.trim()});
-      form.querySelector('[role=status]').textContent = ok ? 'Valoración de prueba guardada en esta pestaña.' : 'No se pudo guardar la prueba en esta pestaña.';
-      if (ok) form.reset();
-    } else form.querySelector('[role=status]').textContent = 'Prueba completada. Los datos no se han enviado.';
+    const boton = form.querySelector('button');
+    if (boton.disabled) return;
+    boton.disabled = true;
+    estado.textContent = '';
+    try {
+      const datos = Object.fromEntries(new FormData(form));
+      estado.textContent = await enviar(datos, form) || '';
+    } catch (error) {
+      estado.textContent = error.message;
+      for (const [nombre, mensaje] of Object.entries(error.campos || {})) {
+        if (form.elements[nombre]) marcar(form.elements[nombre], mensaje);
+      }
+      form.querySelector('[aria-invalid=true]')?.focus();
+    } finally { boton.disabled = false; }
   };
 }
-function resolverPago(exito) {
-  if (!requests.length) return;
-  justificante = resumenPedido();
-  aprobado = exito;
-  seleccion('#resultado-texto').textContent = exito ? 'Justificante de prueba · Pago simulado aprobado.' : 'Pago de prueba rechazado. Puedes volver a intentarlo.';
-  seleccion('#reintento').hidden = exito;
-  if (exito) {
-    anotarDemo('pagos', {referencia: 'DEMO-' + Date.now(), servicios: justificante.length, estado:'Aprobado (simulado)'});
-    for (let i = requests.length - 1; i >= 0; i--) {
-      if (!requests[i].has('id')) requests.splice(i, 1);
-    }
-    drawCart();
-    seleccion('#facturacion').reset();
+
+prepararFormulario('mensaje', async (datos, form) => {
+  const servidor = await modoServidor;
+  if (servidor) await recurso('contacto', 'POST', datos);
+  form.reset();
+  return servidor ? 'Mensaje enviado. Te responderemos lo antes posible.' : 'Prueba completada. Los datos no se han enviado.';
+});
+
+prepararFormulario('encuesta', async (datos, form) => {
+  if (await modoServidor) {
+    await recurso('encuestas', 'POST', datos);
+    form.reset();
+    cargarOpiniones();
+    return 'Gracias por tu valoración.';
   }
-  location.hash = 'resultado';
+  const guardada = anotarDemo('encuestas', {
+    id: Date.now(), servicio: datos.servicio_id, puntuacion: Number(datos.puntuacion),
+    comentario: datos.comentario.trim(), nombre_mostrado: datos.nombre_mostrado.trim(), publicada: false, fecha: ahora()
+  });
+  if (!guardada) throw new Error('No se pudo guardar la prueba en esta pestaña.');
+  form.reset();
+  return 'Gracias. Valoración de prueba guardada en esta pestaña.';
+});
+
+prepararFormulario('facturacion', async (datos, form) => {
+  if (await modoServidor) {
+    delete datos.condiciones;
+    const lineas = resumenPedido();
+    const pedido = await recurso('pedidos', 'POST', datos);
+    guardarPedido({ id: pedido.pedido_id, total: pedido.total, lineas });
+    await sincronizarCarrito().catch(() => { requests.length = 0; drawCart(); });
+    form.reset();
+  }
+  location.hash = 'pago';
+});
+
+/* ---------- Carrito > Tus datos > Pago > Confirmación ---------- */
+
+function resumenPedido() {
+  return requests.map(linea => [linea.get('servicio'), linea.get('localidad') || linea.get('direccion_piscina'),
+    linea.get('importe') ? euros(linea.get('importe')) : ''].filter(Boolean).join(' · '));
+}
+
+function pintarPasos(ruta) {
+  const actual = PASOS.findIndex(([id]) => '#' + id === ruta);
+  const nav = seleccion('#pasos');
+  nav.hidden = actual < 0;
+  nav.firstElementChild.replaceChildren(...PASOS.map(([id, nombre], i) => {
+    const paso = nuevo('li');
+    const hecho = i < actual;
+    const volver = hecho && !resultado?.aprobado && (id === 'carrito' || (id === 'pago' ? leerPedido() : requests.length));
+    if (volver) paso.append(nuevo('a', '✓ ' + nombre, { href: '#' + id }));
+    else paso.textContent = (hecho ? '✓ ' : '') + nombre;
+    if (i === actual) paso.setAttribute('aria-current', 'step');
+    return paso;
+  }));
+}
+
+async function revisarPedido() {
+  const servidor = await modoServidor;
+  if (servidor && ['#carrito', '#confirmacion'].includes(location.hash)) {
+    await sincronizarCarrito().catch(error => { avisoCarrito.textContent = error.message; });
+  }
+  const ruta = location.hash;
+  const pedido = servidor ? leerPedido() : null;
+  if (ruta === '#confirmacion' && !requests.length) return location.replace(pedido ? '#pago' : '#carrito');
+  if (ruta === '#pago' && !(servidor ? pedido : requests.length)) return location.replace('#carrito');
+  if (ruta === '#resultado' && !resultado) return location.replace('#carrito');
+
+  const lineas = ruta === '#resultado' ? resultado.lineas : ruta === '#pago' && pedido ? pedido.lineas : resumenPedido();
+  for (const lista of document.querySelectorAll('.resumen')) lista.replaceChildren(...lineas.map(texto => nuevo('li', texto)));
+  seleccion('#total-pago').textContent = pedido ? 'Total a pagar: ' + euros(pedido.total) : '';
+  seleccion('#volver-datos').hidden = Boolean(pedido);
+  for (const aviso of document.querySelectorAll('.pendiente')) {
+    aviso.hidden = !pedido;
+    if (pedido) aviso.replaceChildren(
+      'Tienes el pedido nº ' + pedido.id + ' sin pagar. Si confirmas otro antes, no podrás volver a este. ',
+      nuevo('a', 'Pagar el pedido', { href: '#pago' }));
+  }
+  if (ruta === '#confirmacion') {
+    const form = seleccion('#facturacion');
+    // Se propone el contacto de la primera solicitud para no perderlo ni escribirlo dos veces.
+    form.elements.titular.value ||= requests[0].get('nombre') || '';
+    form.elements.emailfactura.value ||= requests[0].get('correo') || '';
+  }
+  pintarPasos(ruta);
+}
+
+function mostrarResultado() {
+  const ok = resultado.aprobado;
+  seleccion('#resultado-texto').textContent = ok ? 'Pago correcto (simulado, sin cargo real).' : 'El pago no se ha realizado. Puedes volver a intentarlo.';
+  seleccion('#resultado-datos').replaceChildren(...[
+    ['Número de operación', resultado.operacion],
+    ['Importe', resultado.importe === null ? 'Pendiente de confirmar' : euros(resultado.importe)],
+    ['Fecha', fecha(resultado.fecha)]
+  ].flatMap(([nombre, valor]) => [nuevo('dt', nombre), nuevo('dd', valor)]));
+  seleccion('#reintento').hidden = ok;
+  seleccion('#justificante').hidden = !ok;
+}
+
+async function resolverPago(exito) {
+  const botones = [seleccion('#aprobar'), seleccion('#rechazar')];
+  const estado = seleccion('#estado-pago');
+  if (botones[0].disabled) return;
+  for (const boton of botones) boton.disabled = true;
+  estado.textContent = '';
+  try {
+    if (await modoServidor) {
+      const pedido = leerPedido();
+      if (!pedido) return location.replace('#carrito');
+      const pago = await recurso('pagos', 'POST', { pedido_id: pedido.id, resultado: exito ? 'aceptado' : 'rechazado' });
+      resultado = { aprobado: pago.estado === 'aceptado', lineas: pedido.lineas, operacion: pago.numero_operacion, importe: pago.importe, fecha: pago.fecha };
+      if (resultado.aprobado) guardarPedido(null);
+    } else {
+      if (!requests.length) return;
+      resultado = { aprobado: exito, lineas: resumenPedido(), operacion: 'DEMO-' + Date.now(), importe: null, fecha: ahora() };
+      if (exito) {
+        anotarDemo('pagos', { id: Date.now(), numero_operacion: resultado.operacion, importe: 0, estado: 'aceptado', fecha: resultado.fecha, visitante_nombre: seleccion('#titular').value });
+        requests.length = 0;
+        drawCart();
+        seleccion('#facturacion').reset();
+      }
+    }
+    mostrarResultado();
+    location.hash = 'resultado';
+  } catch (error) {
+    estado.textContent = error.message;
+    if ([404, 409].includes(error.codigo)) {
+      guardarPedido(null);
+      estado.textContent = 'Este pedido ya no admite pagos desde aquí. Contacta con MONFERGRA.';
+    }
+  } finally { for (const boton of botones) boton.disabled = false; }
 }
 seleccion('#aprobar').onclick = () => resolverPago(true);
 seleccion('#rechazar').onclick = () => resolverPago(false);
+seleccion('#justificante').onclick = () => window.print();
 window.addEventListener('hashchange', revisarPedido);
 revisarPedido();
 
-const destacadas = document.querySelector('#destacadas');
-for (const obra of leerDemo('obras')) {
-  const galeria = obra.servicio === 'Piscinas' ? '#galeria-piscinas' : '#galeria-obras';
-  mostrarObra(document.querySelector(galeria + ' .galeria'), obra);
-  if (obra.destacada) {
-    destacadas.hidden = false;
-    mostrarObra(destacadas, obra);
+/* ---------- Opiniones, ofertas, obras e importes ---------- */
+
+function pintarOpiniones(zona, resumen, opiniones) {
+  zona.replaceChildren();
+  if (!resumen.total) return zona.append(nuevo('p', 'Aún no hay valoraciones.'));
+  zona.append(nuevo('p', resumen.media + ' / 5 · ' + resumen.total + (resumen.total === 1 ? ' encuesta' : ' encuestas'), { className: 'total' }),
+    nuevo('small', 'Datos en directo de las encuestas'));
+  for (const servicio of resumen.por_servicio.filter(s => s.total)) {
+    const linea = nuevo('label', servicio.servicio + ': ' + servicio.media + ' / 5 ');
+    linea.append(nuevo('meter', null, { min: 0, max: 5, value: servicio.media }));
+    zona.append(linea);
+  }
+  for (const opinion of opiniones) {
+    const cita = nuevo('blockquote', '★'.repeat(opinion.puntuacion) + ' ' + opinion.comentario);
+    cita.append(nuevo('small', [opinion.servicio, opinion.nombre_mostrado, fecha(opinion.fecha).slice(0, 10)].filter(Boolean).join(' · ')));
+    zona.append(cita);
   }
 }
+
+async function cargarOpiniones(limitePagina = 6) {
+  try {
+    const [resumen, opiniones] = await Promise.all([recurso('encuestas/resumen'), recurso('encuestas/publicadas?limite=' + limitePagina)]);
+    pintarOpiniones(seleccion('#opiniones-inicio'), resumen, opiniones.slice(0, 3));
+    pintarOpiniones(seleccion('#opiniones-lista'), resumen, opiniones);
+    seleccion('#mas-opiniones').hidden = limitePagina >= 20 || opiniones.length < limitePagina;
+  } catch { /* se queda el texto inicial */ }
+}
+seleccion('#mas-opiniones').onclick = () => cargarOpiniones(20);
+
+function pintarImportes(ofertas) {
+  for (const form of document.querySelectorAll('form[data-servicio]')) {
+    const servicio = catalogo?.find(s => s.nombre === form.dataset.servicio);
+    if (!servicio) continue;
+    const oferta = ofertas.filter(o => o.servicio_id === servicio.id).sort((a, b) => a.importe_con_oferta - b.importe_con_oferta)[0];
+    form.querySelector('.importe').textContent =
+      (servicio.tipo_solicitud === 'presupuesto' ? 'Importe de la visita técnica: ' : 'Importe de la reserva: ') +
+      euros(oferta ? oferta.importe_con_oferta : servicio.importe_fijo) + (oferta ? ' (oferta aplicada)' : '');
+  }
+}
+
+function pintarOfertas(ofertas) {
+  seleccion('#ofertas').hidden = !ofertas.length;
+  seleccion('#ofertas div').replaceChildren(...ofertas.map(oferta => {
+    const tarjeta = nuevo('article');
+    tarjeta.append(
+      nuevo('strong', oferta.tipo_descuento === 'porcentaje' ? Number(oferta.valor) + ' % de descuento' : euros(oferta.valor) + ' de descuento'),
+      nuevo('h3', oferta.titulo), nuevo('p', [oferta.servicio, oferta.descripcion].filter(Boolean).join(' · ')),
+      nuevo('a', 'Solicitar →', { href: SOLICITUD[oferta.servicio] || '#servicios' }));
+    return tarjeta;
+  }));
+}
+
+function pintarObras(obras) {
+  const destacadas = seleccion('#destacadas');
+  const galerias = { 'Obras y mantenimiento': seleccion('#galeria-obras'), Piscinas: seleccion('#galeria-piscinas') };
+  const vaciadas = new Set();
+  for (const obra of obras) {
+    const seccion = galerias[obra.servicio];
+    if (seccion && !vaciadas.has(seccion)) { // las obras reales sustituyen a las imágenes ilustrativas
+      vaciadas.add(seccion);
+      seccion.querySelector('.galeria').replaceChildren();
+      seccion.querySelector('.provisional').hidden = true;
+    }
+    for (const foto of obra.fotos) {
+      if (seccion) mostrarObra(seccion.querySelector('.galeria'), { ...obra, imagen: foto.url });
+    }
+    if (obra.destacada && obra.fotos.length) {
+      destacadas.hidden = false;
+      mostrarObra(destacadas, { ...obra, imagen: obra.fotos[0].url });
+    }
+  }
+}
+
+(async () => {
+  const servidor = await modoServidor;
+  const desplegable = seleccion('#servicio-encuesta');
+  for (const servicio of servidor ? catalogo || [] : SERVICIOS.map(nombre => ({ id: nombre, nombre }))) {
+    desplegable.append(nuevo('option', servicio.nombre, { value: servicio.id }));
+  }
+  if (!servidor) {
+    return pintarObras(leerDemo('obras').map(obra => ({ ...obra, fotos: [{ url: obra.imagen }] })));
+  }
+  cargarOpiniones();
+  recurso('ofertas/activas').then(ofertas => { pintarImportes(ofertas); pintarOfertas(ofertas); }).catch(() => pintarImportes([]));
+  recurso('obras').then(pintarObras).catch(() => {});
+})();

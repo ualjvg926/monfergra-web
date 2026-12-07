@@ -1,41 +1,65 @@
-const avisoCarrito = document.createElement('p');
+// Conexión del visitante con la API. Sin servidor (archivo local o GitHub Pages) se usa la demostración.
+const avisoCarrito = nuevo('p');
 avisoCarrito.setAttribute('role', 'status');
 document.querySelector('#lista').before(avisoCarrito);
 let catalogo = null;
+
 async function recurso(ruta, metodo = 'GET', cuerpo) {
-  const respuesta = await fetch('/api/' + ruta, {
-    method: metodo, headers: cuerpo ? {'Content-Type':'application/json'} : {},
-    body: cuerpo ? JSON.stringify(cuerpo) : undefined
-  });
-  const json = await respuesta.json();
-  if (!json.ok) throw Object.assign(new Error(json.error), {campos:json.campos});
+  const archivos = cuerpo instanceof FormData;
+  let respuesta;
+  try {
+    respuesta = await fetch('/api/' + ruta, {
+      method: metodo, cache: 'no-store',
+      headers: cuerpo && !archivos ? { 'Content-Type': 'application/json' } : {},
+      body: !cuerpo || archivos ? cuerpo : JSON.stringify(cuerpo)
+    });
+  } catch { throw new Error('No se pudo conectar con el servidor. Inténtalo de nuevo.'); }
+  const json = await respuesta.json().catch(() => ({ ok: false, error: 'No se pudo completar la operación.' }));
+  if (!json.ok) throw Object.assign(new Error(json.error), { campos: json.campos, codigo: respuesta.status });
   return json.data;
 }
+
+// En modo servidor, el carrito de la sesión es el que manda.
+async function sincronizarCarrito() {
+  const carrito = await recurso('carrito');
+  requests.length = 0;
+  for (const linea of carrito.lineas) {
+    const datos = new FormData();
+    for (const [clave, valor] of Object.entries(linea)) datos.set(clave, valor ?? '');
+    requests.push(datos);
+  }
+  drawCart();
+}
+
 const modoServidor = (async () => {
   if (!['http:', 'https:'].includes(location.protocol) || location.hostname.endsWith('.github.io')) return false;
   try { await recurso('salud'); } catch { return false; }
   try {
     catalogo = await recurso('servicios');
-    const carrito = await recurso('carrito');
-    for (const linea of carrito.lineas) {
-      const datos = new FormData();
-      for (const [k,v] of Object.entries(linea)) datos.set(k,v);
-      requests.push(datos);
-    }
-    drawCart();
-  } catch { catalogo = null; avisoCarrito.textContent = 'No se pudo cargar el carrito. Recarga para reintentar.'; }
+    await sincronizarCarrito();
+  } catch { avisoCarrito.textContent = 'No se pudo cargar el catálogo o el carrito. Recarga para reintentar.'; }
   return true;
 })();
 
+// Devuelve false en la demostración. Si fallan las fotos, retira la línea para no dejarla a medias.
 async function guardarLinea(form, datos) {
-  if (!await modoServidor) return;
-  if (!catalogo) throw new Error('Catálogo no disponible. Recarga la página.');
-  const servicio = catalogo.find(s => s.nombre === form.dataset.servicio);
-  if (!servicio) throw new Error('Servicio no disponible en el catálogo.');
-  if (form.elements.fotos?.files.length) throw new Error('El servidor aún no admite fotos. Retíralas para continuar.');
+  if (!await modoServidor) return false;
+  const servicio = catalogo?.find(s => s.nombre === form.dataset.servicio);
+  if (!servicio) throw new Error('Servicio no disponible. Recarga la página.');
+  const fotos = [...(form.elements.fotos?.files || [])];
   const cuerpo = Object.fromEntries(datos);
   delete cuerpo.fotos;
   cuerpo.servicio_id = servicio.id;
-  const linea = await recurso('carrito','POST',cuerpo);
-  datos.set('id',linea.id);
+  const linea = await recurso('carrito', 'POST', cuerpo);
+  if (fotos.length) {
+    const envio = new FormData();
+    for (const foto of fotos) envio.append('fotos', foto);
+    try { await recurso('carrito/' + linea.id + '/fotos', 'POST', envio); }
+    catch (error) {
+      await recurso('carrito/' + linea.id, 'DELETE').catch(() => {});
+      throw error;
+    }
+  }
+  await sincronizarCarrito().catch(() => { avisoCarrito.textContent = 'Solicitud guardada. Recarga para ver el carrito.'; });
+  return true;
 }

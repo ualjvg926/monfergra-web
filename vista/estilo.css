@@ -32,3 +32,32 @@ header nav { justify-content: flex-start; font-size: .9rem; }
 [hidden] { display: none !important; }
 .galeria { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 1rem; }
 .galeria img { width: 100%; height: auto; display: block; }
+.saltar { position: absolute; left: -999rem; }
+.saltar:focus { left: .5rem; top: .5rem; z-index: 1; padding: .6rem 1rem; background: white; border: 2px solid #202020; }
+select { display: block; width: 100%; max-width: 22rem; border: 1px solid #999; border-radius: .3rem; padding: .6rem; font: inherit; background: white; }
+.total { font-weight: 700; font-size: 1.15rem; }
+.pendiente { padding: .8rem 1rem; border-left: .3rem solid #aa3533; background: white; }
+blockquote { margin: 1rem 0; padding-left: .8rem; border-left: 3px solid #ccc; }
+blockquote small { display: block; }
+dt { font-weight: 700; margin-top: .5rem; }
+dd { margin: 0; }
+/* Pasos del pedido */
+#pasos ol { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; padding: 0; list-style-position: inside; color: #767676; }
+#pasos li:has(a) { color: #202020; }
+#pasos [aria-current=step] { color: #202020; font-weight: 800; }
+/* Panel de administración: menú lateral con submenús que se pliegan */
+main.ancho { max-width: 80rem; }
+.panel { grid-template-columns: 17rem minmax(0, 1fr); align-items: start; }
+.panel aside { padding: 1rem; }
+.lateral ul { list-style: none; margin: 0; padding: 0; }
+.lateral ul ul { padding-left: .9rem; border-left: 2px solid #ddd; }
+.lateral summary { padding: .4rem 0; font-weight: 700; }
+.lateral button { width: 100%; margin: .1rem 0; padding: .45rem .6rem; text-align: left; background: transparent; color: #202020; }
+.lateral button:hover { background: #eee; }
+.lateral button[aria-current] { background: #202020; color: white; }
+.tabla { overflow-x: auto; margin: 1rem 0; }
+table { width: 100%; border-collapse: collapse; background: white; font-size: .92rem; }
+th, td { padding: .5rem .6rem; border: 1px solid #ddd; text-align: left; vertical-align: top; }
+td button { margin: .15rem 0; padding: .35rem .6rem; }
+@media (max-width: 42rem) { .panel { grid-template-columns: minmax(0, 1fr); } }
+@media print { header, footer, nav, .saltar, button, #resultado a { display: none !important; } }

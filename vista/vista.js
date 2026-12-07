@@ -8,10 +8,10 @@ const messages = {
   descripcion: 'Cuéntanos qué necesitas para poder preparar el presupuesto.',
   privacidad: 'Acepta la política de privacidad para continuar.',
   direccion_piscina: 'Indica la dirección de la piscina.',
-  fecha_inicio: 'Elige la fecha de inicio.',
+  fecha_inicio: 'Elige una fecha de inicio igual o posterior a hoy.',
   fecha_fin: 'Elige una fecha final igual o posterior al inicio.',
   horario: 'Indica el horario para el que necesitas socorrista.',
-  fotos: 'Elige archivos de imagen para adjuntar las fotos.'
+  fotos: 'Adjunta como máximo 5 fotos JPG, PNG o WebP de hasta 5 MB cada una.'
 };
 
 function validate(field) {
@@ -20,7 +20,9 @@ function validate(field) {
   if (field.name === 'telefono') valid = /^\+?[\d ]{9,15}$/.test(field.value.trim()) && /\d{9,15}/.test(field.value.replace(/ /g, ''));
   if (field.name === 'correo') valid = valid && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(field.value.trim());
   if (field.name === 'fecha_fin') valid = valid && field.value >= field.form.elements.fecha_inicio.value;
-  if (field.name === 'fotos') valid = [...field.files].every(file => file.type.startsWith('image/'));
+  if (field.name === 'fecha_inicio') valid = valid && field.value >= hoyISO();
+  if (field.name === 'fotos') valid = field.files.length <= 5 && [...field.files].every(file =>
+    ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) && file.size <= 5 * 1024 * 1024);
   field.setAttribute('aria-invalid', String(!valid));
   document.getElementById('error-' + field.id).textContent = valid ? '' : messages[field.name];
   return valid;
@@ -40,6 +42,11 @@ function drawCart() {
     detail.textContent = request.has('direccion_piscina')
       ? [request.get('direccion_piscina'), request.get('fecha_inicio'), request.get('fecha_fin'), request.get('horario')].join(' · ')
       : request.get('localidad') + ' · ' + request.get('descripcion');
+    const importe = nuevo('p', !request.get('importe') ? 'Importe pendiente de confirmar.' :
+      'Importe: ' + euros(request.get('importe')) +
+      (Number(request.get('importe')) < Number(request.get('importe_original')) ? ' (oferta aplicada)' : ''));
+    const fotos = Number(request.get('total_fotos') ?? request.getAll('fotos').filter(foto => foto.size).length);
+    if (fotos) importe.textContent += ' · Fotos adjuntas: ' + fotos;
     const remove = document.createElement('button');
     remove.textContent = 'Quitar solicitud';
     remove.onclick = async () => {
@@ -47,16 +54,21 @@ function drawCart() {
       try {
         if (request.has('id')) await recurso('carrito/' + encodeURIComponent(request.get('id')), 'DELETE');
       } catch (error) {
-        avisoCarrito.textContent = error.message;
-        remove.disabled = false;
-        return;
+        if (error.codigo !== 404) { // 404: el servidor ya no la tenía, se quita también aquí
+          avisoCarrito.textContent = error.message;
+          remove.disabled = false;
+          return;
+        }
       }
       requests.splice(requests.indexOf(request), 1);
       drawCart();
       document.querySelector('#carrito h1').focus();
     };
-    row.append(title, detail, remove);
+    row.append(title, detail, importe, remove);
     list.append(row);
+  }
+  if (requests.length && requests.every(request => request.get('importe'))) {
+    list.append(nuevo('p', 'Total: ' + euros(requests.reduce((suma, r) => suma + Number(r.get('importe')), 0)), { className: 'total' }));
   }
 }
 
@@ -97,7 +109,7 @@ for (const form of forms) {
     }
     aviso.textContent = '';
     try {
-      await guardarLinea(form, request);
+      if (!await guardarLinea(form, request)) requests.push(request);
     } catch (error) {
       aviso.textContent = error.message;
       for (const [nombre, texto] of Object.entries(error.campos || {})) {
@@ -108,12 +120,16 @@ for (const form of forms) {
       }
       return;
     } finally { boton.disabled = false; }
-    requests.push(request);
     form.reset();
     drawCart();
     location.hash = 'carrito';
   });
 }
+for (const campo of document.querySelectorAll('[name=fecha_inicio], [name=fecha_fin]')) campo.min = hoyISO();
+document.querySelector('.saltar').onclick = event => {
+  event.preventDefault(); // la navegación usa el fragmento de la URL, así que solo se mueve el foco
+  document.querySelector('main > section:not([hidden]) h1').focus();
+};
 window.addEventListener('hashchange', showPage);
 drawCart();
 showPage();

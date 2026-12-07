@@ -1,0 +1,85 @@
+// Datos ficticios del panel (admin.html?demo=1): imita las rutas de la API sin servidor.
+const catalogoDemo = SERVICIOS.map((nombre, i) => ({ id: i + 1, nombre, tipo_solicitud: nombre === 'Socorrismo' ? 'socorrismo' : 'presupuesto', importe_fijo: 0 }));
+const ficticios = {
+  solicitudes: [
+    { id: 1, servicio: 'Piscinas', visitante_nombre: 'Comunidad de ejemplo', localidad: 'Roquetas', descripcion: 'Revisión de piscina', tipo_solicitud: 'presupuesto', estado: 'pendiente', fecha_solicitud: hoyISO() + ' 09:00:00' },
+    { id: 2, servicio: 'Socorrismo', visitante_nombre: 'Comunidad de prueba', direccion_piscina: 'Piscina de ejemplo', horario: '10:00–18:00', tipo_solicitud: 'socorrismo', estado: 'pendiente', fecha_solicitud: hoyISO() + ' 08:00:00' }
+  ],
+  chats: [{ id: 1, nombre: 'Comunidad de prueba', sin_leer: 1, mensajes: [{ emisor: 'visitante', contenido: '¿Cuál es el horario de la visita?', fecha: ahora() }] }],
+  contactos: [{ id: 1, nombre: 'Vecino de ejemplo', contacto: 'vecino@ejemplo.es', mensaje: 'Mensaje de prueba.', estado: 'pendiente', fecha: ahora() }],
+  ofertas: []
+};
+
+async function reducirImagen(archivo) {
+  const imagen = await createImageBitmap(archivo);
+  const escala = Math.min(1, 800 / Math.max(imagen.width, imagen.height));
+  const lienzo = document.createElement('canvas');
+  lienzo.width = Math.max(1, Math.round(imagen.width * escala));
+  lienzo.height = Math.max(1, Math.round(imagen.height * escala));
+  lienzo.getContext('2d').drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+  imagen.close();
+  return lienzo.toDataURL('image/webp', .75);
+}
+
+async function respuestaDemo(ruta, metodo, datos) {
+  const [camino, consulta] = ruta.split('?');
+  const partes = camino.split('/');
+  const filtro = new URLSearchParams(consulta);
+  const id = Number(partes[2]);
+  const nombreServicio = n => catalogoDemo.find(s => s.id === Number(n))?.nombre;
+
+  if (camino === 'auth/yo') return { rol: 'administrador' };
+  if (camino === 'auth/logout') return location.replace('admin.html');
+  if (camino === 'servicios') return catalogoDemo;
+
+  if (partes[1] === 'solicitudes') {
+    if (metodo === 'GET') return ficticios.solicitudes.filter(s => s.estado === filtro.get('estado'));
+    return Object.assign(ficticios.solicitudes.find(s => s.id === id), { estado: 'confirmada', fecha_hora_visita: datos.fecha_hora });
+  }
+  if (partes[1] === 'chats') {
+    if (!partes[2]) return { chats: ficticios.chats.map(c => ({ ...c, ultimo_mensaje: c.mensajes.at(-1).contenido, ultima_fecha: c.mensajes.at(-1).fecha })), sin_leer: ficticios.chats.filter(c => c.sin_leer).length };
+    const chat = ficticios.chats.find(c => c.id === id);
+    if (metodo === 'POST') chat.mensajes.push({ emisor: 'administrador', contenido: datos.contenido, fecha: ahora() });
+    chat.sin_leer = 0;
+    return { mensajes: chat.mensajes };
+  }
+  if (partes[1] === 'contactos') {
+    if (metodo === 'GET') return ficticios.contactos.filter(c => c.estado === filtro.get('estado'));
+    return Object.assign(ficticios.contactos.find(c => c.id === id), { estado: 'respondido' });
+  }
+  if (partes[1] === 'encuestas') {
+    const encuestas = leerDemo('encuestas');
+    if (metodo === 'PATCH') { encuestas.find(e => e.id === id).publicada = datos.publicada; guardarDemo('encuestas', encuestas); }
+    return encuestas;
+  }
+  if (partes[1] === 'obras') {
+    const obras = leerDemo('obras').map((o, i) => ({ id: o.id ?? i + 1, servicio_id: catalogoDemo.find(s => s.nombre === o.servicio)?.id, ...o }));
+    if (metodo === 'GET') return obras;
+    if (metodo === 'DELETE') return guardarDemo('obras', obras.filter(o => o.id !== id));
+    const campos = datos instanceof FormData ? Object.fromEntries(datos) : datos;
+    const obra = { titulo: campos.titulo.trim(), anio: campos.anio, servicio_id: Number(campos.servicio_id), servicio: nombreServicio(campos.servicio_id), destacada: String(campos.destacada) === 'true' };
+    if (metodo === 'POST') obras.push({ ...obra, id: Date.now(), imagen: await reducirImagen(datos.get('fotos')) });
+    else Object.assign(obras.find(o => o.id === id), obra);
+    if (!guardarDemo('obras', obras)) throw Object.assign(new Error('No queda espacio para la imagen de prueba.'), { codigo: 507 });
+    return obra;
+  }
+  if (partes[1] === 'ofertas') {
+    if (metodo === 'GET') return ficticios.ofertas;
+    if (partes[3] === 'activa') return Object.assign(ficticios.ofertas.find(o => o.id === id), datos);
+    const oferta = { ...datos, servicio: nombreServicio(datos.servicio_id) };
+    if (metodo === 'POST') ficticios.ofertas.push({ ...oferta, id: Date.now() });
+    else Object.assign(ficticios.ofertas.find(o => o.id === id), oferta);
+    return oferta;
+  }
+  if (partes[1] === 'historicos') {
+    const filas = partes[2] === 'pagos' ? leerDemo('pagos') : ficticios.solicitudes.filter(s => s.tipo_solicitud === 'presupuesto');
+    const texto = (filtro.get('q') || '').toLocaleLowerCase();
+    const items = filas.filter(f => {
+      const dia = String(f.fecha || f.fecha_solicitud).slice(0, 10);
+      return (!filtro.get('estado') || f.estado === filtro.get('estado')) &&
+        (!filtro.get('desde') || dia >= filtro.get('desde')) && (!filtro.get('hasta') || dia <= filtro.get('hasta')) &&
+        (!texto || [f.id, f.visitante_nombre, f.numero_operacion].join(' ').toLocaleLowerCase().includes(texto));
+    });
+    return { items, total: items.length };
+  }
+}
