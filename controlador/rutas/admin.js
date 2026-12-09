@@ -5,7 +5,13 @@ const solicitudes = require('../controladores/adminSolicitudControlador');
 
 router.use(exigirRol('administrador'));
 router.get('/solicitudes', solicitudes.listar);
+router.get('/solicitudes/:id/fotos/:orden', solicitudes.foto);
 router.patch('/solicitudes/:id/confirmar', solicitudes.confirmar);
+router.patch('/solicitudes/:id/rechazar', solicitudes.rechazar);
+router.patch('/solicitudes/:id/completar', solicitudes.completar);
+const documentos = require('../controladores/documentoControlador');
+router.get('/solicitudes/:id/documento', documentos.adminCita);
+router.get('/pedidos/:id/factura', documentos.adminFactura);
 const chat = require('../controladores/chatControlador');
 router.get('/chats', chat.listar);
 router.get('/chats/:id/mensajes', chat.mensajes);

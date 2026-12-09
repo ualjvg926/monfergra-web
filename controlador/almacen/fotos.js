@@ -2,17 +2,22 @@
 // cuando exista el pedido). Las fotos NO se sirven como archivos públicos.
 //   guardar(lineaId, buffer, orden) -> { archivo, tipo } | lanza Error si no es imagen válida
 //   borrarLinea(lineaId)            -> borra la carpeta de esa línea
+//   existentes(lineaId, lista)      -> las fotos [{ archivo }] de la lista que siguen en disco
 //   moverASolicitud(lineaId, solicitudId) -> mueve a subidas/solicitudes/<id>/ y devuelve rutas relativas
 //   limpiarAntiguas()               -> borra pendientes de más de 24 h (sesiones abandonadas)
+//   esFotoDeSolicitud(ruta)         -> true si la ruta (relativa a RAIZ) es de una foto de solicitud
 const fs = require('fs/promises');
 const path = require('path');
 
-const RAIZ = path.join(__dirname, '..', 'subidas');
+// Carpeta de subidas: controlador/subidas, o la que diga CARPETA_SUBIDAS (para el hosting)
+const RAIZ = path.resolve(__dirname, '..', process.env.CARPETA_SUBIDAS || 'subidas');
 const PENDIENTES = path.join(RAIZ, 'pendientes');
 const SOLICITUDES = path.join(RAIZ, 'solicitudes');
 const OBRAS = path.join(RAIZ, 'obras');
 const ARCHIVO_OBRA = /^[a-f0-9]{16}\.(jpg|png|webp)$/;
+const FOTO_SOLICITUD = /^solicitudes\/\d+\/[1-5]-[a-f0-9]{16}\.(jpg|png|webp)$/;
 const ID_VALIDO = /^[a-f0-9]{12}$/;
+const esFotoDeSolicitud = (ruta) => FOTO_SOLICITUD.test(ruta);
 
 // Tipo real por el contenido (no por el nombre ni por lo que diga el navegador)
 function tipoReal(b) {
@@ -39,6 +44,12 @@ async function guardar(lineaId, buffer, orden) {
 
 async function borrarLinea(lineaId) {
   await fs.rm(carpeta(lineaId), { recursive: true, force: true });
+}
+
+async function existentes(lineaId, lista) {
+  if (!lista.length) return lista;
+  const enDisco = await fs.readdir(carpeta(lineaId)).catch(() => []);
+  return lista.filter((f) => enDisco.includes(f.archivo));
 }
 
 async function moverASolicitud(lineaId, solicitudId) {
@@ -73,4 +84,5 @@ async function borrarObra(archivo) {
   if (!ARCHIVO_OBRA.test(archivo)) return; // nunca se borra nada fuera de la carpeta de obras
   await fs.rm(path.join(OBRAS, archivo), { force: true });
 }
-module.exports = { guardarObra, borrarObra, CARPETA_OBRAS: OBRAS, guardar, borrarLinea, moverASolicitud, limpiarAntiguas, tipoReal };
+module.exports = { guardarObra, borrarObra, CARPETA_OBRAS: OBRAS, RAIZ, esFotoDeSolicitud, guardar, borrarLinea,
+  existentes, moverASolicitud, limpiarAntiguas, tipoReal };

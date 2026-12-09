@@ -1,53 +1,102 @@
-// Autenticación. Roles en sesión: req.session.usuario = { id, rol: 'administrador' | 'cliente' }.
-// De momento solo administrador; cliente se añadirá con el mismo patrón.
+// Autenticación. Roles en sesión: req.session.usuario = { id, nombre, rol: 'administrador' | 'cliente' }
+// (el cliente lleva además visitante_id, que no sale del servidor). El visitante no tiene sesión de usuario.
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const administradores = require('../modelos/administradorModelo');
+const clientes = require('../modelos/clienteModelo');
+const chat = require('../modelos/chatModelo');
+const { reservar, olvidar } = require('../middleware/limite');
+const { texto } = require('../validadores/comun');
+const { validarRegistro } = require('../validadores/cliente');
 const { exito, fallo, invalido } = require('../respuestas');
 
-// Freno simple contra fuerza bruta: 5 fallos por IP+usuario cada 15 min (en memoria).
+// Freno contra fuerza bruta: 5 intentos fallidos por equipo (IP) cada 15 minutos.
+// No se mira el usuario: cambiar mayúsculas o acentos no puede dar intentos nuevos.
 const INTENTOS_MAX = 5, VENTANA_MS = 15 * 60 * 1000;
-const fallos = new Map();
-const clave = (req, usuario) => `${req.ip}|${usuario}`;
-function bloqueado(k) {
-  const f = fallos.get(k);
-  if (!f) return false;
-  if (Date.now() - f.desde > VENTANA_MS) { fallos.delete(k); return false; }
-  return f.n >= INTENTOS_MAX;
-}
-function anotarFallo(k) {
-  const f = fallos.get(k);
-  if (!f || Date.now() - f.desde > VENTANA_MS) fallos.set(k, { n: 1, desde: Date.now() });
-  else f.n++;
-}
+// Si el usuario no existe se compara con este hash, para tardar lo mismo que si existiera
+const HASH_DE_RELLENO = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10);
 
 exports.loginAdmin = async (req, res) => {
+  const usuario = texto(req.body.usuario).trim();
+  const contrasena = texto(req.body.contrasena);
+  const errores = {};
+  if (!usuario) errores.usuario = 'Escribe tu usuario.';
+  if (!contrasena) errores.contrasena = 'Escribe tu contraseña.';
+  if (Object.keys(errores).length) return invalido(res, errores);
+
+  // El intento se apunta antes de comprobarlo, así los envíos simultáneos también cuentan
+  const clave = `login|${req.ip}`;
+  const devolver = reservar(clave, INTENTOS_MAX, VENTANA_MS);
+  if (!devolver) return fallo(res, 'Demasiados intentos. Espera 15 minutos.', 429);
   try {
-    const usuario = String(req.body.usuario ?? '').trim();
-    const contrasena = String(req.body.contrasena ?? '');
-    const errores = {};
-    if (!usuario) errores.usuario = 'Escribe tu usuario.';
-    if (!contrasena) errores.contrasena = 'Escribe tu contraseña.';
-    if (Object.keys(errores).length) return invalido(res, errores);
-
-    const k = clave(req, usuario);
-    if (bloqueado(k)) return fallo(res, 'Demasiados intentos. Espera 15 minutos.', 429);
-
-    const admin = await administradores.buscarPorUsuario(usuario);
-    // Se compara siempre con un hash para no revelar si el usuario existe
-    const hash = admin ? admin.contrasena_hash : '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali';
-    const correcta = await bcrypt.compare(contrasena, hash);
-    if (!admin || !correcta) {
-      anotarFallo(k);
-      return fallo(res, 'Usuario o contraseña incorrectos.', 401);
-    }
-    fallos.delete(k);
+    const admin = usuario.length <= 50 ? await administradores.buscarPorUsuario(usuario) : null;
+    const correcta = await bcrypt.compare(contrasena, admin ? admin.contrasena_hash : HASH_DE_RELLENO);
+    if (!admin || !correcta) return fallo(res, 'Usuario o contraseña incorrectos.', 401);
+    olvidar(clave);
     // Nueva sesión al entrar (evita fijación de sesión)
     req.session.regenerate((err) => {
-      if (err) return fallo(res, 'No se pudo iniciar sesión');
+      if (err) { console.error(err); return fallo(res, 'No se pudo iniciar sesión'); }
       req.session.usuario = { id: admin.id, nombre: admin.usuario, rol: 'administrador' };
       exito(res, { id: admin.id, usuario: admin.usuario, rol: 'administrador' });
     });
-  } catch (e) { console.error(e); fallo(res, 'No se pudo iniciar sesión'); }
+  } catch (e) {
+    devolver(); // un fallo del servidor no gasta intentos
+    console.error(e); fallo(res, 'No se pudo iniciar sesión');
+  }
+};
+
+// Abre la sesión de un cliente con una sesión nueva (evita la fijación de sesión). Lo que el visitante ya
+// tenía —carrito, pedidos y chat— se conserva: registrarse o entrar a mitad de una compra no la pierde.
+function abrirSesionDeCliente(req, res, c, estado = 200) {
+  const previo = { carrito: req.session.carrito, pedidos: req.session.pedidos, chatToken: req.session.chatToken };
+  req.session.regenerate((err) => {
+    if (err) { console.error(err); return fallo(res, 'No se pudo iniciar sesión'); }
+    for (const [clave, valor] of Object.entries(previo)) if (valor !== undefined) req.session[clave] = valor;
+    req.session.usuario = { id: c.id, nombre: c.nombre, rol: 'cliente', visitante_id: c.visitante_id };
+    exito(res, { id: c.id, nombre: c.nombre, rol: 'cliente' }, estado);
+  });
+}
+
+// POST /api/auth/registro   { nombre, correo, telefono?, contrasena, privacidad }
+exports.registro = async (req, res) => {
+  if (req.session.usuario) return fallo(res, 'Ya has iniciado sesión. Ciérrala para crear otra cuenta.', 409);
+  const { datos, errores } = validarRegistro(req.body);
+  if (Object.keys(errores).length) return invalido(res, errores);
+  try {
+    const hash = await bcrypt.hash(datos.contrasena, 10);
+    // Los pedidos hechos antes de registrarse, en este mismo navegador, pasan a la cuenta
+    const pedidosDeSesion = req.session.pedidos || (req.session.pedidoId ? [req.session.pedidoId] : []);
+    const cliente = await clientes.crear({ nombre: datos.nombre, correo: datos.correo, telefono: datos.telefono,
+      hash, pedidosDeSesion });
+    if (!cliente) return invalido(res, { correo: 'Ya existe una cuenta con este correo. Inicia sesión.' });
+    // Y la conversación de chat que ya tuviera abierta
+    if (req.session.chatToken) await chat.asociarACliente(req.session.chatToken, cliente.id).catch(console.error);
+    abrirSesionDeCliente(req, res, cliente, 201);
+  } catch (e) { console.error(e); fallo(res, 'No se pudo crear la cuenta'); }
+};
+
+// POST /api/auth/login   { correo, contrasena }   (clientes; el administrador entra por /auth/admin/login)
+exports.loginCliente = async (req, res) => {
+  const correo = texto(req.body.correo).trim().toLowerCase();
+  const contrasena = texto(req.body.contrasena);
+  const errores = {};
+  if (!correo) errores.correo = 'Escribe tu correo.';
+  if (!contrasena) errores.contrasena = 'Escribe tu contraseña.';
+  if (Object.keys(errores).length) return invalido(res, errores);
+
+  const clave = `login-cliente|${req.ip}`;
+  const devolver = reservar(clave, 10, VENTANA_MS);
+  if (!devolver) return fallo(res, 'Demasiados intentos. Espera 15 minutos.', 429);
+  try {
+    const cliente = correo.length <= 150 ? await clientes.buscarPorCorreo(correo) : null;
+    const correcta = await bcrypt.compare(contrasena, cliente ? cliente.contrasena_hash : HASH_DE_RELLENO);
+    if (!cliente || !correcta) return fallo(res, 'Correo o contraseña incorrectos.', 401);
+    olvidar(clave);
+    abrirSesionDeCliente(req, res, cliente);
+  } catch (e) {
+    devolver();
+    console.error(e); fallo(res, 'No se pudo iniciar sesión');
+  }
 };
 
 exports.logout = (req, res) => {
@@ -56,6 +105,7 @@ exports.logout = (req, res) => {
 
 // Quién está conectado (la Vista lo usa para pintar el menú)
 exports.yo = (req, res) => {
-  if (!req.session.usuario) return fallo(res, 'No has iniciado sesión', 401);
-  exito(res, req.session.usuario);
+  const u = req.session.usuario;
+  if (!u) return fallo(res, 'No has iniciado sesión', 401);
+  exito(res, { id: u.id, nombre: u.nombre, rol: u.rol });
 };

@@ -31,14 +31,16 @@ async function buscarPorId(id) {
   return f[0] || null;
 }
 // Histórico de pagos y compras con filtros y paginación.
-//   historico({ estado?, texto?, desde?, hasta?, limite, offset }) -> { filas, total }
+//   historico({ estado?, texto?, desde?, hasta?, limite, offset }) -> { filas, total, suma }
+//   suma = importe total (texto con 2 decimales) de los pagos ACEPTADOS que cumplen el filtro, de todas las páginas
 //   fila: { id, pedido_id, numero_operacion, importe, fecha, estado, pedido_estado, visitante_nombre, visitante_correo }
 async function historico({ estado, texto, desde, hasta, limite, offset }) {
   const cond = ['1 = 1'], params = [];
   if (estado) { cond.push('p.estado = ?'); params.push(estado); }
   if (texto) {
     cond.push('(p.pedido_id = ? OR p.numero_operacion LIKE ? OR v.nombre LIKE ? OR v.correo LIKE ?)');
-    params.push(Number(texto) || 0, `%${texto}%`, `%${texto}%`, `%${texto}%`);
+    const numero = Number.isSafeInteger(Number(texto)) ? Number(texto) : 0; // nº de pedido
+    params.push(numero, `%${texto}%`, `%${texto}%`, `%${texto}%`);
   }
   if (desde) { cond.push('DATE(p.fecha) >= ?'); params.push(desde); }
   if (hasta) { cond.push('DATE(p.fecha) <= ?'); params.push(hasta); }
@@ -48,7 +50,9 @@ async function historico({ estado, texto, desde, hasta, limite, offset }) {
     `SELECT p.id, p.pedido_id, p.numero_operacion, p.importe, p.fecha, p.estado, pe.estado AS pedido_estado,
             v.nombre AS visitante_nombre, v.correo AS visitante_correo
      ${DESDE} WHERE ${where} ORDER BY p.fecha DESC, p.id DESC LIMIT ? OFFSET ?`, [...params, limite, offset]);
-  const [t] = await bd.query(`SELECT COUNT(*) AS n ${DESDE} WHERE ${where}`, params);
-  return { filas, total: t[0].n };
+  const [t] = await bd.query(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN p.estado = 'aceptado' THEN p.importe ELSE 0 END), 0) AS suma
+     ${DESDE} WHERE ${where}`, params);
+  return { filas, total: t[0].n, suma: Number(t[0].suma).toFixed(2) };
 }
 module.exports = { registrar, buscarPorId, historico };

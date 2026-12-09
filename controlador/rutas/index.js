@@ -10,5 +10,6 @@ router.use('/ofertas', require('./ofertas'));
 router.use('/obras', require('./obras'));
 router.use('/chat', require('./chat'));
 router.use('/auth', require('./auth'));
+router.use('/mi', require('./mi'));
 router.use('/admin', require('./admin'));
 module.exports = router;

@@ -10,7 +10,9 @@ exports.crear = async (req, res) => {
     if (!errores.servicio_id && !(await servicios.buscarPorId(datos.servicio_id)))
       errores.servicio_id = 'El servicio elegido no existe.';
     if (Object.keys(errores).length) return invalido(res, errores);
-    exito(res, { id: await encuestas.crear(datos) }, 201);
+    const id = await encuestas.crear(datos);
+    req.session.haEnviado = true; // la sesión se conserva para el freno anti-spam
+    exito(res, { id }, 201);
   } catch (e) { console.error(e); fallo(res, 'No se pudo guardar la valoración'); }
 };
 

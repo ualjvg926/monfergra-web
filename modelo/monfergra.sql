@@ -1,6 +1,7 @@
 -- MONFERGRA · Equipo 10 · Estructura de la base de datos (MariaDB 10.4, XAMPP 8.2.12)
 -- Generado a partir de modelo/monfergra.mwb. Solo crea las tablas; no incluye datos.
 -- No borra nada: si las tablas ya existen, la importación se detiene con un error.
+-- Después hay que importar modelo/sesiones.sql (tabla de sesiones del servidor).
 
 CREATE DATABASE IF NOT EXISTS monfergra CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE monfergra;
@@ -201,6 +202,9 @@ CREATE TABLE `solicitud` (
   `fecha_solicitud` timestamp NULL DEFAULT current_timestamp(),
   `fecha_confirmacion` timestamp NULL DEFAULT NULL,
   `confirmada_por` int(11) DEFAULT NULL,
+  `contacto_nombre` varchar(100) DEFAULT NULL,
+  `contacto_correo` varchar(150) DEFAULT NULL,
+  `contacto_telefono` varchar(20) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `fk_solicitud_pedido` (`pedido_id`),
   KEY `fk_solicitud_servicio` (`servicio_id`),

@@ -4,34 +4,44 @@ const chat = require('../modelos/chatModelo');
 const { validar } = require('../validadores/mensajeChat');
 const { exito, fallo, invalido } = require('../respuestas');
 
-const MAX_POR_MINUTO = 10;
-function limitado(req) {
-  const ahora = Date.now();
-  const lista = (req.session.chatEnvios || []).filter((t) => ahora - t < 60000);
-  if (lista.length >= MAX_POR_MINUTO) { req.session.chatEnvios = lista; return true; }
-  lista.push(ahora); req.session.chatEnvios = lista; return false;
-}
 const idValido = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
 
-// ---------- Visitante ----------
+// ---------- Visitante y cliente ----------
+// La conversación de un visitante va ligada a su sesión (chatToken). La de un cliente con cuenta, a la cuenta:
+// al entrar desde otro navegador recupera su conversación y su historial.
+const clienteDe = (req) => (req.session.usuario?.rol === 'cliente' ? req.session.usuario : null);
+
+async function conversacionDe(req) {
+  if (req.session.chatToken) {
+    const conv = await chat.buscarPorToken(req.session.chatToken);
+    if (conv) return conv;
+  }
+  const cliente = clienteDe(req);
+  const propia = cliente && await chat.buscarDeCliente(cliente.id);
+  if (!propia?.token) return null;
+  req.session.chatToken = propia.token;
+  return { id: propia.id };
+}
+
 // GET /api/chat/mensajes
 exports.misMensajes = async (req, res) => {
   try {
-    const conv = req.session.chatToken && await chat.buscarPorToken(req.session.chatToken);
+    const conv = await conversacionDe(req);
     exito(res, { mensajes: conv ? await chat.listarMensajes(conv.id) : [] });
   } catch (e) { console.error(e); fallo(res, 'No se pudo leer el chat'); }
 };
 
-// POST /api/chat/mensajes   { contenido, nombre (solo el primero) }
+// POST /api/chat/mensajes   { contenido, nombre (solo el primero; un cliente no lo necesita) }
 exports.enviarVisitante = async (req, res) => {
   try {
-    let conv = req.session.chatToken && await chat.buscarPorToken(req.session.chatToken);
-    const { datos, errores } = validar(req.body, { pedirNombre: !conv });
+    let conv = await conversacionDe(req);
+    const cliente = clienteDe(req);
+    const { datos, errores } = validar(req.body, { pedirNombre: !conv && !cliente });
     if (Object.keys(errores).length) return invalido(res, errores);
-    if (limitado(req)) return fallo(res, 'Estás enviando demasiados mensajes. Espera un minuto.', 429);
     if (!conv) {
       const token = crypto.randomBytes(24).toString('hex');
-      conv = { id: await chat.crearConversacion({ nombre: datos.nombre, token }) };
+      conv = { id: await chat.crearConversacion({ nombre: cliente ? cliente.nombre : datos.nombre, token,
+        clienteId: cliente?.id }) };
       req.session.chatToken = token;
     }
     await chat.anadirMensaje({ conversacionId: conv.id, emisor: 'visitante', contenido: datos.contenido });

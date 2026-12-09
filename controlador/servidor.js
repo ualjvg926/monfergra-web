@@ -1,38 +1,139 @@
 // Servidor del controlador de MONFERGRA: sirve la API y la carpeta vista/.
-require('dotenv').config();
 const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
+const crypto = require('crypto');
 const express = require('express');
 const session = require('express-session');
+const { fallo } = require('./respuestas');
 
-const app = express();
-const PUERTO = process.env.PUERTO || 3000;
+const PUERTO = process.env.PUERTO || process.env.PORT || 3000; // PORT: lo que da el hosting
+const PRODUCCION = process.env.NODE_ENV === 'production';
 
-app.use(express.json());
-app.use(session({
-  secret: process.env.SESION_SECRETO || 'desarrollo',
-  resave: false,
-  saveUninitialized: false,
-  cookie: { httpOnly: true, sameSite: 'lax' }
-}));
+// Lo que el controlador espera encontrar en la base de datos además de las tablas del modelo
+// (cambios posteriores a la primera versión: ver modelo/actualizar_*.sql). Las sesiones se comprueban aparte.
+const ESQUEMA_NECESARIO = [
+  { tabla: 'solicitud', columna: 'contacto_nombre' },
+  { tabla: 'solicitud', columna: 'contacto_correo' },
+  { tabla: 'solicitud', columna: 'contacto_telefono' }
+];
 
-// Comprobación rápida de que la API responde
-app.get('/api/salud', (req, res) => res.json({ ok: true, data: { estado: 'activo' } }));
+// En producción una base desactualizada impide arrancar; en desarrollo solo avisa.
+async function comprobarEsquema() {
+  let faltan;
+  try { faltan = await require('./modelos/esquemaModelo').faltan(ESQUEMA_NECESARIO); }
+  catch (e) {
+    const causa = `no se puede leer la base de datos (${e.code || e.message})`;
+    if (PRODUCCION) throw new Error(causa);
+    return console.warn(`Aviso: ${causa}.`);
+  }
+  if (!faltan.length) return;
+  const lista = faltan.map((f) => `${f.tabla}.${f.columna}`).join(', ');
+  const aviso = `la base de datos no está al día (faltan: ${lista}). Importa modelo/actualizar_09-12.sql.`;
+  if (PRODUCCION) throw new Error(aviso);
+  console.warn(`Aviso: ${aviso}`);
+}
 
-app.use('/api', require('./rutas'));
+// Secreto que firma la cookie de sesión. En producción tiene que ser propio y largo.
+function secretoDeSesion() {
+  const secreto = process.env.SESION_SECRETO || '';
+  if (PRODUCCION && secreto.length < 32)
+    throw new Error('En producción SESION_SECRETO debe ser aleatorio y de 32 caracteres o más (ver .env.ejemplo).');
+  return secreto || crypto.randomBytes(32).toString('hex');
+}
 
-// Vista (archivos de Juan, solo se leen)
-app.use(express.static(path.join(__dirname, '..', 'vista')));
+// Sesiones en la base de datos (modelo/sesiones.sql): sobreviven a un reinicio y caducan solas.
+// En desarrollo, si no se puede, se quedan en memoria con un aviso. SESIONES=memoria lo fuerza.
+async function almacenDeSesiones() {
+  if (!PRODUCCION && process.env.SESIONES === 'memoria') return undefined;
+  const sesiones = require('./modelos/sesionModelo');
+  try { await sesiones.borrarCaducadas(); }
+  catch (e) {
+    const causa = e.code === 'ER_NO_SUCH_TABLE' ? 'falta importar modelo/sesiones.sql'
+      : `no se puede usar la base de datos (${e.code || e.message})`;
+    if (PRODUCCION) throw new Error(`No se pueden guardar las sesiones: ${causa}.`);
+    console.warn(`Aviso: ${causa}. Las sesiones quedan en memoria y se pierden al reiniciar.`);
+    return undefined;
+  }
+  setInterval(() => sesiones.borrarCaducadas().catch(console.error), 60 * 60 * 1000).unref();
+  const Almacen = require('./almacen/sesiones');
+  return new Almacen();
+}
 
-// Rutas /api desconocidas
-app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'Ruta no encontrada' }));
+async function arrancar() {
+  const secret = secretoDeSesion();
+  await comprobarEsquema();
+  const store = await almacenDeSesiones();
+  if (require('./logica/pasarela').demoEnProduccion())
+    console.warn('Aviso: PASARELA_DEMO=si en producción. Los pagos son SIMULADOS: no se cobra nada y las facturas lo indican.');
+  const app = express();
+  app.disable('x-powered-by');
+  // Solo si hay un proxy delante (Apache, hosting): así la IP del visitante y HTTPS son los reales
+  const proxy = process.env.PROXY;
+  if (proxy) app.set('trust proxy', /^\d+$/.test(proxy) ? Number(proxy) : proxy);
 
-// Errores no controlados
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(500).json({ ok: false, error: 'Error interno del servidor' });
-});
+  // Cabeceras de seguridad. La vista no usa nada externo ni código en línea, así que la política es estricta:
+  // solo se carga lo que sirve este mismo servidor.
+  app.use((req, res, next) => {
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Referrer-Policy': 'same-origin',
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; "
+        + "form-action 'self'; frame-ancestors 'self'"
+    });
+    if (PRODUCCION && req.secure) res.set('Strict-Transport-Security', 'max-age=15552000'); // solo por HTTPS
+    next();
+  });
+  // Las respuestas de la API no se guardan en caché (las imágenes públicas de obras sí)
+  app.use('/api', (req, res, next) => {
+    if (!req.path.startsWith('/obras/imagenes/')) res.set('Cache-Control', 'no-store');
+    next();
+  });
 
-require('./almacen/fotos').limpiarAntiguas();
-setInterval(() => require('./almacen/fotos').limpiarAntiguas(), 60 * 60 * 1000).unref();
+  app.use(express.json());
+  app.use((req, res, next) => { req.body ??= {}; next(); }); // sin cuerpo: objeto vacío, no un error
+  app.use('/api', session({
+    store,
+    secret,
+    resave: false,
+    saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: 'lax', secure: 'auto' } // Secure cuando se entra por HTTPS
+  }));
 
-app.listen(PUERTO, () => console.log(`MONFERGRA en http://localhost:${PUERTO}`));
+  // Comprobación rápida de que la API responde
+  app.get('/api/salud', (req, res) => res.json({ ok: true, data: { estado: 'activo' } }));
+  app.use('/api', require('./rutas'));
+
+  // Vista (archivos de Juan, solo se leen)
+  app.use(express.static(path.join(__dirname, '..', 'vista')));
+
+  // Rutas /api desconocidas
+  app.use('/api', (req, res) => fallo(res, 'Ruta no encontrada', 404));
+
+  // Errores no controlados
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    // Errores de la propia petición (JSON mal escrito, demasiado grande…): no son un fallo del servidor
+    if (err.type === 'entity.parse.failed') return fallo(res, 'Los datos enviados no son un JSON válido.', 400);
+    if (err.type === 'entity.too.large') return fallo(res, 'Los datos enviados son demasiado grandes.', 413);
+    const estado = err.status || err.statusCode;
+    if (estado >= 400 && estado < 500) return fallo(res, 'Petición no válida.', estado);
+    console.error(err);
+    fallo(res, 'Error interno del servidor');
+  });
+
+  const fotos = require('./almacen/fotos');
+  fotos.limpiarAntiguas();
+  setInterval(() => fotos.limpiarAntiguas(), 60 * 60 * 1000).unref();
+
+  app.listen(PUERTO, (err) => {
+    if (err) {
+      console.error(err.code === 'EADDRINUSE'
+        ? `El puerto ${PUERTO} ya está ocupado. ¿Hay otro servidor abierto?` : err);
+      process.exit(1);
+    }
+    console.log(`MONFERGRA en http://localhost:${PUERTO}`);
+  });
+}
+
+arrancar().catch((e) => { console.error(`No se ha podido arrancar: ${e.message}`); process.exit(1); });

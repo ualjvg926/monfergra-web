@@ -1,4 +1,5 @@
 const contactos = require('../modelos/contactoModelo');
+const { avisarEquipo } = require('../logica/correo');
 const { validar } = require('../validadores/contacto');
 const { exito, fallo, invalido } = require('../respuestas');
 const ESTADOS = ['pendiente', 'respondido'];
@@ -8,7 +9,18 @@ exports.crear = async (req, res) => {
   try {
     const { datos, errores } = validar(req.body);
     if (Object.keys(errores).length) return invalido(res, errores);
-    exito(res, { id: await contactos.crear(datos) }, 201);
+    const id = await contactos.crear({ ...datos, clienteId: req.session.usuario?.rol === 'cliente' ? req.session.usuario.id : null });
+    req.session.haEnviado = true; // la sesión se conserva para el freno anti-spam
+    avisarEquipo({ // solo si hay CORREO_AVISOS; no espera ni falla
+      asunto: `Mensaje nuevo de ${datos.nombre}`,
+      texto: `Mensaje de contacto nº ${id}
+Nombre: ${datos.nombre}
+Contacto: ${datos.contacto}
+
+${datos.mensaje}
+`
+    });
+    exito(res, { id }, 201);
   } catch (e) { console.error(e); fallo(res, 'No se pudo enviar el mensaje'); }
 };
 

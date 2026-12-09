@@ -1,14 +1,13 @@
-const multer = require('multer');
 const obras = require('../modelos/obraModelo');
 const servicios = require('../modelos/servicioModelo');
 const almacen = require('../almacen/fotos');
+const { recibirFotos } = require('../middleware/subida');
 const { validar } = require('../validadores/obra');
 const { entero } = require('../validadores/comun');
 const { exito, fallo, invalido } = require('../respuestas');
 
-const MAX_FOTOS = 10, MAX_BYTES = 5 * 1024 * 1024;
-const subida = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: MAX_FOTOS } })
-  .array('fotos', MAX_FOTOS);
+const MAX_FOTOS = 10;
+const recibir = recibirFotos(MAX_FOTOS);
 
 // La Vista recibe una URL, no la ruta interna del archivo
 const publica = ({ fotos, ...o }) => ({ ...o,
@@ -29,11 +28,10 @@ exports.listar = async (req, res) => {
 
 // POST /api/admin/obras   multipart: servicio_id, titulo, anio?, destacada?, fotos (1 a 10 imágenes JPG/PNG/WebP, 5 MB)
 exports.crear = (req, res) => {
-  subida(req, res, async (err) => {
+  recibir(req, res, async (problema) => {
     const guardadas = [];
     try {
-      if (err) return invalido(res, { fotos: err.code === 'LIMIT_FILE_SIZE'
-        ? 'Cada foto puede pesar como máximo 5 MB.' : `Puedes subir como máximo ${MAX_FOTOS} fotos.` });
+      if (problema) return invalido(res, { fotos: problema });
       const { datos, errores } = validar(req.body);
       if (datos.servicio_id && !errores.servicio_id && !(await servicios.buscarPorId(datos.servicio_id)))
         errores.servicio_id = 'El servicio elegido no existe.';

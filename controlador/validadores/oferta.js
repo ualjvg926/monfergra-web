@@ -1,5 +1,5 @@
 // Validación de ofertas (gestión del administrador). Campos = columnas de oferta del DBML.
-const { validarCampos, fechaReal, entero } = require('./comun');
+const { validarCampos, fechaReal, entero, texto } = require('./comun');
 const REGLAS = {
   titulo:      { obligatorio: true,  max: 150, mensaje: 'Escribe el título de la oferta.' },
   descripcion: { obligatorio: false, max: 255, mensaje: 'Escribe las condiciones.' },
@@ -17,13 +17,13 @@ function validar(entrada = {}) {
   }
   datos.servicio_id = entero(entrada.servicio_id);
   if (!datos.servicio_id) errores.servicio_id = 'Elige el servicio de la oferta.';
-  datos.tipo_descuento = String(entrada.tipo_descuento ?? 'porcentaje');
+  datos.tipo_descuento = texto(entrada.tipo_descuento ?? 'porcentaje');
   if (!['porcentaje', 'importe'].includes(datos.tipo_descuento)) errores.tipo_descuento = 'Elige porcentaje o importe.';
-  const v = String(entrada.valor ?? '').trim().replace(',', '.');
+  const v = texto(entrada.valor).trim().replace(',', '.');
   if (!/^\d{1,6}(\.\d{1,2})?$/.test(v) || Number(v) <= 0) errores.valor = 'Escribe un descuento mayor que 0.';
   else if (datos.tipo_descuento === 'porcentaje' && Number(v) > 100) errores.valor = 'Un porcentaje no puede superar 100.';
   else datos.valor = Number(v);
-  const orden = entrada.orden === undefined || entrada.orden === '' ? 1 : Number(entrada.orden);
+  const orden = entrada.orden === undefined || entrada.orden === '' ? 1 : Number(texto(entrada.orden));
   if (!Number.isInteger(orden) || orden < 1 || orden > 99) errores.orden = 'La posición debe ser un número del 1 al 99.';
   else datos.orden = orden;
   if (entrada.activa !== undefined && typeof entrada.activa !== 'boolean') errores.activa = 'Indica true o false.';

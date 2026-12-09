@@ -1,6 +1,6 @@
 # Informe individual de Marcos · Controlador de MONFERGRA
 
-Mi responsabilidad es el controlador y la lógica de negocio: API REST, sesiones y roles, carrito, pedidos, pago, citas y las operaciones asíncronas entre la vista y la base de datos. Trabajo con ayuda de Claude Code. En cada apartado distingo lo que decidí o probé yo y lo que implementó la herramienta. Todo el código está en `controlador/`. No se ha modificado nada de `vista/`. Hasta el 04/12 tampoco se tocó el modelo de Jose.
+Mi responsabilidad es el controlador y la lógica de negocio: API REST, sesiones y roles, carrito, pedidos, pago, citas y las operaciones asíncronas entre la vista y la base de datos. Trabajo con ayuda de Claude Code. En cada apartado distingo lo que decidí o probé yo y lo que implementó la herramienta. Todo el código está en `controlador/`. No se ha modificado nada de `vista/` ni el archivo original del modelo de Jose; los cambios del modelo están en la copia de `modelo/` (4 y 9 de diciembre).
 
 ## 23 de noviembre de 2026 · Entorno y primera API
 
@@ -56,21 +56,112 @@ Antes de empezar revisé los informes de Juan. Su vista esperaba cosas que el co
 
 **Ayuda de la herramienta.** Claude Code hizo la comparación, los cambios y las pruebas; yo pedí la revisión y decidí aplicar los cambios.
 
+## 4 de diciembre de 2026 · Revisión general del controlador y el modelo
+
+**Trabajo.** Se revisó todo el controlador y los modelos, se reprodujeron los fallos antes de tocarlos y se corrigieron:
+
+| Fallo encontrado | Cómo queda |
+|---|---|
+| Con `NODE_ENV=production` y `PASARELA=simulada`, el pago simulado se aceptaba | En producción responde siempre 501 |
+| El bloqueo del acceso se esquivaba escribiendo el usuario con mayúsculas o acentos, o enviando muchos intentos a la vez | Se cuenta por equipo y antes de comprobar la contraseña |
+| El tiempo de respuesta revelaba si un usuario existía | Tarda parecido en los dos casos |
+| El freno anti-spam no actuaba sin cookies ni con envíos simultáneos | Tope por sesión y por equipo en contacto, encuestas, chat, carrito y fotos |
+| Dos envíos a la vez creaban dos pedidos | Solo se crea uno |
+| Peticiones mal formadas daban error 500 | Responden 400, 404 o 413 |
+| El administrador no podía ver las fotos de las solicitudes | Nueva ruta privada y URLs en los listados |
+| Una foto caducada quedaba registrada sin archivo | Se avisa antes de crear el pedido |
+| Un teléfono con 5 cifras se daba por bueno | Se exigen de 9 a 15 cifras |
+| Mensaje engañoso al subir fotos con otro nombre de campo | El mensaje dice qué campo usar |
+| Carrito sin límite; cabeceras que delataban el servidor; con el puerto ocupado parecía arrancar | Máximo 20 solicitudes, cabeceras básicas y aviso claro |
+
+También se resolvieron los puntos de la revisión de seguridad de Hiba que me tocaban: sesiones guardadas en la base (`modelo/sesiones.sql`), secreto obligatorio en producción, cookie segura con HTTPS y alta del administrador real con `npm run crear-admin`. De las cabeceras se pusieron las básicas; `helmet` y una política de contenido siguen por decidir.
+
+**Motivo.** Preparar el despliegue y cumplir la validación en servidor. Algunos de estos casos contradecían lo que yo había dado por comprobado el 26/11 (el doble envío y el pago en producción): aquellas pruebas no cubrían envíos simultáneos ni esa combinación de variables.
+
+**Comprobaciones reales.** Batería de 123 comprobaciones sobre bases temporales de MariaDB (recorrido completo de la API, cada fallo de la tabla, 150 peticiones disparatadas, reinicio con sesiones y arranque en modo producción) y 11 de la herramienta de administrador, todas correctas. En el navegador, con las pantallas de Juan: añadir una solicitud al carrito, recargar, entrar en el panel, confirmar una cita y cerrar sesión. Las bases y archivos temporales se borraron. En mi base local se añadió la tabla `sesion` y el servidor arrancó con mi `.env`.
+
+**Sin comprobar.** El hosting real (HTTPS y proxy se simularon con cabeceras), el acceso a través de Apache en el puerto 8080 y la escritura oculta de `crear-admin` en una consola real (se probó con una consola simulada).
+
+**Ayuda de la herramienta.** Claude Code hizo la revisión, los cambios y las pruebas, y propuso los límites y plazos; yo pedí la revisión general.
+
+## 4 de diciembre de 2026 · Pruebas automáticas en el repositorio
+
+**Trabajo.** Las pruebas de la revisión estaban en una carpeta temporal de mi equipo. Ahora están en `controlador/pruebas/`, en JavaScript y sin dependencias nuevas, y se pasan con `npm test`. Crean bases temporales a partir de `modelo/`, así que también sirven para ver si un cambio del modelo rompe el controlador. Antes de darlas por buenas se corrigió un riesgo de las propias pruebas: un guion SQL escrito de otra forma (como los que exporta Workbench) podría haberse ejecutado contra la base `monfergra`. Ahora se redirige a la base temporal o no se ejecuta. La comprobación del doble cobro pasó de un intento a cinco.
+
+**Motivo.** Que cualquiera del equipo pueda repetirlas antes de subir cambios.
+
+**Comprobaciones reales.** 134 comprobaciones y ningún fallo, en menos de un minuto. En una copia del proyecto se estropearon a propósito ocho reglas, una cada vez (pago simulado en producción, cifras del teléfono, pagar dos veces, bloqueo del pedido al pagar, doble envío del pedido, límite de intentos de acceso, una cabecera de seguridad y sesiones en la base) y las pruebas fallaron en los ocho casos. La redirección de los guiones SQL se comprobó con 16 casos. Mi base `monfergra` quedó igual y no quedaron bases temporales.
+
+**Sin comprobar.** Solo se han pasado en mi equipo (Windows, Node.js 26, MariaDB 10.4).
+
+**Ayuda de la herramienta.** Claude Code las escribió, las ejecutó y comprobó que detectan fallos; yo pedí guardarlas.
+
+## 9 de diciembre de 2026 · Lectura del trabajo del equipo y cierre del controlador
+
+Pedí que se leyera todo lo que habían hecho los compañeros y que el trabajo quedara terminado hoy. Se leyeron la vista de Juan (hasta el 7/12) y su informe de cambios, la revisión de seguridad de Hiba y el modelo de Jose, y de ahí salió la lista de lo que faltaba en el servidor.
+
+**Trabajo.**
+1. **Contacto de cada solicitud.** Tres columnas nuevas en `solicitud` (`contacto_nombre`, `contacto_correo`, `contacto_telefono`). Antes, el nombre y el correo de cada formulario se perdían si eran distintos de los de facturación. El panel, las citas y los correos usan el contacto de cada solicitud. Para una base ya creada: `modelo/actualizar_09-12.sql`.
+2. **Varios pedidos por sesión** (punto 6 del informe de Juan). Un navegador puede tener varios pedidos; `GET /api/pedidos` los lista y cada uno se paga por separado.
+3. **PDF.** Factura (justificante de pago) al aceptarse el pago y confirmación de cita o reserva al confirmarla el administrador. Los PDF se generan sin librerías, se guardan una vez en `controlador/subidas/documentos/` con su número (`FAC-2026-000007`, `PRE-2026-000012`) y solo los descarga quien hizo el pedido o el administrador.
+4. **Correo.** Justificante y confirmación de cita al cliente con el PDF adjunto, aviso de rechazo y avisos internos de contactos y pagos. Un cliente SMTP propio (587 con STARTTLS y 465 con TLS directo; verifica siempre el certificado y no manda la contraseña sin cifrar) y un modo «archivo» que guarda los `.eml` para probar sin servidor. Un fallo del correo nunca rompe un pago ni una confirmación. No se instaló `nodemailer`: la herramienta no pudo instalarlo en este entorno, así que se escribió el cliente propio. Si el equipo prefiere `nodemailer`, solo hay que cambiar `logica/smtp.js`.
+5. **Rol de cliente.** Registro, acceso y «Mi área» (datos, contraseña, pedidos, solicitudes y documentos). Los pedidos y el chat que el visitante tenía antes de registrarse pasan a su cuenta. Freno de 10 intentos de acceso cada 15 minutos y 5 registros por hora y equipo.
+6. **Administración.** Rechazar solicitudes pendientes (avisa al cliente; no devuelve el dinero), completar las confirmadas, y `suma` en el histórico de pagos (la vista suma como máximo 200 pagos). Filtro por servicio en el histórico de presupuestos.
+7. **Producción.** El servidor no arranca en producción si a la base le faltan las columnas nuevas. `PASARELA_DEMO=si` permite el pago simulado en el hosting para enseñar la demostración (avisa al arrancar y la factura lo dice). Se acepta `PORT`. Se añadieron la política de contenido y HSTS. Se eliminó `controlador/bd/semilla_admin_local.sql` (la contraseña de prueba en claro que señaló Hiba) y las pruebas crean su propio administrador con una contraseña aleatoria.
+
+**Motivo.** El enunciado pide tres roles, carrito y pago con justificante, y entre los valores añadidos el correo y los PDF. La vista de Juan ya esperaba varias cosas del servidor (contacto por solicitud, varios pedidos, justificante, suma de pagos) y Hiba dejó pendiente la semilla con la contraseña. Con esto el controlador cubre los recorridos de visitante, cliente y administrador.
+
+**Comprobaciones reales.**
+- `npm test`: 290 comprobaciones y ningún fallo (134 de antes y 156 nuevas), en unos 35 segundos. Con lo del informe de hosting, que se añadió después, son 332 (ver la sección siguiente). Se hacen sobre bases temporales; mi base `monfergra` y `controlador/subidas/` quedaron como estaban.
+- Se estropearon a propósito 25 reglas nuevas, una cada vez, en una copia del proyecto (límite de acceso, pedidos de la sesión al registrarse, contraseña actual, permisos de «Mi área», factura de un pago rechazado, factura ajena, escape de saltos de línea y de puntos en el correo, contraseña por SMTP sin cifrar, base desactualizada en producción, pasarela de demostración, política de contenido, HSTS, rechazar y completar, suma de pagos, contacto propio, descargas simultáneas, avisos internos, documentos y solicitudes ajenos y filtro por servicio). Las pruebas fallaron en todos los casos.
+- Con las pantallas de Juan en el navegador, contra el servidor real y una base temporal: presupuesto con foto, socorrismo, pedido, pago rechazado y reintento aprobado, descarga de la factura (PDF de una página), contacto, encuesta y, en el panel, confirmar la cita y la reserva, el mensaje de contacto y el histórico de pagos. La consola no mostró ningún error de la política de contenido. Se comprobó que se generaron la factura y las dos citas y que se escribieron los correos a los destinatarios correctos.
+- Una factura y una cita de muestra, generadas con el mismo código, se vieron en un lector de PDF (completas y legibles), y un correo de muestra se leyó con el módulo `email` de Python (asunto con tildes, texto y adjunto PDF bien formados).
+- El cifrado del correo se comprobó con un servidor de pruebas y un certificado autofirmado: funciona con el certificado de confianza (STARTTLS y TLS directo) y falla, sin enviar la contraseña, cuando no es de confianza.
+- Mi base local `monfergra`: `actualizar_09-12.sql` aplicado dos veces, sin pérdida de datos. Al terminar, la base de pruebas, su carpeta temporal y la contraseña temporal se borraron.
+
+**Sin comprobar.**
+- El envío con un servidor de correo real y con la cuenta del dominio.
+- La pasarela de pago real (no existe) y el hosting: HTTPS, proxy y `PORT` se imitaron.
+- `monfergra.mwb` se retocó sin abrirlo en MySQL Workbench (no está instalado en mi equipo).
+- Las pantallas de «Mi área», los botones de rechazar y completar, el enlace del justificante y las fotos del panel, que no están en la vista de Juan (lo único que se probó ahí es lo que ya existe).
+- Los PDF solo se han visto con un lector. Las pruebas solo se han pasado en mi equipo (Windows, Node.js 26, MariaDB 10.4).
+
+**Ayuda de la herramienta.** Claude Code leyó el trabajo del equipo, programó los cambios, las pruebas y los PDF, y propuso las decisiones de diseño: pedidos ligados a la sesión, `cliente.visitante_id` para unir la cuenta con sus pedidos, el modo de demostración del pago y no avisar por correo si no está configurado. Yo pedí terminar todo hoy; esas decisiones están por revisar conmigo y con el equipo.
+
+## 9 de diciembre de 2026 · Informe de hosting de Hiba
+
+Marcos pasó el informe de hosting de Hiba (recomienda hosting Node.js gestionado en Hostinger y deja los pasos de instalación) y dejó XAMPP encendido. Lo contrasté con el controlador.
+
+**Trabajo.**
+1. **Ya cubierto:** `PORT` y `PROXY`, cookie segura con HTTPS, secreto de sesión propio, administrador con `npm run crear-admin`, sin pasarela simulada en producción (el pago responde 501, salvo `PASARELA_DEMO=si`) y carpeta de subidas configurable con `CARPETA_SUBIDAS`.
+2. **Fallo en su paso 3:** `monfergra.sql` y `sesiones.sql` empiezan con `CREATE DATABASE monfergra` y `USE monfergra`. En un hosting la base tiene otro nombre y no se pueden crear bases, así que la importación fallaría. Nuevo `npm run sql-hosting`, que genera `modelo/monfergra_hosting.sql` (estructura y tabla de sesiones, sin nombre de base). Su paso 3 solo nombra `monfergra.sql`; sin la tabla de sesiones el servidor no arranca en producción, y el archivo nuevo ya la incluye. Con las sesiones son 19 tablas, no 18.
+3. **Falta en su lista:** sin filas en `servicio` la web no tiene catálogo. Nuevo `controlador/bd/servicios_produccion.sql` con los tres servicios y marcadores `__IMPORTE_…__` que hay que sustituir por los importes reales (los confirma el cliente); con un marcador sin sustituir la importación falla y no guarda nada.
+4. **Administrador sin consola:** `npm run crear-admin -- --sql` escribe la sentencia SQL con el hash, sin usar la base de datos, para pegarla en phpMyAdmin si el hosting no deja abrir una consola. Así nadie tiene que calcular el hash en una web externa.
+5. **Usuario de la base con permisos mínimos (su paso 2):** las pruebas ahora corren el servidor y `crear-admin` con un usuario que solo puede `SELECT`, `INSERT`, `UPDATE` y `DELETE` en las bases de pruebas. Toda la suite pasa así, y una batería nueva (`hosting.js`) repite un recorrido completo en producción contra una base con otro nombre, con la carpeta de subidas en una ruta que no existía.
+
+**Comprobaciones reales.** `npm test`: 332 comprobaciones y ningún fallo (290 de antes y 42 nuevas), en unos 55 segundos; las bases, el usuario y la carpeta temporales se borraron. Se estropearon a propósito 10 reglas nuevas (SQL anticuado, `USE` sin quitar, servicios duplicados o con un importe de prueba, contraseña a la vista o base de datos usada con `--sql`, comillas en el usuario, el servidor creando tablas, `CARPETA_SUBIDAS` ignorada y la carpeta de PDF sin crear) y las pruebas fallaron en las 10.
+
+**Sin comprobar.** Nada se ha probado en MySQL 8 ni en un hosting real; la estructura para hosting solo se ha importado en MariaDB 10.4 (XAMPP). Está por ver que el panel del hosting deje usar `controlador/` como carpeta raíz con `npm start`, y qué versión de Node ofrece (aquí solo se ha probado con la 26). El «manual breve» para el cliente que cierra su informe no se ha escrito.
+
+**Ayuda de la herramienta.** Claude Code leyó el informe, encontró los fallos y escribió y probó los archivos nuevos. Marcos pasó el informe.
+
 ## Qué no se ha comprobado
 
-- **Integración con la vista.** Ningún endpoint nuevo se ha probado desde las pantallas de Juan ni en navegador. Todo se probó con `curl`.
-- **Pruebas automáticas.** No hay una batería de pruebas guardada; las comprobaciones fueron manuales.
-- **Seguridad en el servidor real.** Falta la revisión de Hiba y Javi.
-- **Pasarela real, correo y PDF.** No existen todavía.
+- **Integración con la vista.** Comprobada el 9/12 en el navegador con el recorrido de visitante y el panel (ver arriba). Faltan las pantallas de cliente, de rechazar y completar, y el enlace del justificante, que aún no existen en la vista.
+- **Pruebas automáticas.** `npm test` cubre la API, el correo, los PDF, las cuentas de cliente, `crear-admin` y la instalación en un hosting, no las pantallas de la vista.
+- **Seguridad en el servidor real.** Falta la revisión de Hiba y Javi sobre estos cambios y probar el cifrado del correo con el servidor real.
+- **Pasarela real y correo real.** No hay pasarela real; el correo se ha probado con servidores falsos.
 
 ## Asuntos pendientes y decisiones
 
-**Para Juan.** Cambiar los nombres de campo de contacto (`nombre`, `contacto`, `mensaje`) y encuesta (`puntuacion`, `servicio_id`). La encuesta necesita un desplegable de servicio. Enviar las fotos al endpoint propio tras crear la línea. En el pago, reintentar sobre el mismo `pedido_id`. Hay que acordar el texto de error de «fecha de inicio anterior a hoy».
+**Para Juan.** Pantallas de acceso, registro y «Mi área»; botones de rechazar, completar y ver el documento de cada solicitud; abrir `factura_url` en «Descargar justificante» en vez de imprimir; mostrar las fotos de cada solicitud (la ruta existe desde el 4/12, el texto «falta una ruta en el servidor» de `panel.js` ya no es cierto); usar `suma` en las ventas del mes; aviso de cookies y textos legales. La política de contenido no admite scripts ni estilos en línea. Detalle en el README.
 
-**Para Jose.** Revisar `modelo/monfergra.mwb` en Workbench y continuar sobre él. Quedan por decidir los adjuntos en `mensaje_chat`, el teléfono en `conversacion`, el técnico de la cita y la fecha de aceptación de la privacidad. Para producción, usuario de la base solo con `SELECT, INSERT, UPDATE, DELETE`.
+**Para Jose.** Confirmar las tres columnas de contacto de `solicitud` (las apliqué yo en la copia de `modelo/` para poder terminar; su archivo original no se ha tocado), revisar `modelo/monfergra.mwb` en Workbench y continuar sobre él. Quedan por decidir los adjuntos en `mensaje_chat`, el teléfono en `conversacion`, el técnico de la cita, la fecha de aceptación de la privacidad, y el texto y el estado publicado u oculto de las obras (hoy solo se pueden borrar). Para producción, usuario de la base solo con `SELECT, INSERT, UPDATE, DELETE`.
 
-**Para el equipo.** Elegir los tres valores añadidos (correo y PDF son los que ya encajan), decidir si la nota media cuenta todas las valoraciones o solo las publicadas, y fijar la pasarela de pago real y el hosting.
+**Para Hiba.** De su revisión, los puntos 1 (semilla con la contraseña), 3 (secreto de sesión), 4 (cookie segura), 5 (sesiones en la base) y 7 (cabeceras) están hechos. Las pruebas de su lista que son del servidor (401 sin sesión, cierre de sesión, 409 al confirmar dos veces, 429 al sexto intento y el pago en producción) están cubiertas por `npm test`. Su informe de hosting ya está contrastado (sección del 9/12): para importar hay que usar `modelo/monfergra_hosting.sql` y `controlador/bd/servicios_produccion.sql`, no `monfergra.sql`, y el administrador se puede crear con `npm run crear-admin -- --sql` si no hay consola. El despliegue es suyo.
 
-**Mío.** Correo de confirmación de cita, PDF de presupuestos y facturas, y login de cliente y «Mi área» (fase 2).
+**Para el equipo.** Elegir el tercer valor añadido (con el correo y los PDF ya hay dos), decidir si la nota media cuenta todas las valoraciones o solo las publicadas, si una solicitud sin pagar debe verse y poder confirmarse, y si los PDF deben valer como factura (hoy son justificantes de pago de reservas, sin IVA desglosado). Fijar la pasarela de pago real, que necesita las claves de la entidad (el punto de enlace es `cobrar()` de `pagoControlador.js`), y la cuenta de correo, el NIF y la dirección de la empresa para los PDF.
 
-**Seguridad antes de producción.** Cambiar la contraseña del administrador de prueba (`controlador/bd/semilla_admin_local.sql`), desactivar la pasarela simulada y fijar un secreto de sesión propio.
+**Mío.** Revisar las decisiones de diseño de arriba con el equipo. Rechazar una solicitud no devuelve el dinero: hay que decidir cómo se hará con la pasarela real.
+
+**Seguridad antes de producción.** En el servidor real no cargar las semillas, crear el administrador con `npm run crear-admin`, poner `NODE_ENV=production` con un secreto propio, configurar HTTPS (y `PROXY` si hay proxy), rellenar `CORREO_*` y `EMPRESA_*`, y usar la pasarela real o `PASARELA_DEMO=si`. Pasos completos en el README.

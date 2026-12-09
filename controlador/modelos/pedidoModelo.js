@@ -1,29 +1,47 @@
 // MODELO de pedido. Único sitio con SQL de pedidos. Si Jose cambia el modelo, solo se
 // sustituye el cuerpo de estas funciones manteniendo lo que reciben y devuelven:
-//   crear({ visitante, lineas }) -> { pedido_id, total, solicitudes: [{ id, linea_id, fotos: [{ orden, ruta }] }] }
-//     visitante: { nombre, correo, telefono, nif, direccion }
-//     lineas:    [{ linea_id, servicio_id, tipo_solicitud, importe (ya con oferta), oferta_id|null, datos:{...campos del tipo}, fotos:[{orden, archivo}] }]
+//   crear({ visitante, visitanteId?, lineas }) -> { pedido_id, visitante_id, total, solicitudes: [{ id, linea_id, fotos: [{ orden, ruta }] }] }
+//     visitante:   { nombre, correo, telefono, nif, direccion }  (datos de facturación)
+//     visitanteId: cliente con cuenta: se reutiliza ese visitante y se actualizan sus datos de facturación
+//     lineas:      [{ linea_id, servicio_id, tipo_solicitud, importe (ya con oferta), oferta_id|null,
+//                     contacto: { nombre, correo, telefono }, datos: {...campos del tipo}, fotos: [{ orden, archivo }] }]
 //     Todo en una transacción. El pedido queda 'pendiente_pago'.
 //     Convención de rutas de fotos: 'solicitudes/<solicitud_id>/<archivo>'.
-//   buscarPorId(id) -> { id, fecha, estado, total, solicitudes: [{ id, servicio, importe, estado }] } | null
+//   buscarPorId(id)              -> PEDIDO | null
+//   listarPorIds(ids)            -> [ PEDIDO ]   más recientes primero
+//   listarDeVisitante(visitanteId) -> [ PEDIDO ]  más recientes primero
+//     PEDIDO = { id, fecha, estado, visitante_id, total, solicitudes: [{ id, servicio, importe, estado }] }
+//   datosParaDocumento(id)       -> { pedido, visitante, solicitudes, pagos } | null  (lo que lleva el justificante)
 const bd = require('./conexion');
 
-async function crear({ visitante, lineas }) {
+async function crear({ visitante, visitanteId = null, lineas }) {
   const con = await bd.getConnection();
   try {
     await con.beginTransaction();
-    const [v] = await con.query(
-      `INSERT INTO visitante (nombre, correo, telefono, nif, direccion, fecha_primer_pedido)
-       VALUES (?, ?, ?, ?, ?, NOW())`,
-      [visitante.nombre, visitante.correo, visitante.telefono || null, visitante.nif || null, visitante.direccion]);
+    let vid = visitanteId;
+    if (vid) {
+      await con.query(
+        `UPDATE visitante SET nombre = ?, correo = ?, telefono = COALESCE(?, telefono), nif = ?, direccion = ?,
+                fecha_primer_pedido = COALESCE(fecha_primer_pedido, NOW()) WHERE id = ?`,
+        [visitante.nombre, visitante.correo, visitante.telefono || null, visitante.nif || null, visitante.direccion, vid]);
+    } else {
+      const [v] = await con.query(
+        `INSERT INTO visitante (nombre, correo, telefono, nif, direccion, fecha_primer_pedido)
+         VALUES (?, ?, ?, ?, ?, NOW())`,
+        [visitante.nombre, visitante.correo, visitante.telefono || null, visitante.nif || null, visitante.direccion]);
+      vid = v.insertId;
+    }
     const [p] = await con.query(
-      "INSERT INTO pedido (visitante_id, estado) VALUES (?, 'pendiente_pago')", [v.insertId]);
+      "INSERT INTO pedido (visitante_id, estado) VALUES (?, 'pendiente_pago')", [vid]);
     const solicitudes = [];
     let total = 0;
     for (const l of lineas) {
+      const c = l.contacto || {};
       const [s] = await con.query(
-        "INSERT INTO solicitud (pedido_id, servicio_id, oferta_id, importe, estado) VALUES (?, ?, ?, ?, 'pendiente')",
-        [p.insertId, l.servicio_id, l.oferta_id || null, l.importe]);
+        `INSERT INTO solicitud (pedido_id, servicio_id, oferta_id, importe, estado,
+                                contacto_nombre, contacto_correo, contacto_telefono)
+         VALUES (?, ?, ?, ?, 'pendiente', ?, ?, ?)`,
+        [p.insertId, l.servicio_id, l.oferta_id || null, l.importe, c.nombre || null, c.correo || null, c.telefono || null]);
       total += Number(l.importe);
       const d = l.datos;
       if (l.tipo_solicitud === 'presupuesto') {
@@ -45,18 +63,60 @@ async function crear({ visitante, lineas }) {
       solicitudes.push({ id: s.insertId, linea_id: l.linea_id, fotos });
     }
     await con.commit();
-    return { pedido_id: p.insertId, total: total.toFixed(2), solicitudes };
+    return { pedido_id: p.insertId, visitante_id: vid, total: total.toFixed(2), solicitudes };
   } catch (e) { await con.rollback(); throw e; }
   finally { con.release(); }
 }
 
-async function buscarPorId(id) {
-  const [p] = await bd.query('SELECT id, fecha, estado FROM pedido WHERE id = ?', [id]);
-  if (!p[0]) return null;
+// Une a cada pedido sus solicitudes y su total
+async function conSolicitudes(pedidos) {
+  if (!pedidos.length) return [];
   const [s] = await bd.query(
-    `SELECT s.id, sv.nombre AS servicio, s.importe, s.estado
-     FROM solicitud s JOIN servicio sv ON sv.id = s.servicio_id WHERE s.pedido_id = ? ORDER BY s.id`, [id]);
-  const total = s.reduce((a, x) => a + Number(x.importe), 0).toFixed(2);
-  return { ...p[0], total, solicitudes: s };
+    `SELECT s.pedido_id, s.id, sv.nombre AS servicio, s.importe, s.estado
+     FROM solicitud s JOIN servicio sv ON sv.id = s.servicio_id WHERE s.pedido_id IN (?) ORDER BY s.id`,
+    [pedidos.map((p) => p.id)]);
+  return pedidos.map((p) => {
+    const propias = s.filter((x) => x.pedido_id === p.id).map(({ pedido_id, ...resto }) => resto);
+    return { ...p, total: propias.reduce((a, x) => a + Number(x.importe), 0).toFixed(2), solicitudes: propias };
+  });
 }
-module.exports = { crear, buscarPorId };
+
+async function buscarPorId(id) {
+  const [p] = await bd.query('SELECT id, fecha, estado, visitante_id FROM pedido WHERE id = ?', [id]);
+  return p[0] ? (await conSolicitudes(p))[0] : null;
+}
+
+async function listarPorIds(ids) {
+  if (!ids.length) return [];
+  const [p] = await bd.query(
+    'SELECT id, fecha, estado, visitante_id FROM pedido WHERE id IN (?) ORDER BY id DESC', [ids]);
+  return conSolicitudes(p);
+}
+
+async function listarDeVisitante(visitanteId) {
+  const [p] = await bd.query(
+    'SELECT id, fecha, estado, visitante_id FROM pedido WHERE visitante_id = ? ORDER BY id DESC', [visitanteId]);
+  return conSolicitudes(p);
+}
+
+// Todo lo necesario para escribir el justificante de un pedido
+async function datosParaDocumento(id) {
+  const pedido = await buscarPorId(id);
+  if (!pedido) return null;
+  const [v] = await bd.query('SELECT id, nombre, correo, telefono, nif, direccion FROM visitante WHERE id = ?',
+    [pedido.visitante_id]);
+  const [lineas] = await bd.query(
+    `SELECT s.id, sv.nombre AS servicio, sv.tipo_solicitud, s.importe, s.estado,
+            sp.localidad, ss.direccion_piscina, ss.fecha_inicio, ss.fecha_fin, ss.horario,
+            o.titulo AS oferta
+     FROM solicitud s
+     JOIN servicio sv ON sv.id = s.servicio_id
+     LEFT JOIN solicitud_presupuesto sp ON sp.solicitud_id = s.id
+     LEFT JOIN solicitud_socorrismo ss ON ss.solicitud_id = s.id
+     LEFT JOIN oferta o ON o.id = s.oferta_id
+     WHERE s.pedido_id = ? ORDER BY s.id`, [id]);
+  const [pagos] = await bd.query(
+    'SELECT id, numero_operacion, importe, fecha, estado FROM pago WHERE pedido_id = ? ORDER BY id', [id]);
+  return { pedido, visitante: v[0], solicitudes: lineas, pagos };
+}
+module.exports = { crear, buscarPorId, listarPorIds, listarDeVisitante, datosParaDocumento };

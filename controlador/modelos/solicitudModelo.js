@@ -1,14 +1,22 @@
 // MODELO de solicitud (presupuestos y socorrismo). Único sitio con SQL de esta entidad.
 // Si Jose cambia el modelo, solo se sustituye el cuerpo de estas funciones:
-//   listarPorEstado(estado) -> [ fila ]      (ver CONSULTA)
+//   listarPorEstado(estado) -> [ fila ]      (ver CONSULTA; cada fila lleva fotos: [{ orden }])
 //   buscarPorId(id)         -> fila | null
+//   rutaFoto(solicitudId, orden) -> ruta guardada en foto_solicitud | null
 //   confirmar(id, adminId, fechaHora) -> fila actualizada | null   (solo si estaba 'pendiente')
+//   cambiarEstado(id, desde, hacia)   -> fila actualizada | null   (solo si estaba en `desde`; rechazar y completar)
+//   delVisitante(visitanteId, { estado?, limite, offset }) -> { filas, total }   (Mi área del cliente)
+//   El nombre, correo y teléfono de contacto son los de cada solicitud (solicitud.contacto_*); si faltan
+//   (solicitudes antiguas), los del visitante que hizo el pedido.
 const bd = require('./conexion');
 
 const CONSULTA = `
   SELECT s.id, s.estado, s.importe, s.fecha_solicitud, s.fecha_confirmacion, s.confirmada_por,
+         p.id AS pedido_id, p.estado AS pedido_estado,
          sv.id AS servicio_id, sv.nombre AS servicio, sv.tipo_solicitud,
-         v.nombre AS visitante_nombre, v.correo AS visitante_correo, v.telefono AS visitante_telefono,
+         COALESCE(s.contacto_nombre, v.nombre) AS visitante_nombre,
+         COALESCE(s.contacto_correo, v.correo) AS visitante_correo,
+         COALESCE(s.contacto_telefono, v.telefono) AS visitante_telefono,
          sp.localidad, sp.descripcion, sp.fecha_hora_visita,
          ss.direccion_piscina, ss.fecha_inicio, ss.fecha_fin, ss.horario, ss.observaciones
   FROM solicitud s
@@ -18,22 +26,36 @@ const CONSULTA = `
   LEFT JOIN solicitud_presupuesto sp ON sp.solicitud_id = s.id
   LEFT JOIN solicitud_socorrismo ss ON ss.solicitud_id = s.id`;
 
-// Condición de texto: nº de solicitud, nombre, correo o teléfono del visitante, localidad
-const TEXTO = `(s.id = ? OR v.nombre LIKE ? OR v.correo LIKE ? OR v.telefono LIKE ? OR sp.localidad LIKE ?)`;
-const paramsTexto = (t) => [Number(t) || 0, `%${t}%`, `%${t}%`, `%${t}%`, `%${t}%`];
+// Condición de texto: nº de solicitud, nombre, correo o teléfono (de contacto o de facturación), localidad
+const TEXTO = `(s.id = ? OR COALESCE(s.contacto_nombre, v.nombre) LIKE ? OR v.nombre LIKE ?
+  OR COALESCE(s.contacto_correo, v.correo) LIKE ? OR v.correo LIKE ?
+  OR COALESCE(s.contacto_telefono, v.telefono) LIKE ? OR sp.localidad LIKE ?)`;
+// El texto solo se compara con el nº de solicitud si es un entero (no '1e400' ni 'Infinity')
+const numero = (t) => (Number.isSafeInteger(Number(t)) ? Number(t) : 0);
+const paramsTexto = (t) => [numero(t), ...Array(6).fill(`%${t}%`)];
+
+async function conFotos(filas) {
+  if (!filas.length) return filas;
+  const [fotos] = await bd.query(
+    'SELECT solicitud_id, orden FROM foto_solicitud WHERE solicitud_id IN (?) ORDER BY solicitud_id, orden',
+    [filas.map((s) => s.id)]);
+  return filas.map((s) => ({ ...s, fotos: fotos.filter((f) => f.solicitud_id === s.id).map(({ orden }) => ({ orden })) }));
+}
 
 async function listarPorEstado(estado, texto) {
   const where = texto ? `s.estado = ? AND ${TEXTO}` : 's.estado = ?';
   const params = texto ? [estado, ...paramsTexto(texto)] : [estado];
   const [filas] = await bd.query(`${CONSULTA} WHERE ${where} ORDER BY s.fecha_solicitud, s.id`, params);
-  return filas;
+  return conFotos(filas);
 }
 
 // Histórico de presupuestos (solo servicios de tipo presupuesto), con filtros y paginación.
-//   historicoPresupuestos({ estado?, texto?, desde?, hasta?, limite, offset }) -> { filas, total }
-async function historicoPresupuestos({ estado, texto, desde, hasta, limite, offset }) {
+//   historicoPresupuestos({ estado?, servicio?, texto?, desde?, hasta?, limite, offset }) -> { filas, total }
+//   servicio: nombre del servicio (sin distinguir mayúsculas); uno que no existe da una lista vacía.
+async function historicoPresupuestos({ estado, servicio, texto, desde, hasta, limite, offset }) {
   const cond = ["sv.tipo_solicitud = 'presupuesto'"], params = [];
   if (estado) { cond.push('s.estado = ?'); params.push(estado); }
+  if (servicio) { cond.push('sv.nombre = ?'); params.push(servicio); }
   if (texto) { cond.push(TEXTO); params.push(...paramsTexto(texto)); }
   if (desde) { cond.push('DATE(s.fecha_solicitud) >= ?'); params.push(desde); }
   if (hasta) { cond.push('DATE(s.fecha_solicitud) <= ?'); params.push(hasta); }
@@ -44,12 +66,18 @@ async function historicoPresupuestos({ estado, texto, desde, hasta, limite, offs
     `SELECT COUNT(*) AS n FROM solicitud s JOIN servicio sv ON sv.id = s.servicio_id
      JOIN pedido p ON p.id = s.pedido_id JOIN visitante v ON v.id = p.visitante_id
      LEFT JOIN solicitud_presupuesto sp ON sp.solicitud_id = s.id WHERE ${where}`, params);
-  return { filas, total: t[0].n };
+  return { filas: await conFotos(filas), total: t[0].n };
 }
 
 async function buscarPorId(id) {
   const [filas] = await bd.query(`${CONSULTA} WHERE s.id = ?`, [id]);
-  return filas[0] || null;
+  return filas[0] ? (await conFotos(filas))[0] : null;
+}
+
+async function rutaFoto(solicitudId, orden) {
+  const [f] = await bd.query('SELECT ruta FROM foto_solicitud WHERE solicitud_id = ? AND orden = ? LIMIT 1',
+    [solicitudId, orden]);
+  return f[0] ? f[0].ruta : null;
 }
 
 // Confirma en una transacción. fechaHora: 'YYYY-MM-DD HH:mm:00' (null si no es de presupuesto).
@@ -69,4 +97,23 @@ async function confirmar(id, adminId, fechaHora) {
   finally { con.release(); }
   return buscarPorId(id);
 }
-module.exports = { listarPorEstado, historicoPresupuestos, buscarPorId, confirmar };
+
+// Rechazar o completar: solo si la solicitud estaba en el estado de partida
+async function cambiarEstado(id, desde, hacia) {
+  const [r] = await bd.query('UPDATE solicitud SET estado = ? WHERE id = ? AND estado = ?', [hacia, id, desde]);
+  return r.affectedRows ? buscarPorId(id) : null;
+}
+
+// Solicitudes de los pedidos de un visitante (Mi área). Sin datos de otras personas.
+async function delVisitante(visitanteId, { estado, limite, offset }) {
+  const cond = ['p.visitante_id = ?'], params = [visitanteId];
+  if (estado) { cond.push('s.estado = ?'); params.push(estado); }
+  const where = cond.join(' AND ');
+  const [filas] = await bd.query(
+    `${CONSULTA} WHERE ${where} ORDER BY s.fecha_solicitud DESC, s.id DESC LIMIT ? OFFSET ?`,
+    [...params, limite, offset]);
+  const [t] = await bd.query(
+    `SELECT COUNT(*) AS n FROM solicitud s JOIN pedido p ON p.id = s.pedido_id WHERE ${where}`, params);
+  return { filas: await conFotos(filas), total: t[0].n };
+}
+module.exports = { listarPorEstado, historicoPresupuestos, buscarPorId, rutaFoto, confirmar, cambiarEstado, delVisitante };

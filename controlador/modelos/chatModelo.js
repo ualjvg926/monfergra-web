@@ -1,7 +1,9 @@
 // MODELO del chat interno (conversacion + mensaje_chat). Único sitio con SQL del chat.
 // Si Jose cambia el modelo, solo se sustituye el cuerpo de estas funciones:
-//   crearConversacion({ nombre, token })      -> id
+//   crearConversacion({ nombre, token, clienteId? }) -> id    (clienteId: conversación de un cliente con cuenta)
 //   buscarPorToken(token)                     -> { id } | null
+//   buscarDeCliente(clienteId)                -> { id, token } | null   (la más reciente)
+//   asociarACliente(token, clienteId)         -> la conversación del visitante pasa a la cuenta (si no tenía dueño)
 //   buscarConversacion(id)                    -> fila de listarConversaciones | null
 //   listarConversaciones(texto)               -> [{ id, nombre, telefono, ultimo_mensaje, ultima_fecha, sin_leer }]
 //   listarMensajes(conversacionId)            -> [{ id, emisor, contenido, fecha, leido }]
@@ -21,10 +23,22 @@ const BASE = `
   FROM conversacion conv
   LEFT JOIN cliente cl ON cl.id = conv.cliente_id`;
 
-async function crearConversacion({ nombre, token }) {
+async function crearConversacion({ nombre, token, clienteId = null }) {
   const [r] = await bd.query(
-    'INSERT INTO conversacion (token_visitante, nombre_visitante) VALUES (?, ?)', [token, nombre || null]);
+    'INSERT INTO conversacion (cliente_id, token_visitante, nombre_visitante) VALUES (?, ?, ?)',
+    [clienteId, token, nombre || null]);
   return r.insertId;
+}
+
+async function buscarDeCliente(clienteId) {
+  const [f] = await bd.query(
+    'SELECT id, token_visitante AS token FROM conversacion WHERE cliente_id = ? ORDER BY id DESC LIMIT 1', [clienteId]);
+  return f[0] || null;
+}
+
+async function asociarACliente(token, clienteId) {
+  await bd.query('UPDATE conversacion SET cliente_id = ? WHERE token_visitante = ? AND cliente_id IS NULL',
+    [clienteId, token]);
 }
 
 async function buscarPorToken(token) {
@@ -69,5 +83,5 @@ async function contarSinLeer() {
     "SELECT COUNT(DISTINCT conversacion_id) AS n FROM mensaje_chat WHERE emisor = 'visitante' AND leido = 0");
   return f[0].n;
 }
-module.exports = { crearConversacion, buscarPorToken, buscarConversacion, listarConversaciones,
-  listarMensajes, anadirMensaje, marcarLeidos, contarSinLeer };
+module.exports = { crearConversacion, buscarPorToken, buscarDeCliente, asociarACliente, buscarConversacion,
+  listarConversaciones, listarMensajes, anadirMensaje, marcarLeidos, contarSinLeer };
