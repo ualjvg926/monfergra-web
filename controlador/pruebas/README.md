@@ -1,6 +1,6 @@
 # Pruebas del controlador
 
-332 comprobaciones automáticas de la API, del correo y los PDF, de las cuentas de cliente, de `npm run crear-admin` y de la instalación en un hosting. Conviene pasarlas antes de subir un cambio en `controlador/` o en `modelo/`.
+347 comprobaciones automáticas de la API, del correo y los PDF, de las cuentas de cliente, de `npm run crear-admin` y de la instalación en un hosting. Conviene pasarlas antes de subir un cambio en `controlador/` o en `modelo/`.
 
 ## Cómo pasarlas
 
@@ -12,7 +12,7 @@ npm install
 npm test
 ```
 
-Tardan alrededor de un minuto. Al final debe salir `332 comprobaciones, 0 fallos`. Cada fallo aparece marcado con `MAL`, junto con lo que ha respondido el servidor.
+Tardan alrededor de un minuto. Al final debe salir `347 comprobaciones, 0 fallos`. Cada fallo aparece marcado con `MAL`, junto con lo que ha respondido el servidor.
 
 Para pasar solo una parte: `npm test -- api`, `npm test -- cuentas`, `npm test -- admin` o `npm test -- hosting`.
 
@@ -43,7 +43,7 @@ Para pasar solo una parte: `npm test -- api`, `npm test -- cuentas`, `npm test -
 | Archivo | Contenido |
 |---|---|
 | `api.js` | Recorrido completo, fotos, sesiones, cabeceras, peticiones mal formadas, teléfono, bloqueo del acceso, límites de envío, doble envío y doble cobro, arranque y modo producción |
-| `cuentas_y_documentos.js` | Contacto de cada solicitud y varios pedidos por sesión, facturas y citas en PDF (contenido, permisos, regeneración y descargas simultáneas), correo en archivo y por SMTP (servidor falso, cifrado, fallos), PDF largos y textos difíciles, registro, acceso y «Mi área» de los clientes, rechazar y completar solicitudes, suma del histórico de pagos, base desactualizada, pagos de demostración, `PORT` y cabeceras de seguridad |
+| `cuentas_y_documentos.js` | Contacto de cada solicitud y varios pedidos por sesión, facturas y citas en PDF (contenido, permisos, regeneración y descargas simultáneas), correo en archivo y por SMTP (servidor falso, cifrado, fallos), la herramienta `npm run probar-correo` (entrega, PDF de ejemplo, contraseña que no se escribe, consejos ante cada fallo), el aviso de arranque en producción si el correo no está en modo `smtp`, PDF largos y textos difíciles, registro, acceso y «Mi área» de los clientes, rechazar y completar solicitudes, suma del histórico de pagos, base desactualizada, pagos de demostración, `PORT` y cabeceras de seguridad |
 | `crear_admin.js` | Alta del administrador y cambio de contraseña |
 | `hosting.js` | La estructura para hosting (`modelo/monfergra_hosting.sql`, sin nombre de base y al día con sus originales), los servicios (`bd/servicios_produccion.sql`, con sus marcadores de importe), el administrador sin consola (`crear-admin --sql`) y un recorrido completo del servidor en producción contra una base con otro nombre, con el usuario de permisos mínimos y una carpeta de subidas que no existía |
 | `todas.js`, `arnes.js`, `consola_falsa.js` | Lanzador y utilidades |

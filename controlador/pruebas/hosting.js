@@ -136,8 +136,8 @@ async function servidorEnProduccion() {
   const s = servidor;
   if (!await s.esperar()) throw new Error(`el servidor no arranca: ${s.texto}`);
   const avisos = s.texto.split(/\r?\n/).filter((l) => l.startsWith('Aviso'));
-  ok('arranca en producción con la base y el usuario del hosting; solo avisa del pago de demostración',
-    avisos.length === 1 && avisos[0].includes('PASARELA_DEMO'), s.texto);
+  ok('arranca en producción con la base y el usuario del hosting; solo avisa del pago de demostración y del correo en modo archivo',
+    avisos.length === 2 && avisos.some((l) => l.includes('PASARELA_DEMO')) && avisos.some((l) => l.includes('modo «archivo»')), s.texto);
   ok('al arrancar borra las sesiones caducadas (permiso DELETE)',
     await cuantos("SELECT COUNT(*) FROM sesion WHERE id = 'caducada-de-prueba'") === 0);
 

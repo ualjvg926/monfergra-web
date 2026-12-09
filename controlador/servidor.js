@@ -65,6 +65,9 @@ async function arrancar() {
   const store = await almacenDeSesiones();
   if (require('./logica/pasarela').demoEnProduccion())
     console.warn('Aviso: PASARELA_DEMO=si en producción. Los pagos son SIMULADOS: no se cobra nada y las facturas lo indican.');
+  const modoDeCorreo = require('./logica/correo').modo();
+  if (PRODUCCION && modoDeCorreo !== 'smtp') // sin esto, una web publicada sin correo no avisa a nadie de que no envía nada
+    console.warn(`Aviso: el correo está en modo «${modoDeCorreo}»: no se envían justificantes ni confirmaciones al cliente. Para enviarlos: CORREO_MODO=smtp y SMTP_* en el .env (se prueba con npm run probar-correo).`);
   const app = express();
   app.disable('x-powered-by');
   // Solo si hay un proxy delante (Apache, hosting): así la IP del visitante y HTTPS son los reales

@@ -1,8 +1,10 @@
 // Batería de lo añadido el 09/12: contacto por solicitud, varios pedidos por sesión, facturas y citas en PDF,
 // correo, cuentas de cliente, rechazar/completar, suma del histórico de pagos y comprobaciones de arranque.
 // Usa una base temporal, una carpeta de subidas temporal y un servidor SMTP falso en este mismo proceso.
+const { spawn } = require('child_process');
 const fs = require('fs');
 const net = require('net');
+const os = require('os');
 const path = require('path');
 const a = require('./arnes');
 const { ok, seccion, igual, contar } = a;
@@ -436,6 +438,79 @@ async function enviosPorSmtp() {
   ok('y también si no hay servidor de correo', (await pagar(x, pid3))[0] === 201);
 }
 
+// Ejecuta una herramienta de herramientas/ sin bloquear este proceso (el servidor SMTP falso vive aquí)
+function ejecutarHerramienta(archivo, argumentos, entornoDelProceso) {
+  return new Promise((resolver) => {
+    const p = spawn(process.execPath, [archivo, ...argumentos], { cwd: a.CONTROLADOR, env: entornoDelProceso });
+    let salida = '';
+    for (const flujo of [p.stdout, p.stderr]) flujo.setEncoding('utf8').on('data', (t) => { salida += t; });
+    const reloj = setTimeout(() => p.kill(), 30000);
+    p.on('close', (codigo) => { clearTimeout(reloj); resolver({ codigo, salida }); });
+  });
+}
+
+async function herramientaProbarCorreo() {
+  seccion('Herramienta «probar-correo» (npm run probar-correo)');
+  const probar = (extra, ...argumentos) => ejecutarHerramienta('herramientas/probar_correo.js', argumentos, a.entorno(BD, extra));
+  const sinTraza = (t) => !/^\s+at .+\(.+\)/m.test(t); // el mensaje es para personas: ninguna traza de error
+  const CLAVE = 'clave-que-no-debe-salir-por-pantalla';
+  const EMPRESA = { EMPRESA_NIF: 'B04123456', EMPRESA_DIRECCION: 'Calle Mar 1, Roquetas de Mar', EMPRESA_TELEFONO: '950 123 456',
+    EMPRESA_CORREO: 'info@monfergra.test' };
+  const porSmtp = (falso, extra = {}) => ({ CORREO_MODO: 'smtp', SMTP_HOST: '127.0.0.1', SMTP_PUERTO: String(falso.puerto),
+    SMTP_SEGURO: 'false', CORREO_DE: 'web@monfergra.test', ...extra });
+
+  let falso = await servidorSmtp();
+  let r = await probar(porSmtp(falso, EMPRESA), 'cliente@ejemplo.es');
+  ok('entrega el correo de prueba al servidor SMTP y lo cuenta', r.codigo === 0 && r.salida.includes('Correo entregado')
+    && !r.salida.includes('sin poner') && falso.recibido.comandos.includes('RCPT TO:<cliente@ejemplo.es>')
+    && falso.recibido.mensajes.length === 1, r);
+  const eml = falso.recibido.mensajes.length ? leerEml(falso.recibido.mensajes[0]) : { adjuntos: [] };
+  const [factura, cita] = eml.adjuntos;
+  ok('lleva dos PDF de ejemplo bien formados: factura y cita', igual(eml.adjuntos.map((x) => x.nombre), ['prueba-factura.pdf', 'prueba-cita.pdf'])
+    && eml.adjuntos.every((x) => x.contenido.subarray(0, 5).toString() === '%PDF-' && estructuraValida(x.contenido)), eml.adjuntos.map((x) => x.nombre));
+  const texto = factura ? textoDelPdf(factura.contenido) : '';
+  ok('la factura de ejemplo lleva los datos de la empresa del .env y avisa de que es de prueba',
+    ['NIF B04123456', 'Calle Mar 1, Roquetas de Mar', 'Tel. 950 123 456', 'info@monfergra.test', 'FAC-PRUEBA', 'Pago simulado'].every((t) => texto.includes(t))
+    && Boolean(cita) && textoDelPdf(cita.contenido).includes('PRE-PRUEBA'), texto);
+
+  r = await probar(porSmtp(falso, { CORREO_AVISOS: 'equipo@monfergra.test, otro@monfergra.test' }));
+  ok('sin destino usa la primera dirección de CORREO_AVISOS y avisa de los datos de empresa que faltan',
+    r.codigo === 0 && r.salida.includes('sin poner: EMPRESA_NIF, EMPRESA_DIRECCION, EMPRESA_TELEFONO, EMPRESA_CORREO')
+    && falso.recibido.comandos.includes('RCPT TO:<equipo@monfergra.test>') && !falso.recibido.comandos.includes('RCPT TO:<otro@monfergra.test>'), r);
+  await falso.cerrar();
+
+  falso = await servidorSmtp({ rechazarRcpt: true });
+  r = await probar(porSmtp(falso), 'noexiste@ejemplo.es');
+  ok('si el servidor rechaza la dirección sale con error y dice qué mirar', r.codigo === 1 && r.salida.includes('No se ha enviado:')
+    && r.salida.includes('550') && r.salida.includes('Qué mirar:') && sinTraza(r.salida), r);
+  await falso.cerrar();
+
+  falso = await servidorSmtp({ ofrece: ['AUTH PLAIN'] });
+  r = await probar(porSmtp(falso, { SMTP_USUARIO: 'web@monfergra.test', SMTP_CLAVE: CLAVE }), 'cliente@ejemplo.es');
+  ok('sin cifrado no manda la contraseña, no la escribe por pantalla y sugiere el puerto 587 o 465',
+    r.codigo === 1 && r.salida.includes('sin cifrar') && r.salida.includes('587') && r.salida.includes('contraseña puesta')
+    && !r.salida.includes(CLAVE) && !falso.recibido.comandos.some((c) => /^AUTH|^MAIL/.test(c)), r);
+  await falso.cerrar();
+
+  r = await probar(porSmtp({ puerto: 1 }), 'cliente@ejemplo.es');
+  ok('si en ese puerto no hay servidor de correo lo dice, sin traza de error', r.codigo === 1 && /ECONNREFUSED/.test(r.salida)
+    && r.salida.includes('SMTP_PUERTO') && sinTraza(r.salida), r);
+  r = await probar({ CORREO_MODO: 'desactivado' }, 'cliente@ejemplo.es');
+  ok('con el correo desactivado explica cómo activarlo', r.codigo === 1 && r.salida.includes('CORREO_MODO=smtp') && sinTraza(r.salida), r);
+  r = await probar(porSmtp({ puerto: 1 }));
+  ok('sin destino y sin avisos pide una dirección', r.codigo === 1 && r.salida.includes('indica a qué dirección') && sinTraza(r.salida), r);
+  r = await probar(porSmtp({ puerto: 1 }), 'a b@c.es');
+  ok('una dirección mal escrita se rechaza antes de conectar', r.codigo === 1 && r.salida.includes('no es una dirección de correo válida'), r);
+
+  const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'monfergra-pruebas-correo-'));
+  try {
+    r = await probar({ CORREO_MODO: 'archivo', CORREO_DE: 'web@monfergra.test', CARPETA_SUBIDAS: carpeta, ...EMPRESA }, 'cliente@ejemplo.es');
+    const guardados = fs.existsSync(path.join(carpeta, 'correos')) ? fs.readdirSync(path.join(carpeta, 'correos')) : [];
+    ok('en modo archivo guarda el .eml con los dos PDF y dice dónde', r.codigo === 0 && guardados.length === 1 && r.salida.includes(guardados[0])
+      && leerEml(fs.readFileSync(path.join(carpeta, 'correos', guardados[0]), 'utf8')).adjuntos.length === 2, [r, guardados]);
+  } finally { fs.rmSync(carpeta, { recursive: true, force: true }); }
+}
+
 async function documentosLargos() {
   seccion('PDF: pedidos largos y textos difíciles');
   const { justificante, cita } = require('../logica/documentos');
@@ -669,6 +744,18 @@ async function arranqueYConfiguracion() {
   p = await probarPago({ PASARELA_DEMO: 'si', PASARELA: 'redsys' });
   ok('con otra pasarela, PASARELA_DEMO no vale', p.e === 501, p.r);
 
+  // Correo en producción: el arranque avisa si no se va a enviar nada
+  const avisoDeCorreo = (texto) => texto.split(/\r?\n/).filter((l) => l.startsWith('Aviso: el correo'));
+  let sc = await arrancar({ ...produccion });
+  ok('producción con el correo desactivado: el arranque lo avisa y explica cómo activarlo',
+    avisoDeCorreo(sc.texto).length === 1 && avisoDeCorreo(sc.texto)[0].includes('«desactivado»') && avisoDeCorreo(sc.texto)[0].includes('CORREO_MODO=smtp'), sc.texto);
+  sc = await arrancar({ ...produccion, CORREO_MODO: 'archivo', CORREO_DE: 'web@monfergra.test' });
+  ok('producción con el correo en modo archivo: también avisa de que no se envía', avisoDeCorreo(sc.texto).length === 1 && avisoDeCorreo(sc.texto)[0].includes('«archivo»'), sc.texto);
+  sc = await arrancar({ ...produccion, CORREO_MODO: 'smtp', SMTP_HOST: '127.0.0.1', CORREO_DE: 'web@monfergra.test' });
+  ok('producción con SMTP configurado: ningún aviso de correo', avisoDeCorreo(sc.texto).length === 0, sc.texto);
+  sc = await arrancar({ CORREO_MODO: 'archivo', CORREO_DE: 'web@monfergra.test' });
+  ok('en desarrollo el correo desactivado o en archivo no avisa', avisoDeCorreo(sc.texto).length === 0, sc.texto);
+
   // Puerto y cabeceras
   let s = await arrancar({ PUERTO: '', PORT: String(a.PUERTO) });
   const c = nuevo();
@@ -695,8 +782,8 @@ module.exports = async function bateriaDeCuentasYDocumentos() {
   await a.crearBase(BD);
   try {
     consultas = await a.conectar({ database: BD, multipleStatements: true });
-    for (const parte of [contactoYVariosPedidos, documentosYCorreo, sinCorreo, enviosPorSmtp, documentosLargos,
-      cuentasDeCliente, arranqueYConfiguracion]) {
+    for (const parte of [contactoYVariosPedidos, documentosYCorreo, sinCorreo, enviosPorSmtp, herramientaProbarCorreo,
+      documentosLargos, cuentasDeCliente, arranqueYConfiguracion]) {
       try { await parte(); } catch (e) { ok(`no se ha podido completar «${parte.name}»`, false, e.stack); }
     }
   } finally {

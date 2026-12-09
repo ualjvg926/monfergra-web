@@ -42,7 +42,7 @@ const consejo = (motivo) => (CONSEJOS.find(([patron]) => patron.test(motivo)) ||
 
 const dos = (n) => String(n).padStart(2, '0');
 const fechaBd = (f, hora) => `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())} ${hora ?? `${dos(f.getHours())}:${dos(f.getMinutes())}:${dos(f.getSeconds())}`}`;
-const linea = (etiqueta, valor) => console.log(`  ${etiqueta.padEnd(17)}${valor}`);
+const linea = (etiqueta, valor) => console.log(`  ${etiqueta.padEnd(18)}${valor}`);
 
 // Los dos PDF de ejemplo, con los datos de empresa del .env y datos inventados del cliente
 function pdfsDeEjemplo(destino) {

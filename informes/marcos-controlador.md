@@ -145,22 +145,49 @@ Marcos pasó el informe de hosting de Hiba (recomienda hosting Node.js gestionad
 
 **Ayuda de la herramienta.** Claude Code leyó el informe, encontró los fallos y escribió y probó los archivos nuevos. Marcos pasó el informe.
 
+## 9 de diciembre de 2026 · Nuestra parte de la hoja de evaluación
+
+Pedí revisar si el proyecto cumple la hoja de evaluación final y, después, hacer la parte que nos toca. De la revisión (PDF `revision_hoja_evaluacion_09-12.pdf`, fuera del repositorio) salió que las tareas de valor añadido «PDF y correo» y «Cookies y Política de Privacidad» eran las que más movían la nota.
+
+**Trabajo.**
+1. **Probar el correo de verdad.** Nuevo `npm run probar-correo -- tucorreo@ejemplo.es` (`herramientas/probar_correo.js`): manda un correo con dos PDF de ejemplo (una factura y una cita, con los datos de empresa del `.env`) usando la misma configuración que la web, y cuenta en español qué ha pasado y qué revisar si falla (puerto, cifrado, usuario y contraseña, certificado, remitente). Nunca escribe la contraseña. Con una cuenta real sirve para la prueba que faltaba.
+2. **Aviso al arrancar en producción.** Si el correo no está en modo `smtp`, el servidor lo dice en su registro. Antes, una web publicada sin correo no avisaba a nadie de que no enviaba nada.
+3. **Correo local en modo archivo.** En mi `.env` (que no está en el repositorio) puse `CORREO_MODO=archivo` y un remitente de ejemplo, para que en la demostración se vean los correos como `.eml` en `controlador/subidas/correos/` sin necesitar una cuenta.
+4. **Borrador de privacidad y cookies**, en `informes/legal/` y fuera de `vista/`: `privacidad.html` (página lista para copiar, con la política de privacidad y la de cookies) y `borrador-textos-legales.md` (pasos para Juan, datos que faltan, aviso de cookies sugerido, qué datos guarda la web y esqueleto de las condiciones de la reserva). Sale de lo que el servidor guarda y pone de verdad: una cookie técnica (`connect.sid`), el pedido en el almacenamiento de sesión del navegador y la IP solo en memoria, para limitar intentos.
+
+**Motivo.** La hoja puntúa el correo con PDF y las cookies con la política de privacidad. El correo estaba hecho pero nunca se había probado con un servidor real y nada avisaba si faltaba su configuración. Los cuatro formularios piden «Acepto la política de privacidad» y esa política no existe.
+
+**Comprobaciones reales.**
+- `npm test`: 347 comprobaciones y ningún fallo (332 de antes, 11 de la herramienta y 4 del aviso de arranque), en unos 59 segundos.
+- Se estropearon a propósito 9 reglas nuevas (contraseña a la vista, un fallo que sale con código 0, un solo PDF adjunto, avisos internos ignorados, sin aviso de los datos de empresa que faltan, aviso también en desarrollo, aviso solo con el correo desactivado, aviso con SMTP configurado y no avisar nunca). Las pruebas fallaron en las 9.
+- Servidor real con mi `.env` y mi base `monfergra`, solo con lecturas: catálogo (3 servicios), ofertas, obras, encuestas y la vista responden 200; el panel sin sesión, 401; cabeceras de seguridad presentes; ninguna cookie en esas peticiones (solo aparece al usar el carrito o entrar).
+- Un correo de prueba en modo archivo se abrió con Python y sus dos PDF se vieron en un lector (la cabecera no deja huecos aunque falten los datos de empresa). Después se borró.
+- `privacidad.html` se vio en el navegador con `estilo.css`: una sola `h1`, tablas con título y cabeceras, sin desborde a 375 px (las tablas se desplazan dentro de su caja).
+
+**Sin comprobar.**
+- Un envío con una cuenta de correo real: hace falta la cuenta.
+- El texto legal no lo ha revisado el cliente ni nadie del equipo, y no es asesoramiento jurídico. Faltan los datos de la empresa (NIF, dirección, teléfono y correo).
+- Que Juan lo integre: la vista aún no tiene los enlaces ni el aviso de cookies, así que esa tarea sigue sin darse por cumplida.
+- «La web usa HTTPS» y «los datos están en la Unión Europea» solo valen si el hosting lo cumple (Hiba).
+
+**Ayuda de la herramienta.** Claude Code escribió la herramienta, el aviso, las pruebas y los textos, y comprobó que las pruebas detectan fallos. Yo pedí hacer la parte que nos toca; qué se pasa a Juan lo decido yo.
+
 ## Qué no se ha comprobado
 
 - **Integración con la vista.** Comprobada el 9/12 en el navegador con el recorrido de visitante y el panel (ver arriba). Faltan las pantallas de cliente, de rechazar y completar, y el enlace del justificante, que aún no existen en la vista.
 - **Pruebas automáticas.** `npm test` cubre la API, el correo, los PDF, las cuentas de cliente, `crear-admin` y la instalación en un hosting, no las pantallas de la vista.
 - **Seguridad en el servidor real.** Falta la revisión de Hiba y Javi sobre estos cambios y probar el cifrado del correo con el servidor real.
-- **Pasarela real y correo real.** No hay pasarela real; el correo se ha probado con servidores falsos.
+- **Pasarela real y correo real.** No hay pasarela real; el correo se ha probado con servidores falsos. Con `npm run probar-correo` se puede probar con una cuenta real en cuanto exista.
 
 ## Asuntos pendientes y decisiones
 
-**Para Juan.** Pantallas de acceso, registro y «Mi área»; botones de rechazar, completar y ver el documento de cada solicitud; abrir `factura_url` en «Descargar justificante» en vez de imprimir; mostrar las fotos de cada solicitud (la ruta existe desde el 4/12, el texto «falta una ruta en el servidor» de `panel.js` ya no es cierto); usar `suma` en las ventas del mes; aviso de cookies y textos legales. La política de contenido no admite scripts ni estilos en línea. Detalle en el README.
+**Para Juan.** Pantallas de acceso, registro y «Mi área»; botones de rechazar, completar y ver el documento de cada solicitud; abrir `factura_url` en «Descargar justificante» en vez de imprimir; mostrar las fotos de cada solicitud (la ruta existe desde el 4/12, el texto «falta una ruta en el servidor» de `panel.js` ya no es cierto); usar `suma` en las ventas del mes; aviso de cookies y textos legales (borrador listo en `informes/legal/`: falta copiarlo a `vista/`, poner los datos de la empresa y enlazarlo). La política de contenido no admite scripts ni estilos en línea. Detalle en el README.
 
 **Para Jose.** Confirmar las tres columnas de contacto de `solicitud` (las apliqué yo en la copia de `modelo/` para poder terminar; su archivo original no se ha tocado), revisar `modelo/monfergra.mwb` en Workbench y continuar sobre él. Quedan por decidir los adjuntos en `mensaje_chat`, el teléfono en `conversacion`, el técnico de la cita, la fecha de aceptación de la privacidad, y el texto y el estado publicado u oculto de las obras (hoy solo se pueden borrar). Para producción, usuario de la base solo con `SELECT, INSERT, UPDATE, DELETE`.
 
 **Para Hiba.** De su revisión, los puntos 1 (semilla con la contraseña), 3 (secreto de sesión), 4 (cookie segura), 5 (sesiones en la base) y 7 (cabeceras) están hechos. Las pruebas de su lista que son del servidor (401 sin sesión, cierre de sesión, 409 al confirmar dos veces, 429 al sexto intento y el pago en producción) están cubiertas por `npm test`. Su informe de hosting ya está contrastado (sección del 9/12): para importar hay que usar `modelo/monfergra_hosting.sql` y `controlador/bd/servicios_produccion.sql`, no `monfergra.sql`, y el administrador se puede crear con `npm run crear-admin -- --sql` si no hay consola. El despliegue es suyo.
 
-**Para el equipo.** Elegir el tercer valor añadido (con el correo y los PDF ya hay dos), decidir si la nota media cuenta todas las valoraciones o solo las publicadas, si una solicitud sin pagar debe verse y poder confirmarse, y si los PDF deben valer como factura (hoy son justificantes de pago de reservas, sin IVA desglosado). Fijar la pasarela de pago real, que necesita las claves de la entidad (el punto de enlace es `cobrar()` de `pagoControlador.js`), y la cuenta de correo, el NIF y la dirección de la empresa para los PDF.
+**Para el equipo.** Elegir el tercer valor añadido (con el correo y los PDF ya hay dos), decidir si la nota media cuenta todas las valoraciones o solo las publicadas, si una solicitud sin pagar debe verse y poder confirmarse, y si los PDF deben valer como factura (hoy son justificantes de pago de reservas, sin IVA desglosado). Fijar la pasarela de pago real, que necesita las claves de la entidad (el punto de enlace es `cobrar()` de `pagoControlador.js`), y la cuenta de correo, el NIF y la dirección de la empresa para los PDF. Son los mismos datos que necesita el texto de privacidad (`informes/legal/borrador-textos-legales.md`, sección 2).
 
 **Mío.** Revisar las decisiones de diseño de arriba con el equipo. Rechazar una solicitud no devuelve el dinero: hay que decidir cómo se hará con la pasarela real.
 
