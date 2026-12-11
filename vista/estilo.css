@@ -69,6 +69,7 @@ footer a { margin-inline: .3rem; }
 #aviso-cookies { position: fixed; inset: auto 0 0 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem max(5vw, 1rem); background: white; border: 0; border-top: 2px solid #202020; border-radius: 0; }
 #aviso-cookies p { margin: 0; flex: 1 1 20rem; }
 #aviso-cookies button { margin: 0; }
+#pago button:disabled { background: #6b6b6b; cursor: not-allowed; }
 @media print { #aviso-cookies { display: none; } }
 /* Menú principal: objetivos táctiles de al menos 24 px y menú plegable en móvil y tablet vertical */
 header nav a, main :is(section, article, div) > a, footer a { display: inline-block; padding-block: .45rem; }

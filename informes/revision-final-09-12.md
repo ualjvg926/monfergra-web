@@ -4,19 +4,19 @@ Documento de continuidad entre sesiones de trabajo de la vista (Juan). Contrasta
 
 ## 0. Estado actual (resumen para la siguiente sesión)
 
-| Elemento | Estado (11/12/2026, fase 6) |
+| Elemento | Estado (11/12/2026, fase 8.1) |
 |---|---|
 | Commit de referencia | `06159a9` (= `origin/main`) |
-| Rama activa | `vista-correcciones-finales` (desde `06159a9`, sin publicar): fases 1-5 en `644ea85`…`d112306`, fase 6 en el commit local siguiente (sección 19). `origin/main` sin cambios el 11/12 por la tarde |
-| Cambios locales | ninguno tras el commit de la fase 6 |
-| Node / npm | 22.20.0 / 10.9.3 |
+| Rama activa | `vista-correcciones-finales` (desde `06159a9`, sin publicar): fases 1-5 en `644ea85`…`d112306`, fase 6 en `5956dc4`, fase 8.1 (A-01) en el commit local siguiente (sección 20). `origin/main` sin cambios el 11/12 por la noche |
+| Cambios locales | ninguno tras el commit de la fase 8.1 |
+| Node / npm | 22.20.0 / 10.9.3 instalados; pruebas de referencia con Node 24.22.3 (runtime de Codex, por ruta absoluta, sin cambiar el PATH) |
 | MariaDB | 10.4.32 (XAMPP, `C:\xampp`), puerto 3306 |
-| Pruebas (`npm test`) | **347 ejecutadas: 4 fallos de entorno (sección 10)**; el fallo intermitente del correo de rechazo (15.6) no apareció en la fase 6 |
+| Pruebas (`npm test`) | **347/347 con Node 24.22.3** (fase 8.1); con Node 22.20.0, 343/347 por `TextDecoder('windows-1252')` (A-05, sección 10) |
 | Base local `monfergra` | creada con datos ficticios del repositorio (sección 11) |
 | `controlador/.env` | creado (desarrollo, pasarela simulada, correo en modo archivo); excluido de Git |
 | Servidor | `npm start` → `http://localhost:3000`, arranca sin avisos |
 | Pruebas de navegador | Recorridos completos de los tres servicios superados (fase 6, `integracion-final.md`) |
-| Siguiente paso | Fase 7: auditoría independiente (Codex). Fases 1-6 hechas en la vista (secciones 14-19) | Preparado con ayuda de Claude Code; las comprobaciones son lecturas de código y comandos reales, salvo donde se indica.
+| Siguiente paso | Fase 8.2: A-09 y A-02 de la auditoría de Codex. Fase 7 (auditoría) hecha y A-01 resuelto en la 8.1 (sección 20, `resolucion-auditoria-codex.md`) | Preparado con ayuda de Claude Code; las comprobaciones son lecturas de código y comandos reales, salvo donde se indica.
 
 Entrega: **14/12/2026**.
 
@@ -434,3 +434,7 @@ Pendiente: zoom real al 200 %, lector de pantalla, móvil físico y panel con se
 ## 19. Fase 6 · Integración completa (11/12/2026, rama `vista-correcciones-finales`)
 Recorridos completos de Obras, Piscinas y Socorrismo con el servidor y MariaDB locales (validaciones, fotos, carrito, pedido, pago rechazado y aceptado, factura PDF, panel, cita, documento, completar, rechazo, correos `.eml` y BD), casos alternativos (doble clic, 404/409, sesión caducada, documentos ajenos, validación del servidor), funciones existentes y panel real a 375, 768 y 1366 px (45 mediciones, 0 desbordes). GitHub sin cambios remotos.
 **Regresión corregida:** si la oferta cambiaba entre el carrito y el pedido, la pasarela mostraba la línea a 45,00 € y el total a 50,00 €; ahora la vista usa los importes del pedido (`vista/visitante.js`). `npm test`: 347 comprobaciones, los 4 fallos conocidos. Matriz actualizada (sección 5). Detalle, guía de hosting, checklists y dependencias: `informes/integracion-final.md`.
+
+## 20. Fase 8.1 · A-01 de la auditoría de Codex (11/12/2026, rama `vista-correcciones-finales`)
+**Corrige la regresión dada por resuelta en la sección 19.** Aquella corrección solo cubría el caso con API disponible. Si fallaba `GET /api/pedidos/:id` después de un POST correcto, la vista volvía a los importes del carrito (45 € en la línea y 50 € en el total, también tras recargar). Además, las líneas se emparejaban con el carrito por posición. Ahora la pasarela solo muestra líneas, importes, total y estado del pedido persistido, identificados por el nº de solicitud. Si la consulta falla, conserva el número y el total confirmados, avisa, ofrece reintento y no deja pagar. Avisa también si el importe confirmado difiere del carrito. Contrato de la API sin cambios. Archivos: `vista/visitante.js`, `vista/index.html` y `vista/estilo.css`.
+Pruebas A–L superadas con servidor y MariaDB locales y datos ficticios, con un 503 real en el GET provocado por proxy. `npm test` con Node 24.22.3: **347/347**. Detalle, líneas, limitaciones y evidencia: [`resolucion-auditoria-codex.md`](resolucion-auditoria-codex.md) · [captura del 503](evidencias-a01/pago-503.jpg).

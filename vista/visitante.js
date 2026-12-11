@@ -82,11 +82,13 @@ prepararFormulario('encuesta', async (datos, form) => {
 prepararFormulario('facturacion', async (datos, form) => {
   if (await modoServidor) {
     delete datos.condiciones;
+    // Lo que el visitante veía en el carrito, solo para avisarle si el importe confirmado es otro.
+    const totalCarrito = requests.length && requests.every(r => r.get('importe'))
+      ? requests.reduce((suma, r) => suma + Number(r.get('importe')), 0).toFixed(2) : null;
     const pedido = await recurso('pedidos', 'POST', datos);
-    // El servidor recalcula los importes con las ofertas vigentes: se muestran los del pedido, no los del carrito.
-    const guardado = await recurso('pedidos/' + pedido.pedido_id).catch(() => null);
-    const importes = guardado?.solicitudes.length === requests.length ? guardado.solicitudes.map(s => s.importe) : null;
-    guardarPedido({ id: pedido.pedido_id, total: pedido.total, lineas: resumenPedido(importes) });
+    // Se guarda ya la referencia: si falla la consulta del detalle, el pedido no se pierde ni se vuelve a crear.
+    // Sin «solicitudes», la pasarela pide el desglose al servidor antes de dejar pagar (cargarDesglose).
+    guardarPedido({ id: pedido.pedido_id, total: pedido.total, totalCarrito });
     await sincronizarCarrito().catch(() => { requests.length = 0; drawCart(); });
     form.reset();
   }
@@ -95,12 +97,67 @@ prepararFormulario('facturacion', async (datos, form) => {
 
 /* ---------- Carrito > Tus datos > Pago > Confirmación ---------- */
 
-function resumenPedido(importes) {
-  return requests.map((linea, i) => {
-    const importe = importes ? importes[i] : linea.get('importe');
+// Resumen del carrito (Carrito, Tus datos y demostración). La pasarela usa el pedido guardado (lineasPedido).
+function resumenPedido() {
+  return requests.map(linea => {
+    const importe = linea.get('importe');
     return [linea.get('servicio'), linea.get('localidad') || linea.get('direccion_piscina'), importe ? euros(importe) : '']
       .filter(Boolean).join(' · ');
   });
+}
+
+// El pedido guardado en la base es la única fuente de las líneas, importes, total y estado que se pagan.
+// Cada línea se identifica por el número de su solicitud: nunca se cruza con el carrito por posición.
+const lineasPedido = pedido => pedido.solicitudes.map(s => 'Solicitud nº ' + s.id + ' · ' + s.servicio + ' · ' + euros(s.importe));
+let desglose = null; // { id, error }: consulta del detalle del pedido de esta pestaña, en curso o fallida
+
+async function cargarDesglose(id) {
+  desglose = { id, error: '' };
+  pintarPago(leerPedido());
+  let aviso = '';
+  try {
+    const guardado = await recurso('pedidos/' + id);
+    const solicitudes = guardado?.solicitudes;
+    if (guardado?.id !== id || typeof guardado.estado !== 'string' || !Array.isArray(solicitudes) || !solicitudes.length || !(Number(guardado.total) > 0)
+      || solicitudes.some(s => !Number.isInteger(s.id) || !s.servicio || !(Number(s.importe) >= 0))) {
+      throw new Error('El servidor ha devuelto una respuesta inesperada.');
+    }
+    const actual = leerPedido();
+    if (desglose?.id !== id || actual?.id !== id) return; // respuesta antigua o de otro pedido: no se toca nada
+    if (guardado.estado !== 'pendiente_pago') {
+      guardarPedido(null);
+      aviso = 'El pedido nº ' + id + ' ya no está pendiente de pago (' + guardado.estado.replace('_', ' ') + '). Si tienes dudas, contacta con MONFERGRA.';
+    } else {
+      guardarPedido({ id, total: guardado.total, totalCarrito: actual.totalCarrito, solicitudes: solicitudes.map(({ id, servicio, importe }) => ({ id, servicio, importe })) });
+    }
+    desglose = null;
+  } catch (error) {
+    if (desglose?.id !== id || leerPedido()?.id !== id) return;
+    if (error.codigo === 404) { // la sesión ya no tiene ese pedido: no se puede pagar desde aquí
+      guardarPedido(null);
+      desglose = null;
+      aviso = 'No encontramos el pedido nº ' + id + ' en esta sesión (puede haber caducado). Contacta con MONFERGRA indicando ese número.';
+    } else {
+      desglose.error = 'No se ha podido obtener el desglose del pedido nº ' + id + (error.codigo ? ' (error ' + error.codigo + ')' : '') +
+        '. ' + error.message + ' No puedes pagar hasta verlo. El pedido está guardado: vuelve a intentarlo.';
+    }
+  }
+  if (aviso) avisoCarrito.textContent = aviso;
+  if (location.hash === '#pago') revisarPedido();
+}
+
+// Estado de la pasarela según el pedido: sin desglose del servidor no se muestran importes de línea ni se deja pagar.
+function pintarPago(pedido) {
+  const completo = Boolean(pedido?.solicitudes);
+  for (const boton of [seleccion('#aprobar'), seleccion('#rechazar')]) boton.disabled = Boolean(pedido) && !completo;
+  seleccion('#reintentar-desglose').hidden = completo || !desglose?.error;
+  if (!pedido) return seleccion('#aviso-pedido').textContent = '';
+  seleccion('#total-pago').textContent = (completo ? 'Total a pagar: ' : 'Total confirmado del pedido nº ' + pedido.id + ': ') + euros(pedido.total);
+  const cambio = pedido.totalCarrito && Number(pedido.totalCarrito) !== Number(pedido.total);
+  seleccion('#aviso-pedido').textContent = !completo
+    ? desglose?.error || 'Consultando el desglose del pedido nº ' + pedido.id + '…'
+    : cambio ? 'Importe confirmado: ' + euros(pedido.total) + '. En el carrito figuraban ' + euros(pedido.totalCarrito) +
+      ': al confirmar se aplican las ofertas vigentes y las solicitudes que había entonces en el carrito. Revisa el desglose; se cobrará el importe confirmado.' : '';
 }
 
 function pintarPasos(ruta) {
@@ -129,9 +186,12 @@ async function revisarPedido() {
   if (ruta === '#pago' && !(servidor ? pedido : requests.length)) return location.replace('#carrito');
   if (ruta === '#resultado' && !resultado) return location.replace('#carrito');
 
-  const lineas = ruta === '#resultado' ? resultado.lineas : ruta === '#pago' && pedido ? pedido.lineas : resumenPedido();
+  // Al llegar a la pasarela (también tras recargar) sin desglose, se consulta una vez; luego, con «Reintentar».
+  if (ruta === '#pago' && pedido && !pedido.solicitudes && desglose?.id !== pedido.id) cargarDesglose(pedido.id);
+  const lineas = ruta === '#resultado' ? resultado.lineas : ruta === '#pago' && pedido ? (pedido.solicitudes ? lineasPedido(pedido) : []) : resumenPedido();
   for (const lista of document.querySelectorAll('.resumen')) lista.replaceChildren(...lineas.map(texto => nuevo('li', texto)));
-  seleccion('#total-pago').textContent = pedido ? 'Total a pagar: ' + euros(pedido.total) : '';
+  seleccion('#total-pago').textContent = '';
+  pintarPago(pedido);
   seleccion('#volver-datos').hidden = Boolean(pedido);
   for (const aviso of document.querySelectorAll('.pendiente')) {
     aviso.hidden = !pedido;
@@ -195,13 +255,16 @@ async function resolverPago(exito) {
   if (botones[0].disabled) return;
   for (const boton of botones) boton.disabled = true;
   estado.textContent = '';
+  let servidor = false;
   try {
-    if (await modoServidor) {
+    servidor = await modoServidor;
+    if (servidor) {
       const pedido = leerPedido();
       if (!pedido) return location.replace('#carrito');
+      if (!pedido.solicitudes) return; // sin el desglose del servidor no se autoriza el pago (ver pintarPago)
       const pago = await recurso('pagos', 'POST', { pedido_id: pedido.id, resultado: exito ? 'aceptado' : 'rechazado' });
       resultado = { servidor: true, facturaUrl: /^\/api\/pedidos\/\d+\/factura$/.test(pago.factura_url) ? pago.factura_url : null, // solo la ruta propia que devuelve el servidor
-         aprobado: pago.estado === 'aceptado', lineas: pedido.lineas, operacion: pago.numero_operacion, importe: pago.importe, fecha: pago.fecha };
+         aprobado: pago.estado === 'aceptado', lineas: lineasPedido(pedido), operacion: pago.numero_operacion, importe: pago.importe, fecha: pago.fecha };
       if (resultado.aprobado) guardarPedido(null);
     } else {
       if (!requests.length) return;
@@ -221,10 +284,14 @@ async function resolverPago(exito) {
       guardarPedido(null);
       estado.textContent = 'Este pedido ya no admite pagos desde aquí. Contacta con MONFERGRA.';
     }
-  } finally { for (const boton of botones) boton.disabled = false; }
+  } finally {
+    const pedido = servidor ? leerPedido() : null;
+    for (const boton of botones) boton.disabled = Boolean(pedido) && !pedido.solicitudes;
+  }
 }
 seleccion('#aprobar').onclick = () => resolverPago(true);
 seleccion('#rechazar').onclick = () => resolverPago(false);
+seleccion('#reintentar-desglose').onclick = () => { const pedido = leerPedido(); if (pedido && !pedido.solicitudes) cargarDesglose(pedido.id); };
 seleccion('#justificante').onclick = descargarJustificante;
 window.addEventListener('hashchange', revisarPedido);
 revisarPedido();
