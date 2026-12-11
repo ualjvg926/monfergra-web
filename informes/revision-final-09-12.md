@@ -405,3 +405,16 @@ Requisitos propuestos para Marcos (a confirmar con él):
 
 ### 15.9 Estado de la fase
 **Fase 2 completada en la vista**: bloques A, B y C superados con el controlador real; edición de servicios bloqueada por falta de API (documentada). No se inicia la fase 3.
+
+## 16. Fase 3 · Privacidad y cookies (11/12/2026, rama `vista-correcciones-finales`)
+**Archivos:** nuevos `vista/privacidad.html` (copia del borrador de Marcos `informes/legal/privacidad.html`, sin el comentario de instrucciones, con aviso «borrador académico» y una fila más de almacenamiento) y `vista/aviso-cookies.js`; modificados `vista/index.html` (4 casillas con enlace en pestaña nueva, línea informativa en encuesta y confirmación, aviso de cookies, pie con enlaces), `vista/estilo.css` (aviso, foco visible, `mark`, texto oculto) y los dos informes. Controlador, base de datos y `admin.html` sin tocar.
+
+**Cookies reales:** `connect.sid` (técnica, propia, HttpOnly, SameSite=Lax, Secure si hay HTTPS, de sesión; verificado en `controlador/servidor.js:103`); `sessionStorage`: `monfergra-pedido` y, en demostración, `monfergra-demo-*`; `localStorage`: `monfergra-aviso-cookies` (solo recuerda que se cerró el aviso). Sin analítica, publicidad, terceros ni dependencias nuevas. La CSP del servidor es `default-src 'self'`.
+
+**Decisión:** solo hay cookies necesarias (art. 22.2 LSSI), así que el aviso es informativo y no hay consentimiento. Si se añade algo no necesario, habrá que pedir consentimiento antes de activarlo.
+
+**Pruebas (servidor local ya en marcha, datos ficticios):** enlaces del pie y de la casilla (`target=_blank`, `rel=noopener`); enviar sin casilla muestra el error y conserva el dato; aviso visible, se cierra, no reaparece al recargar; carrito (Carrito (1)) y sesión OK; `admin.html?demo=1` carga; 375 px sin desbordamiento en `privacidad.html` e `index.html`; una sola `h1`. `npm test`: 347 comprobaciones, 4 fallos (los PDF conocidos de Node 22.20); no apareció el fallo intermitente del correo de rechazo. No probado: teclado completo, modo demostración del visitante sin servidor, ni `admin.html` con aviso (no lo lleva; es solo personal).
+
+**Datos pendientes del cliente (siguen como `<mark>`):** NIF, domicilio, correos de contacto y privacidad, teléfono, proveedores de alojamiento, correo y pago, plazo de conservación (propuesta: 1 año), HTTPS y UE. Fecha de la política. Además: texto de «condiciones de la reserva» y quién atiende los derechos (no hay borrado automático).
+
+**Estado:** implementación técnica completada. Validación legal **pendiente**; no apta para publicación hasta rellenar los datos y revisarla el cliente. Criterio «Privacidad y cookies»: cumplido en la vista como borrador.

@@ -61,3 +61,12 @@ th, td { padding: .5rem .6rem; border: 1px solid #ddd; text-align: left; vertica
 td button { margin: .15rem 0; padding: .35rem .6rem; }
 @media (max-width: 42rem) { .panel { grid-template-columns: minmax(0, 1fr); } }
 @media print { header, footer, nav, .saltar, button, #resultado a { display: none !important; } }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.aviso-datos { display: block; margin-top: 1rem; }
+:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
+mark { background: #ffe97a; color: #202020; padding: 0 .2em; }
+footer a { margin-inline: .3rem; }
+#aviso-cookies { position: fixed; inset: auto 0 0 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem max(5vw, 1rem); background: white; border: 0; border-top: 2px solid #202020; border-radius: 0; }
+#aviso-cookies p { margin: 0; flex: 1 1 20rem; }
+#aviso-cookies button { margin: 0; }
+@media print { #aviso-cookies { display: none; } }
