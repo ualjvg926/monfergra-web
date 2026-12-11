@@ -4,19 +4,19 @@ Documento de continuidad entre sesiones de trabajo de la vista (Juan). Contrasta
 
 ## 0. Estado actual (resumen para la siguiente sesión)
 
-| Elemento | Estado (11/12/2026, fase 0.1) |
+| Elemento | Estado (11/12/2026, fase 2) |
 |---|---|
 | Commit de referencia | `06159a9` (= `origin/main`) |
-| Rama activa | `vista-correcciones-finales` (creada desde `06159a9`, sin commits, sin publicar) |
-| Cambios locales | fase 1: `vista/visitante.js`, `vista/index.html`, `informes/juan-frontend.md` (sin commit) y este documento (sin seguimiento) |
+| Rama activa | `vista-correcciones-finales` (desde `06159a9`, sin publicar): fase 1 en `644ea85`, fase 2 en el commit local siguiente (sección 15) |
+| Cambios locales | ninguno tras el commit de la fase 2 |
 | Node / npm | 22.20.0 / 10.9.3 |
 | MariaDB | 10.4.32 (XAMPP, `C:\xampp`), puerto 3306 |
-| Pruebas (`npm test`) | **347 ejecutadas: 343 superadas, 4 fallidas** (fallos del entorno, ver sección 10) |
+| Pruebas (`npm test`) | **347 ejecutadas: 4 fallos de entorno (sección 10) + 1 fallo intermitente del correo de rechazo** que no se reproduce al repetir (sección 15.6) |
 | Base local `monfergra` | creada con datos ficticios del repositorio (sección 11) |
 | `controlador/.env` | creado (desarrollo, pasarela simulada, correo en modo archivo); excluido de Git |
 | Servidor | `npm start` → `http://localhost:3000`, arranca sin avisos |
 | Pruebas de navegador | **disponibles** (visitante y panel con datos reales locales) |
-| Siguiente paso | Fase 2 (panel), pendiente de autorización; la fase 1 está hecha en la vista, con dependencias de correo (sección 14) | Preparado con ayuda de Claude Code; las comprobaciones son lecturas de código y comandos reales, salvo donde se indica.
+| Siguiente paso | Fase 3 (privacidad y cookies), pendiente de autorización. Fases 1 y 2 hechas en la vista (secciones 14 y 15) | Preparado con ayuda de Claude Code; las comprobaciones son lecturas de código y comandos reales, salvo donde se indica.
 
 Entrega: **14/12/2026**.
 
@@ -65,7 +65,7 @@ CSP del servidor: `default-src 'self'; img-src 'self' data:; object-src 'none'; 
 |---|---|---|---|---|
 | MVC | 0 % | Cumple | Cumple | — |
 | Filtros y mensajes de error | 5 % | Cumple | Sin cambios en la vista desde el 07/12 | — |
-| Administrador (CRUD y listado) | 10 % | Casi | **Confirmado lo que falta** (ver 6.2) | 2 |
+| Administrador (CRUD y listado) | 10 % | Casi | **Completo en la vista (fase 2, sección 15)**: rechazar, completar, fotos, PDF, factura y borrar oferta. Solo falta la edición de servicios/importes, que **no tiene API** (Marcos) | 2 hecha |
 | Seguridad (≥ 5) | 5 % | Cumple | Cumple en código | — (Hiba) |
 | AJAX y JSON | VA | Cumple | Cumple | — |
 | Pago | VA | Cumple | Cumple (pasarela simulada) | — |
@@ -82,7 +82,8 @@ CSP del servidor: `default-src 'self'; img-src 'self' data:; object-src 'none'; 
 - `vista/visitante.js:193`: `#justificante` hace `window.print()`. `resolverPago()` (l. 167) no guarda `pago.factura_url`, que el servidor devuelve en `POST /api/pagos` cuando el pago es aceptado (`pagoControlador.js:39`). En modo demostración no hay factura: ahí hay que conservar `window.print()`.
 - Correo real: no hay `controlador/.env` en este equipo (tampoco se ha leído). Las variables existen en `.env.ejemplo`: `CORREO_MODO`, `SMTP_*`, `CORREO_DE*`, `CORREO_AVISOS`, `EMPRESA_*`. Necesita cuenta real (Hiba/Marcos) y datos del cliente.
 
-### 6.2 Panel del administrador (fase 2)
+### 6.2 Panel del administrador (fase 2) — **resuelto en la vista el 11/12 (sección 15)**, salvo la edición de servicios (sin API)
+Problemas tal como estaban antes de la fase 2:
 - `vista/panel.js:99`: aviso obsoleto «Las fotos adjuntas aún no se pueden ver: falta una ruta en el servidor.» La API ya da `s.fotos = [{orden, url}]`.
 - `detalle()` (`panel.js:88`) solo ofrece «Confirmar» en pendientes. Faltan: **Rechazar** (pendiente), **Completar** (confirmada), **Ver documento PDF** (confirmada/completada), **ver fotos**, y enlace a la **factura** del pedido (`s.pedido_id` viene en el listado).
 - Ofertas (`panel.js:255-280`): editar y activar/desactivar; **no hay botón Borrar**.
@@ -119,7 +120,8 @@ CSP del servidor: `default-src 'self'; img-src 'self' data:; object-src 'none'; 
 | Cuenta de correo real y `.env` con `CORREO_MODO=smtp` | Hiba y Marcos | Envío real (fase 1 se puede probar con `CORREO_MODO=archivo`) |
 | NIF, dirección, teléfono, correo, plazos | Cliente (vía Juan) | Política definitiva y cabecera de los PDF |
 | Importes de los tres servicios | Cliente (vía Juan) | Hosting y demostración |
-| Ruta para editar servicios/importes | Marcos | Edición de servicios desde el panel |
+| Ruta para editar servicios/importes (requisitos en 15.5) | Marcos | Edición de servicios desde el panel |
+| Revisar el fallo intermitente «el cliente recibe el aviso del rechazo, sin adjunto» (hipótesis en 15.6) | Marcos | Ninguno en la vista; fiabilidad de `npm test` |
 | Hosting, HTTPS, `PASARELA_DEMO` | Hiba | Fase 6 |
 | Informe TAW/WAVE/Lighthouse y recorrido con teclado | Javi (con Juan) | Fase 4 |
 | Repetir pruebas con XAMPP | Javi | Verificación de la integración |
@@ -194,7 +196,7 @@ Registros de las pasadas: carpeta temporal de la sesión (no forman parte del re
 | 0 | Sincronización y auditoría | este documento | — (hecha) |
 | 0.1 | Entorno: XAMPP, base local, `.env`, pruebas de referencia, rama | este documento, `controlador/.env` (local) | — (hecha) |
 | 1 | PDF y correo: «Descargar justificante» abre `factura_url` (servidor) y conserva `window.print()` en demostración | `vista/visitante.js` | Correo real: Hiba/Marcos |
-| 2 | Panel: rechazar, completar, ver documento, fotos, factura, borrar oferta; quitar aviso obsoleto; demostración coherente | `vista/panel.js`, `vista/demo-admin.js` | Edición de servicios: Marcos |
+| 2 | Panel: rechazar, completar, ver documento, fotos, factura, borrar oferta; quitar aviso obsoleto; demostración coherente | `vista/panel.js`, `vista/demo-admin.js` | Edición de servicios: Marcos (hecha salvo eso, sección 15) |
 | 3 | Privacidad y cookies: `vista/privacidad.html`, enlaces en casillas y pie, aviso de cookies | `vista/index.html`, `vista/privacidad.html`, `vista/estilo.css`, quizá `vista/vista.js` | Datos del cliente |
 | 4 | Accesibilidad: `#595959`, recorrido con teclado, informe de herramienta | `vista/estilo.css` | Javi |
 | 5 | Responsive: menú móvil, tablet | `vista/index.html`, `vista/estilo.css`, `vista/vista.js` | — |
@@ -212,6 +214,7 @@ Cada fase actualiza `informes/juan-frontend.md` y este documento.
 4. Sin cuenta de correo real (Hiba/Marcos); en local se usa el modo archivo.
 5. 4 pruebas de PDF fallan con Node 22.20 por el entorno (sección 10). No bloquea la vista; avisar a Marcos o usar Node ≥ 24.
 6. Estabilidad de MariaDB 10.4.32: una caída no reproducida durante las pruebas (sección 10). Vigilar.
+7. Fallo intermitente de `npm test` en el correo de rechazo (sección 15.6). No bloquea la vista; lo revisa Marcos.
 
 ## 14. Fase 1 · PDF y correo (11/12/2026, rama `vista-correcciones-finales`, sin commit)
 
@@ -278,3 +281,127 @@ Vista: el justificante descarga la factura PDF real del servidor
 - **4 fallos preexistentes de `npm test` (Node 22.20), nombres exactos** (`pruebas/cuentas_y_documentos.js`): (1) «detalla cada solicitud con su importe en euros y el total»; (2) «el total suma todas las líneas»; (3) «con una sola línea cabe en una página»; (4) «los caracteres que no están en WinAnsi salen como «?» y los típicos (— “ ” €) se conservan». Evidencia: en el registro, el PDF contiene `50,00 ` seguido de U+0080 (control) en lugar de `€`, que `TextDecoder('windows-1252')` (l. 73) debería devolver como `€`. Causa probable: el decodificador de Node 22.20; Marcos solo probó con Node 26. No se tocó nada.
 - **`.eml` (inspección MIME con `email` de Python):** 3 archivos, `multipart/mixed`, `Subject` en RFC 2047 UTF-8, `text/plain` + PDF adjunto(s): `FAC-2026-000001.pdf` (3925 B, idéntico en tamaño al descargado), `FAC-2026-000002.pdf` (3851 B) y, en la prueba, `prueba-factura.pdf` + `prueba-cita.pdf`; todos con cabecera `%PDF-` y `%%EOF`. Destinatarios `.test`. No se envió nada.
 - **Commit:** local, sin push ni merge; solo `vista/visitante.js`, `vista/index.html`, `informes/juan-frontend.md` y este informe.
+
+## 15. Fase 2 · Panel del administrador (11/12/2026, rama `vista-correcciones-finales`)
+
+Hecho con ayuda de Claude Code. Juan encargó y autorizó la fase e inició la sesión de administrador en el navegador integrado (la contraseña está solo en `controlador/.env`, que no se lee). Datos usados: **solo ficticios** de la base local (semillas del repositorio y pedidos de prueba creados en esta fase con correos `.test`). No se tocó `controlador/`, `modelo/` ni `sistemas/`.
+
+### 15.1 Archivos modificados
+- `vista/panel.js`: `boton()` admite un nombre accesible y devuelve el foco al botón tras la operación; nuevas `fotosSolicitud()` y `abrirPdf()`; `detalle()` con acciones según estado, fotos y documentos; «Pendientes y citas» lista también las confirmadas; ofertas con «Borrar».
+- `vista/demo-admin.js`: transiciones y mensajes 409 iguales a los del servidor; borrado de ofertas.
+- `informes/juan-frontend.md` y este documento.
+
+### 15.2 Bloque A · Gestión de solicitudes — **SUPERADO**
+Correspondencia con `adminSolicitudControlador.js` (las acciones visibles son exactamente las transiciones permitidas):
+
+| Estado | Acciones en el detalle | Ruta |
+|---|---|---|
+| `pendiente` | «Confirmar cita» (presupuesto, fecha obligatoria) / «Confirmar socorrismo», «Rechazar solicitud» | `PATCH …/confirmar`, `PATCH …/rechazar` |
+| `confirmada` | «Marcar como completada» | `PATCH …/completar` |
+| `rechazada`, `completada` | ninguna («no admite más cambios») | — |
+
+- Las tres acciones piden confirmación (`confirm()`); la de rechazar avisa de que el importe no se devuelve automáticamente (lo dice el controlador, l. 62).
+- Tras cada operación se recarga el listado de origen y se anuncia el resultado en `#estado` (`role="status"`). Con 404/409 se recarga el listado (estado real) y se muestra el mensaje del servidor.
+- Prevención de dobles envíos: botón desactivado durante la petición, formulario con `enviarBoton.disabled` y un indicador `ocupado` común a todas las acciones del detalle. El servidor vuelve a comprobar el estado (`UPDATE … WHERE estado = ?`).
+
+**Pruebas reales (controlador y MariaDB locales, sesión `admin_local`):**
+| Prueba | Resultado |
+|---|---|
+| Confirmar sin fecha (nº 7) | Aviso «Completa este campo.»; no se envía nada |
+| Cancelar confirmación y cancelar rechazo (nº 7) | Pregunta mostrada; 0 `PATCH` |
+| Confirmar presupuesto nº 7 con fecha 22/12/2026 10:30 | `PATCH …/7/confirmar` → «Solicitud nº 7 confirmada.»; pasa a «Citas y reservas confirmadas»; el detalle muestra «Visita 22/12/2026 10:30» |
+| Confirmar socorrismo nº 3 (sin fecha) | Confirmada |
+| Rechazar nº 8 con **doble clic real** (ratón) | 1 solo `PATCH …/8/rechazar` + recarga; «Solicitud nº 8 rechazada.» |
+| Completar nº 7 | «Solicitud nº 7 completada.»; en el detalle, «Solicitud completada: no admite más cambios.» |
+| 409 real con dos pestañas: nº 2 abierta en A, rechazada en B, «Confirmar cita» en A | Servidor 409 «La solicitud ya no está pendiente»; A recarga y la nº 2 ya no figura en pendientes |
+| 409 al completar una solicitud ya completada (clic programado sobre el botón de una vista ya sustituida; un usuario no puede hacerlo) | «Solo se puede completar una solicitud confirmada»; listado recargado |
+| Buscador (nombre, servicio, localidad, sin resultados) e histórico (rechazadas, completadas con fecha de visita) | Correctos, con los estados exactos del controlador |
+| Resumen del inicio y secciones previas (chat, contactos, obras, encuestas, pagos) | Cargan sin errores (sin regresiones) |
+
+**Pruebas de demostración (`admin.html?demo=1`, sin servidor real de datos):** confirmar sin fecha (aviso), confirmar nº 1, rechazar nº 2, completar nº 1, buscador con rechazada y completada sin acciones; tras el último cambio de `boton()`, confirmar → completar → rechazar y 409 «Solo se puede completar una solicitud confirmada». Todo correcto.
+
+### 15.3 Bloque B · Fotografías y documentos — **SUPERADO** (con una limitación de prueba)
+- **Fotos:** la API devuelve `s.fotos = [{ orden, url }]` (`publica()`, `adminSolicitudControlador.js:11`; el orden sale de `foto_solicitud.orden`). La vista usa esas `url` y `orden` tal cual, sin calcular índices ni rutas. Solo acepta la URL si cumple `/api/admin/solicitudes/<n>/fotos/<n>` (defensa ante una URL manipulada: `javascript:` o externa no llega a `src`/`href`). `alt`: «Foto N de M adjuntada por el cliente a la solicitud nº X». Enlace «Ver la foto N a tamaño completo». Si la imagen falla: «No se pudo cargar la foto N.». Sin fotos: «El cliente no adjuntó fotos.». Socorrismo no muestra el apartado.
+- **Aviso «falta una ruta en el servidor»: eliminado**, después de comprobar que las fotos se ven (abajo).
+- **Documentos:** «Ver documento de confirmación (PDF)» solo en `confirmada`/`completada`; en `pendiente`, «El documento de confirmación se genera al confirmar la solicitud.»; en `rechazada`, «Una solicitud rechazada no tiene documento de confirmación.». «Ver factura del pedido nº N (PDF)» si `pedido_estado = 'pagado'`; si no, se dice que aún no tiene factura. `abrirPdf()` pide el PDF con la cookie, muestra el error del servidor (JSON) en `#estado`, exige `application/pdf`, abre un `blob:` en otra pestaña y, si el navegador la bloquea, lo descarga; libera la URL con `revokeObjectURL` a los 60 s. 401/403 → pantalla de acceso (como el resto del panel). En demostración: «En la demostración no hay documentos PDF».
+
+**Pruebas reales:**
+| Prueba | Resultado |
+|---|---|
+| Solicitud nº 7 (pedido 7, creada por la API del visitante con 2 PNG ficticios) | 2 imágenes cargadas (320 px), `src` = URL de la API, `alt` correcto; captura en escritorio y a 375 px |
+| Solicitud nº 8 (sin fotos) y nº 1 | «El cliente no adjuntó fotos.» |
+| Foto inexistente `…/7/fotos/3` | API 404 «Foto no encontrada»; en la vista, «No se pudo cargar la foto 3.» |
+| URL manipulada (`javascript:…`, `https://externo…`) | No se crea ni `img` ni enlace; aviso de foto no disponible |
+| Sin sesión: lista, foto, documento y factura | 401 «Debes iniciar sesión» (las 4) |
+| Documento de la nº 7 (confirmada) y de la nº 3 (socorrismo) | `application/pdf`, 3411 B y 3598 B, empiezan por `%PDF-` y acaban en `%%EOF` |
+| Factura del pedido 7 | `application/pdf`, 4141 B, `%PDF-` … `%%EOF` |
+| Factura del pedido 3 y del 1 (semillas: «pagado» sin pago aceptado) | 409 «Este pedido todavía no tiene factura: no hay un pago aceptado.», mostrado en el panel; sin blob |
+| Documento de nº 8 (rechazada) y nº 1 (pendiente), por la API | 409 «La solicitud todavía no está confirmada.» |
+| Factura 99999 / documento 99999 | 404 «Pedido no encontrado» / «Solicitud no encontrada» |
+| Respuesta que no es PDF (forzada con `/api/servicios`) | «El servidor no ha devuelto un PDF.»; sin blob |
+| Sin conexión (simulada) | «No se pudo conectar con el controlador…» |
+| Sesión caducada (respuesta 401 simulada) | Vuelve a la pantalla de acceso con «Debes iniciar sesión»; al recuperar la sesión, el panel se abre |
+| Liberación de blobs | 3 de 3 URL revocadas a los 60 s |
+| Clic real en «Ver factura» en el navegador integrado | El panel muestra «Documento abierto…», pero el navegador integrado no muestra PDF de `blob:` y lo convirtió en descarga |
+
+**Limitación:** la apertura en pestaña nueva **no se ha visto** en Chrome/Firefox/Edge normales; solo se comprobó que `window.open` recibe el `blob:` correcto y que la alternativa de descarga existe. Comprobarlo a mano en Edge al revisar.
+
+### 15.4 Bloque C · Ofertas — **SUPERADO**
+«Borrar» con confirmación (avisa de que una oferta ya usada no se puede borrar), recarga del listado, mensaje del servidor y doble clic bloqueado. 404 → recarga. Nombres accesibles: «Editar/Quitar/Reactivar/Borrar la oferta <título>».
+
+**Pruebas reales:**
+| Prueba | Resultado |
+|---|---|
+| Alta con descuento de 999 € | Error junto al campo: «El descuento no puede superar el importe de la reserva.» |
+| Alta (10 %, Piscinas, diciembre) | «Oferta guardada.»; `/api/ofertas/activas` la publica con 45,00 € |
+| Edición del título | Guardada y listada |
+| Desactivar / reactivar | «Quitada» / «Activa» |
+| Borrar una oferta usada (pedido ficticio nº 8, solicitud nº 9 con `oferta_id = 1`) | 409 «La oferta ya se ha usado en solicitudes. Desactívala en lugar de borrarla.»; sigue en la tabla |
+| Cancelar el borrado | 0 `DELETE` |
+| Borrar con dos clics seguidos | 1 solo `DELETE /api/admin/ofertas/2`; «Oferta borrada.» y listado recargado |
+| Limpieza | La oferta de prueba quedó **quitada** (no se puede borrar: la usa la solicitud nº 9), para no alterar los importes locales |
+
+**Pruebas de demostración:** alta, edición, quitar, reactivar, borrado cancelado y borrado. Correcto.
+No probado: 404 al borrar una oferta ya borrada desde otra pestaña (usa el mismo camino que el 404 de solicitudes).
+
+### 15.5 Edición de servicios e importes — **sin API (no se ha hecho nada en la vista)**
+Comprobado en el código: `controlador/rutas/servicios.js` solo tiene `GET /api/servicios`, y `rutas/admin.js` no tiene ninguna ruta de servicios. Los importes se cambian hoy por SQL (`controlador/bd/servicios_produccion.sql`). No se ha inventado ninguna API ni se simula que se guarde nada.
+Requisitos propuestos para Marcos (a confirmar con él):
+- `GET /api/admin/servicios` → `[{ id, nombre, tipo_solicitud, importe_fijo, activo? }]`.
+- `PUT /api/admin/servicios/:id` con `{ importe_fijo }` (y, si se decide, `nombre`/`descripcion`), protegido con `exigirRol('administrador')`.
+- Validación: importe decimal con 2 decimales, > 0 y con un máximo razonable; errores `{ ok:false, campos: { importe_fijo } }` (400), 404 si no existe.
+- Regla de negocio a decidir: un cambio de importe no debe alterar pedidos ya creados (el importe ya se guarda en `solicitud.importe`) y las ofertas «importe» no pueden superar el nuevo importe (`validarCompleta` de ofertas).
+- Con eso, la vista necesita una sección «Servicios» con una tabla y un formulario por fila (reutilizando `formulario()`).
+
+### 15.6 Pruebas automáticas (`npm test`, Node 22.20)
+| Pasada | Resultado |
+|---|---|
+| 1ª completa (con los cambios de la vista, antes de las pruebas reales) | 347 comprobaciones, **5 fallos**: los 4 de PDF + «el cliente recibe el aviso del rechazo, sin adjunto» (`pruebas/cuentas_y_documentos.js:303`) |
+| `npm test -- cuentas`, dos veces seguidas | 171 comprobaciones, 4 fallos cada vez (solo los de PDF) |
+| 2ª completa (código final de la fase) | 347 comprobaciones, **4 fallos** (solo los de PDF) |
+
+- **4 fallos preexistentes (entorno, Node 22.20, sección 10):** «detalla cada solicitud con su importe en euros y el total», «el total suma todas las líneas», «con una sola línea cabe en una página», «los caracteres que no están en WinAnsi salen como «?» y los típicos (— “ ” €) se conservan».
+- **Fallo intermitente del correo de rechazo (1 de 4 ejecuciones de esa batería).** `npm test` solo ejerce el controlador (no carga `vista/`), así que no lo causa la fase 2.
+  **Hipótesis, no demostrada:** condición de carrera. `adminSolicitudControlador.js:69` llama a `documentos.alRechazar(resultado)` sin `await`; `alRechazar` llama a `correo.enviar()`, que en modo archivo escribe el `.eml` con `await fs.mkdir` + `await fs.writeFile` (`logica/correo.js:102-104`). La respuesta 200 sale antes de que termine esa escritura, y la prueba lee la carpeta de correos de forma síncrona justo después (`correos()`, l. 120; comprobación en l. 302-303). Si el disco tarda, el correo aún no está y la prueba falla. Es coherente con que no se reproduzca al repetir. No se ha modificado ni el controlador ni la prueba. Posibles arreglos para Marcos: esperar al correo en la prueba (reintentar unos ms) o devolver la promesa en el controlador solo en pruebas; el envío sin esperar es intencionado («SMTP puede tardar», `documentoControlador.js:55`).
+- Registros de las pasadas: carpeta temporal de la sesión (fuera del repositorio).
+
+### 15.7 Revisión del diff
+- **Acciones y transiciones:** coinciden con el controlador (tabla 15.2). Los 409 del servidor siguen siendo la referencia.
+- **Autorización:** fotos y PDF por GET del mismo origen con la cookie de sesión; las rutas exigen administrador (401 comprobado). Ningún dato de archivo sale del servidor más allá de la URL.
+- **Respuestas HTTP incorrectas:** `api()` y `abrirPdf()` transforman 4xx/5xx en el mensaje del servidor o uno genérico con el código; 401/403 → acceso.
+- **Tipo de documento:** se exige `blob.type === 'application/pdf'` antes de crear la URL.
+- **Blobs:** se revocan a los 60 s (también en la descarga alternativa).
+- **XSS:** todo el texto con `textContent` (`nuevo()`); sin `innerHTML`; URL de fotos validadas por patrón; CSP sin cambios (sin scripts ni estilos en línea).
+- **Acciones simultáneas:** `ocupado` por detalle + botones desactivados; el servidor rechaza con 409 lo que llegue tarde.
+- **Accesibilidad:** nombres accesibles que empiezan por el texto visible (WCAG 2.5.3); encabezados «Fotos adjuntas / Acciones / Documentos»; `alt` descriptivo; mensajes en `role="status"`; teclado: Tab llega a «Rechazar solicitud» con foco visible, Enter y Espacio activan, y el foco vuelve al botón tras un error (corregido en esta fase: antes quedaba en `body` al desactivar el botón; afectaba también a los botones previos de `boton()`).
+- **Móvil 375 px:** sin desbordamiento horizontal de la página; las tablas se desplazan dentro de su contenedor (igual que antes); fotos y botones caben.
+- **Demostración y servidor:** mismas transiciones y mensajes; la demostración no tiene fotos ni PDF y lo dice.
+- **Regresiones:** las demás secciones cargan; el único cambio de comportamiento previo es que «Confirmar» pide ahora confirmación.
+
+### 15.8 Dependencias pendientes
+- **Marcos:** API de edición de servicios e importes (15.5); revisar el fallo intermitente del correo de rechazo (15.6); los 4 fallos de PDF con Node 22.20 (sección 10).
+- **Juan:** abrir un PDF del panel en Edge/Chrome normal para confirmar la pestaña nueva (15.3).
+- Datos locales de prueba creados en esta fase (ficticios): pedidos 7 y 8, solicitudes 7, 8 y 9, oferta 1 (quitada); estados cambiados de las solicitudes 2, 3, 7 y 8. Se pueden reponer las semillas con `bd/semilla_solicitudes_local.sql`.
+
+### 15.9 Estado de la fase
+**Fase 2 completada en la vista**: bloques A, B y C superados con el controlador real; edición de servicios bloqueada por falta de API (documentada). No se inicia la fase 3.

@@ -34,7 +34,15 @@ async function respuestaDemo(ruta, metodo, datos) {
 
   if (partes[1] === 'solicitudes') {
     if (metodo === 'GET') return ficticios.solicitudes.filter(s => s.estado === filtro.get('estado'));
-    return Object.assign(ficticios.solicitudes.find(s => s.id === id), { estado: 'confirmada', fecha_hora_visita: datos.fecha_hora });
+    // Mismas transiciones y mensajes que adminSolicitudControlador.js
+    const solicitud = ficticios.solicitudes.find(s => s.id === id);
+    const [desde, hacia, error] = {
+      confirmar: ['pendiente', 'confirmada', 'La solicitud ya no está pendiente'],
+      rechazar: ['pendiente', 'rechazada', 'La solicitud ya no está pendiente'],
+      completar: ['confirmada', 'completada', 'Solo se puede completar una solicitud confirmada']
+    }[partes[3]];
+    if (solicitud.estado !== desde) throw Object.assign(new Error(error), { codigo: 409 });
+    return Object.assign(solicitud, { estado: hacia }, datos?.fecha_hora ? { fecha_hora_visita: datos.fecha_hora } : {});
   }
   if (partes[1] === 'chats') {
     if (!partes[2]) return { chats: ficticios.chats.map(c => ({ ...c, ultimo_mensaje: c.mensajes.at(-1).contenido, ultima_fecha: c.mensajes.at(-1).fecha })), sin_leer: ficticios.chats.filter(c => c.sin_leer).length };
@@ -66,6 +74,7 @@ async function respuestaDemo(ruta, metodo, datos) {
   if (partes[1] === 'ofertas') {
     if (metodo === 'GET') return ficticios.ofertas;
     if (partes[3] === 'activa') return Object.assign(ficticios.ofertas.find(o => o.id === id), datos);
+    if (metodo === 'DELETE') { ficticios.ofertas = ficticios.ofertas.filter(o => o.id !== id); return { eliminada: id }; }
     const oferta = { ...datos, servicio: nombreServicio(datos.servicio_id) };
     if (metodo === 'POST') ficticios.ofertas.push({ ...oferta, id: Date.now() });
     else Object.assign(ficticios.ofertas.find(o => o.id === id), oferta);

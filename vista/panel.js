@@ -4,13 +4,19 @@
 
 const titulo = texto => nuevo('h2', texto);
 
-function boton(texto, accion) {
+// etiqueta: nombre accesible más concreto (empieza por el texto visible), p. ej. «Borrar la oferta X»
+function boton(texto, accion, etiqueta) {
   const elemento = nuevo('button', texto, { type: 'button' });
+  if (etiqueta) elemento.setAttribute('aria-label', etiqueta);
   elemento.onclick = async () => {
-    elemento.disabled = true;
+    const conFoco = document.activeElement === elemento;
+    elemento.disabled = true; // desactivarlo le quita el foco: se le devuelve si sigue en pantalla
     estado.textContent = '';
     try { await accion(); } catch (error) { fallo(error); }
-    finally { elemento.disabled = false; }
+    finally {
+      elemento.disabled = false;
+      if (conFoco && elemento.isConnected && document.activeElement === document.body) elemento.focus();
+    }
   };
   return elemento;
 }
@@ -85,6 +91,50 @@ async function volverA(clave, mensaje) {
 
 /* ---------- Solicitudes ---------- */
 
+// Las URL y el orden de las fotos vienen tal cual del servidor (s.fotos = [{ orden, url }]); la imagen
+// se pide con la cookie de sesión del administrador.
+function fotosSolicitud(s) {
+  const lista = s.fotos || [];
+  if (!lista.length) return [nuevo('p', 'El cliente no adjuntó fotos.')];
+  const galeria = nuevo('div', null, { className: 'galeria' });
+  for (const { orden, url } of lista) {
+    const figura = nuevo('figure');
+    galeria.append(figura);
+    // Solo se usa si es la ruta propia de la API (nada de «javascript:» ni direcciones externas)
+    if (!/^\/api\/admin\/solicitudes\/\d+\/fotos\/\d+$/.test(url)) { figura.append(nuevo('p', 'No se pudo cargar la foto ' + orden + '.')); continue; }
+    const imagen = nuevo('img', null, { src: url, alt: 'Foto ' + orden + ' de ' + lista.length + ' adjuntada por el cliente a la solicitud nº ' + s.id, loading: 'lazy' });
+    imagen.onerror = () => figura.replaceChildren(nuevo('p', 'No se pudo cargar la foto ' + orden + '.'));
+    const enlace = nuevo('a', 'Ver la foto ' + orden + ' a tamaño completo', { href: url, target: '_blank', rel: 'noopener' });
+    const pie = nuevo('figcaption');
+    pie.append(enlace);
+    figura.append(imagen, pie);
+  }
+  return [galeria];
+}
+
+// Pide el PDF con la sesión y lo abre en otra pestaña; si el navegador la bloquea, lo descarga.
+// Los errores del servidor (409 «todavía no…», 404) se muestran en el panel, no como JSON suelto.
+async function abrirPdf(url, nombre) {
+  let respuesta;
+  try { respuesta = await fetch(url, { cache: 'no-store' }); }
+  catch { throw new Error(); } // sin código: fallo() muestra el aviso de conexión
+  if (!respuesta.ok) {
+    const json = await respuesta.json().catch(() => null);
+    throw Object.assign(new Error(json?.error || 'No se pudo obtener el documento (error ' + respuesta.status + ').'), { codigo: respuesta.status });
+  }
+  const pdf = await respuesta.blob();
+  if (pdf.type !== 'application/pdf') throw Object.assign(new Error('El servidor no ha devuelto un PDF.'), { codigo: respuesta.status });
+  const direccion = URL.createObjectURL(pdf);
+  if (!window.open(direccion, '_blank')) {
+    const enlace = nuevo('a', '', { href: direccion, download: nombre });
+    document.body.append(enlace);
+    enlace.click();
+    enlace.remove();
+  }
+  setTimeout(() => URL.revokeObjectURL(direccion), 60000);
+  estado.textContent = 'Documento abierto: ' + nombre + '.';
+}
+
 function detalle(s, regreso) {
   const lista = nuevo('dl');
   for (const [nombre, valor] of [
@@ -96,28 +146,67 @@ function detalle(s, regreso) {
   ]) if (valor) lista.append(nuevo('dt', nombre), nuevo('dd', valor));
   const presupuesto = s.tipo_solicitud === 'presupuesto';
   const nodos = [titulo('Solicitud nº ' + s.id), lista];
-  if (presupuesto) nodos.push(nuevo('p', 'Las fotos adjuntas aún no se pueden ver: falta una ruta en el servidor.'));
+  if (presupuesto) nodos.push(nuevo('h3', 'Fotos adjuntas'), ...fotosSolicitud(s));
+
+  // Solo una operación a la vez; el servidor vuelve a comprobar el estado (409 si ya cambió).
+  let ocupado = false;
+  async function transicion(accion, datos, hecho) {
+    if (ocupado) return;
+    ocupado = true;
+    try {
+      await api('admin/solicitudes/' + s.id + '/' + accion, 'PATCH', datos);
+      await volverA(regreso, hecho);
+    } catch (error) {
+      if ([404, 409].includes(error.codigo)) await abrir(regreso); // el listado muestra el estado real
+      throw error;
+    } finally { ocupado = false; }
+  }
+
+  nodos.push(nuevo('h3', 'Acciones'));
   if (s.estado === 'pendiente') {
     const campos = presupuesto ? [{ name: 'fecha_hora', label: 'Fecha y hora de la visita', type: 'datetime-local', required: true, min: hoyISO() + 'T00:00' }] : [];
     nodos.push(formulario(campos, presupuesto ? 'Confirmar cita' : 'Confirmar socorrismo', async form => {
-      try {
-        await api('admin/solicitudes/' + s.id + '/confirmar', 'PATCH', presupuesto ? { fecha_hora: form.elements.fecha_hora.value } : {});
-      } catch (error) {
-        if ([404, 409].includes(error.codigo)) await abrir(regreso);
-        throw error;
-      }
-      await volverA(regreso, 'Solicitud nº ' + s.id + ' confirmada.');
+      const cita = presupuesto ? form.elements.fecha_hora.value : '';
+      if (!confirm('¿Confirmar la solicitud nº ' + s.id + (cita ? ' con visita el ' + fecha(cita.replace('T', ' ')) : '') +
+        '? Se enviará al cliente el documento de confirmación.')) return;
+      await transicion('confirmar', presupuesto ? { fecha_hora: cita } : {}, 'Solicitud nº ' + s.id + ' confirmada.');
+    }), boton('Rechazar solicitud', async () => {
+      if (!confirm('¿Rechazar la solicitud nº ' + s.id + '? Se avisará al cliente por correo y no se puede deshacer. ' +
+        'El importe pagado no se devuelve automáticamente: la devolución se gestiona aparte.')) return;
+      await transicion('rechazar', undefined, 'Solicitud nº ' + s.id + ' rechazada.');
     }));
+  } else if (s.estado === 'confirmada') {
+    nodos.push(boton('Marcar como completada', async () => {
+      if (!confirm('¿Marcar la solicitud nº ' + s.id + ' como completada? Indica que el servicio ya se ha prestado y no se puede deshacer.')) return;
+      await transicion('completar', undefined, 'Solicitud nº ' + s.id + ' completada.');
+    }));
+  } else {
+    nodos.push(nuevo('p', s.estado === 'rechazada' ? 'Solicitud rechazada: no admite más cambios.' : 'Solicitud completada: no admite más cambios.'));
   }
-  nodos.push(boton('Volver al listado', () => abrir(regreso)));
+
+  nodos.push(nuevo('h3', 'Documentos'));
+  if (demo) nodos.push(nuevo('p', 'En la demostración no hay documentos PDF: abre el panel desde el servidor.'));
+  else {
+    if (['confirmada', 'completada'].includes(s.estado)) {
+      nodos.push(boton('Ver documento de confirmación (PDF)', () => abrirPdf('/api/admin/solicitudes/' + s.id + '/documento', 'confirmacion-solicitud-' + s.id + '.pdf')));
+    } else nodos.push(nuevo('p', s.estado === 'pendiente' ? 'El documento de confirmación se genera al confirmar la solicitud.' : 'Una solicitud rechazada no tiene documento de confirmación.'));
+    if (s.pedido_id) {
+      nodos.push(' ', s.pedido_estado === 'pagado'
+        ? boton('Ver factura del pedido nº ' + s.pedido_id + ' (PDF)', () => abrirPdf('/api/admin/pedidos/' + s.pedido_id + '/factura', 'factura-pedido-' + s.pedido_id + '.pdf'))
+        : nuevo('p', 'El pedido nº ' + s.pedido_id + ' no está pagado: todavía no tiene factura.'));
+    }
+  }
+  nodos.push(nuevo('br'), boton('Volver al listado', () => abrir(regreso)));
   zona.replaceChildren(...nodos);
   zona.focus();
 }
 
-const pendientesTabla = (lista, regreso) => tabla(['Fecha', 'Nombre', 'Servicio', 'Localidad', 'Tipo', 'Estado', 'Acción'],
+const pendientesTabla = (lista, regreso, vacio = 'No hay solicitudes pendientes.') => tabla(['Fecha', 'Nombre', 'Servicio', 'Localidad', 'Tipo', 'Estado', 'Acción'],
   lista.map(s => [fecha(s.fecha_solicitud), s.visitante_nombre, s.servicio, s.localidad || s.direccion_piscina, tipo(s), s.estado,
-    boton(s.estado === 'pendiente' ? 'Confirmar' : 'Ver', () => detalle(s, regreso))]),
-  'No hay solicitudes pendientes.');
+    s.estado === 'pendiente'
+      ? boton('Confirmar', () => detalle(s, regreso), 'Confirmar o rechazar la solicitud nº ' + s.id)
+      : boton('Ver', () => detalle(s, regreso), 'Ver la solicitud nº ' + s.id)]),
+  vacio);
 
 const vistas = {
   async inicio() {
@@ -143,8 +232,9 @@ const vistas = {
   },
 
   async pendientes() {
-    const lista = await api('admin/solicitudes?estado=pendiente');
-    return [titulo('Presupuestos pendientes'), boton('Actualizar', () => abrir('pendientes')), pendientesTabla(recientes(lista), 'pendientes')];
+    const [lista, citas] = await Promise.all([api('admin/solicitudes?estado=pendiente'), api('admin/solicitudes?estado=confirmada')]);
+    return [titulo('Presupuestos pendientes'), boton('Actualizar', () => abrir('pendientes')), pendientesTabla(recientes(lista), 'pendientes'),
+      nuevo('h3', 'Citas y reservas confirmadas'), pendientesTabla(recientes(citas), 'pendientes', 'No hay solicitudes confirmadas por completar.')];
   },
 
   async buscador() {
@@ -273,10 +363,20 @@ const vistas = {
     return [titulo('Ofertas del inicio'), boton('+ Nueva oferta', () => editar({})),
       tabla(['Oferta', 'Servicio', 'Vigencia', 'Estado', 'Acciones'], ofertas.map(o => [
         o.titulo, o.servicio, fecha(o.fecha_inicio?.slice(0, 10)) + ' – ' + fecha(o.fecha_fin?.slice(0, 10)), situacion(o),
-        [boton('Editar', () => editar(o)), ' ', boton(o.activa ? 'Quitar' : 'Reactivar', async () => {
-          await api('admin/ofertas/' + o.id + '/activa', 'PATCH', { activa: !o.activa });
-          await volverA('ofertas', 'Oferta actualizada.');
-        })]
+        [boton('Editar', () => editar(o), 'Editar la oferta ' + o.titulo), ' ',
+          boton(o.activa ? 'Quitar' : 'Reactivar', async () => {
+            await api('admin/ofertas/' + o.id + '/activa', 'PATCH', { activa: !o.activa });
+            await volverA('ofertas', 'Oferta actualizada.');
+          }, (o.activa ? 'Quitar la oferta ' : 'Reactivar la oferta ') + o.titulo), ' ',
+          boton('Borrar', async () => {
+            if (!confirm('¿Borrar la oferta «' + o.titulo + '»? No se puede deshacer. Si ya se ha usado en alguna solicitud no se podrá borrar: quítala en su lugar.')) return;
+            try { await api('admin/ofertas/' + o.id, 'DELETE'); }
+            catch (error) {
+              if (error.codigo === 404) await abrir('ofertas'); // ya no existe: se recarga el listado
+              throw error;
+            }
+            await volverA('ofertas', 'Oferta borrada.');
+          }, 'Borrar la oferta ' + o.titulo)]
       ]), 'Aún no hay ofertas.'), editor];
   },
 
