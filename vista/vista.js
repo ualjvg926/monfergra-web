@@ -2,7 +2,7 @@ const forms = document.querySelectorAll('form[data-servicio]');
 const requests = [];
 const messages = {
   nombre: 'Escribe tu nombre y apellidos.',
-  telefono: 'Escribe tu número de teléfono con su prefijo si corresponde.',
+  telefono: 'Escribe un teléfono válido: de 9 a 15 cifras, con espacios y un + inicial si lo necesitas (máximo 20 caracteres).',
   correo: 'Escribe un correo completo, por ejemplo, nombre@dominio.es.',
   localidad: 'Escribe la localidad del servicio.',
   descripcion: 'Cuéntanos qué necesitas para poder preparar el presupuesto.',
@@ -14,10 +14,13 @@ const messages = {
   fotos: 'Adjunta como máximo 5 fotos JPG, PNG o WebP de hasta 5 MB cada una.'
 };
 
+// Misma regla que el servidor (validadores/comun.js): 9 a 15 cifras; solo cifras, espacios y un + inicial; máx. 20 caracteres
+const PATRON_TELEFONO = /^(?=(?:[^0-9]*[0-9]){9,15}[^0-9]*$)\+?[0-9 ]+$/;
+
 function validate(field) {
   let valid = field.checkValidity();
   if (field.required && field.type !== 'checkbox') valid = valid && Boolean(field.value.trim());
-  if (field.name === 'telefono') valid = /^\+?[\d ]{9,15}$/.test(field.value.trim()) && /\d{9,15}/.test(field.value.replace(/ /g, ''));
+  if (field.name === 'telefono') valid = PATRON_TELEFONO.test(field.value.trim()) && field.value.trim().length <= 20;
   if (field.name === 'correo') valid = valid && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(field.value.trim());
   if (field.name === 'fecha_fin') valid = valid && field.value >= field.form.elements.fecha_inicio.value;
   if (field.name === 'fecha_inicio') valid = valid && field.value >= hoyISO();
@@ -119,6 +122,8 @@ for (const form of forms) {
         campo.setAttribute('aria-invalid', 'true');
         document.getElementById('error-' + campo.id).textContent = texto;
       }
+      // Foco en el primer campo inválido en el orden del formulario (solo si existe y es visible)
+      [...form.querySelectorAll('[aria-invalid=true]')].find(campo => campo.offsetParent)?.focus();
       return;
     } finally { boton.disabled = false; }
     form.reset();

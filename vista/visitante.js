@@ -160,16 +160,30 @@ function pintarPago(pedido) {
       ': al confirmar se aplican las ofertas vigentes y las solicitudes que había entonces en el carrito. Revisa el desglose; se cobrará el importe confirmado.' : '';
 }
 
+// Estado del pago según lo que ha confirmado el servidor (no según la posición de la ruta):
+// «aceptado» solo tras un pago aceptado; «rechazado» tras el último intento rechazado de este pedido;
+// «sin confirmar» si no se ha podido leer el pedido; en otro caso, «pendiente». Cada estado lleva símbolo y texto.
+function estadoPago(ruta, pedido) {
+  if (ruta === '#resultado') return resultado.aprobado ? '✓ Pago aceptado' : '✗ Pago rechazado';
+  if (pedido && !pedido.solicitudes) return '? Pago sin confirmar';
+  const rechazado = resultado && !resultado.aprobado && (resultado.pedidoId ?? null) === (pedido?.id ?? null);
+  return rechazado ? '✗ Pago rechazado' : 'Pago pendiente';
+}
+
 function pintarPasos(ruta) {
   const actual = PASOS.findIndex(([id]) => '#' + id === ruta);
   const nav = seleccion('#pasos');
   nav.hidden = actual < 0;
+  const pedido = leerPedido();
   nav.firstElementChild.replaceChildren(...PASOS.map(([id, nombre], i) => {
     const paso = nuevo('li');
     const hecho = i < actual;
-    const volver = hecho && !resultado?.aprobado && (id === 'carrito' || (id === 'pago' ? leerPedido() : requests.length));
-    if (volver) paso.append(nuevo('a', '✓ ' + nombre, { href: '#' + id }));
-    else paso.textContent = (hecho ? '✓ ' : '') + nombre;
+    // Carrito y «Tus datos» ya están hechos al llegar a una pantalla posterior; el pago solo cuando el servidor lo confirma
+    let texto = (hecho && id !== 'pago' ? '✓ ' : '') + nombre;
+    if (id === 'pago' && i <= actual) texto = estadoPago(ruta, pedido);
+    const volver = hecho && !resultado?.aprobado && (id === 'carrito' || (id === 'pago' ? pedido : requests.length));
+    if (volver) paso.append(nuevo('a', texto, { href: '#' + id }));
+    else paso.textContent = texto;
     if (i === actual) paso.setAttribute('aria-current', 'step');
     return paso;
   }));
@@ -263,7 +277,7 @@ async function resolverPago(exito) {
       if (!pedido) return location.replace('#carrito');
       if (!pedido.solicitudes) return; // sin el desglose del servidor no se autoriza el pago (ver pintarPago)
       const pago = await recurso('pagos', 'POST', { pedido_id: pedido.id, resultado: exito ? 'aceptado' : 'rechazado' });
-      resultado = { servidor: true, facturaUrl: /^\/api\/pedidos\/\d+\/factura$/.test(pago.factura_url) ? pago.factura_url : null, // solo la ruta propia que devuelve el servidor
+      resultado = { servidor: true, pedidoId: pedido.id, facturaUrl: /^\/api\/pedidos\/\d+\/factura$/.test(pago.factura_url) ? pago.factura_url : null, // solo la ruta propia que devuelve el servidor
          aprobado: pago.estado === 'aceptado', lineas: lineasPedido(pedido), operacion: pago.numero_operacion, importe: pago.importe, fecha: pago.fecha };
       if (resultado.aprobado) guardarPedido(null);
     } else {
@@ -291,7 +305,12 @@ async function resolverPago(exito) {
 }
 seleccion('#aprobar').onclick = () => resolverPago(true);
 seleccion('#rechazar').onclick = () => resolverPago(false);
-seleccion('#reintentar-desglose').onclick = () => { const pedido = leerPedido(); if (pedido && !pedido.solicitudes) cargarDesglose(pedido.id); };
+seleccion('#reintentar-desglose').onclick = async () => {
+  const pedido = leerPedido();
+  if (!pedido || pedido.solicitudes) return;
+  await cargarDesglose(pedido.id);
+  if (document.activeElement === document.body) seleccion('#pago h1').focus(); // el botón se oculta: el foco no se pierde
+};
 seleccion('#justificante').onclick = descargarJustificante;
 window.addEventListener('hashchange', revisarPedido);
 revisarPedido();
