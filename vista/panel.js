@@ -157,7 +157,10 @@ function detalle(s, regreso) {
       await api('admin/solicitudes/' + s.id + '/' + accion, 'PATCH', datos);
       await volverA(regreso, hecho);
     } catch (error) {
-      if ([404, 409].includes(error.codigo)) await abrir(regreso); // el listado muestra el estado real
+      if ([404, 409].includes(error.codigo)) { // el listado muestra el estado real
+        await abrir(regreso);
+        zona.focus(); // el botón pulsado ya no existe: sin esto el foco se perdería
+      }
       throw error;
     } finally { ocupado = false; }
   }

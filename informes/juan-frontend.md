@@ -57,3 +57,8 @@ Con ayuda de Claude Code se auditó la vista con axe-core 4.14.1 (35 pantallas y
 Comprobado: axe pasa de 6 pantallas con fallos (15 elementos) a 0; Lighthouse 100 en carrito, privacidad y panel (demostración); sin desbordamiento a 640 y 375 px; `npm test` igual que la referencia (347 comprobaciones, 4 fallos conocidos). Detalle y evidencias en `informes/accesibilidad-final.md`.
 
 Pendiente: lector de pantalla (Narrador o NVDA, instrucciones en el informe), panel con sesión real (fotos, PDF, error 409), WAVE y TAW sobre la web publicada, y accesibilidad interna de los PDF (Marcos).
+
+## 11 de diciembre de 2026 — Accesibilidad del panel real (fase 4, complemento)
+Con ayuda de Claude Code y con la sesión de administrador iniciada por el equipo se pasó axe (17 estados del panel real, sin violaciones) y se probaron a mano las fotos (texto alternativo), los nombres de los botones de documentos y ofertas, el anuncio del error 409 y el foco. Se corrigió que tras un error 404/409 el foco caía en `<body>`: ahora va a la zona de trabajo (`panel.js:160-163`). Comprobado con `npm test` igual que la referencia (347, 4 fallos conocidos) y axe sin regresiones en 35 estados.
+
+Pendiente: lector de pantalla (instrucciones en `informes/accesibilidad-final.md`), zoom real al 200 % (a mano en Edge), WAVE/TAW sobre la web publicada. No se declara conformidad total con WCAG.

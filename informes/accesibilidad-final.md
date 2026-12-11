@@ -108,3 +108,35 @@ La vista cumple los comprobados automáticamente (axe 0 violaciones en 35 estado
 4. Ampliar al 200 % y a 375 px: sin desplazamiento horizontal; las tablas se desplazan dentro de su caja.
 5. Abrir los informes (`informes/evidencias-accesibilidad/axe-antes.json` y `axe-despues.json`) y el contraste de pasos: 4,35:1 → 6,71:1.
 6. Lanzar Lighthouse (pestaña Accesibilidad) sobre `privacidad.html` o el carrito: 100.
+
+## 13. Complemento: panel del administrador real (11/12/2026)
+
+Con la sesión de administrador iniciada por el equipo (no se leyeron ni se expusieron credenciales), en el navegador integrado y con datos ficticios locales. axe-core 4.14.1 inyectado como archivo temporal servido por el propio servidor (se borró después; no está en el commit).
+
+### Auditoría automática (axe, 0 violaciones y 0 «incompletas» en todo)
+Panel (resumen), pendientes y citas, buscador, conversaciones, contactos, obras publicadas, alta de obra, ofertas (lista, formulario y formulario con errores), encuestas, histórico de presupuestos, histórico de pagos y 4 detalles de solicitud: **nº 7** (2 fotos y documentos), **nº 3** (confirmada, con documento y factura), **nº 1** (pendiente) y **nº 8** (rechazada). Total: 17 estados reales; los de demostración ya estaban en la sección 7.
+
+### Pruebas manuales en el panel real
+- **Fotos** (solicitud 7): 2 imágenes cargadas; texto alternativo «Foto 1 de 2 adjuntada por el cliente a la solicitud nº 7» (y 2 de 2): descriptivo y único.
+- **Nombres accesibles** de los controles de la Fase 2: «Confirmar o rechazar la solicitud nº N», «Ver la solicitud nº N», «Ver documento de confirmación (PDF)», «Ver factura del pedido nº N (PDF)», «Editar / Reactivar / Borrar la oferta …». Todos empiezan por su texto visible.
+- **PDF con teclado**: Enter en «Ver documento de confirmación (PDF)» → se anuncia en `role="status"` «Documento abierto: confirmacion-solicitud-7.pdf.».
+- **Error 409** (solicitud cambiada por otro en paralelo, provocado con una petición directa): el mensaje «La solicitud ya no está pendiente» sale en el `<p id="estado" role="status">` y se anuncia. Probado con el formulario «Confirmar cita» y con el botón «Rechazar solicitud».
+- **Foco tras un 409: fallo real, corregido.** El listado se volvía a pintar, el botón pulsado desaparecía y el foco caía en `<body>`. Ahora pasa al área de trabajo (`#zona`), como en las operaciones correctas. Antes del arreglo: `BODY`; después, en los dos casos: `zona`.
+- **Validación en el formulario de ofertas**: foco al primer campo inválido, `aria-invalid="true"` y mensaje «Completa este campo.» enlazado con `aria-describedby`.
+- Confirmaciones de borrar, rechazar y completar: diálogos nativos `confirm()`, accesibles de serie; ya probados con teclado (sección 8).
+
+### Corrección
+| Problema | Archivo y línea | Cambio |
+|---|---|---|
+| Foco perdido tras un error 404/409 en una operación del detalle | `vista/panel.js:160-163` | Tras `abrir(regreso)` se hace `zona.focus()` |
+
+### Regresión
+axe sobre los 35 estados de la sección 3: 0 violaciones. `npm test`: 347 comprobaciones, 4 fallos conocidos (igual que la referencia).
+
+### Zoom real al 200 %
+**No se ha podido comprobar con el zoom del navegador**: el navegador integrado y la automatización no permiten cambiar el zoom de página. Siguen valiendo solo las comprobaciones a 640 y 375 px de la sección 7, que **no equivalen** al zoom real. Prueba manual: Edge, Ctrl + «+» hasta 200 %, recorrer inicio, un formulario, carrito, `privacidad.html` y el panel buscando texto cortado, solapes o desplazamiento horizontal.
+
+### Qué está probado y qué no
+- **Auditoría automática** (axe 52 estados entre visitante, demostración y panel real; Lighthouse en 3 páginas): sin violaciones.
+- **Pruebas manuales**: teclado, foco, textos alternativos, nombres accesibles, 409, validación (secciones 8 y 13), solo en Edge.
+- **Conformidad WCAG 2.2 AA completa: no demostrada.** Faltan lector de pantalla (instrucciones en la sección 10), zoom real, WAVE/TAW sobre la web publicada, otro navegador y la accesibilidad interna de los PDF (Marcos).
