@@ -82,9 +82,11 @@ prepararFormulario('encuesta', async (datos, form) => {
 prepararFormulario('facturacion', async (datos, form) => {
   if (await modoServidor) {
     delete datos.condiciones;
-    const lineas = resumenPedido();
     const pedido = await recurso('pedidos', 'POST', datos);
-    guardarPedido({ id: pedido.pedido_id, total: pedido.total, lineas });
+    // El servidor recalcula los importes con las ofertas vigentes: se muestran los del pedido, no los del carrito.
+    const guardado = await recurso('pedidos/' + pedido.pedido_id).catch(() => null);
+    const importes = guardado?.solicitudes.length === requests.length ? guardado.solicitudes.map(s => s.importe) : null;
+    guardarPedido({ id: pedido.pedido_id, total: pedido.total, lineas: resumenPedido(importes) });
     await sincronizarCarrito().catch(() => { requests.length = 0; drawCart(); });
     form.reset();
   }
@@ -93,9 +95,12 @@ prepararFormulario('facturacion', async (datos, form) => {
 
 /* ---------- Carrito > Tus datos > Pago > Confirmación ---------- */
 
-function resumenPedido() {
-  return requests.map(linea => [linea.get('servicio'), linea.get('localidad') || linea.get('direccion_piscina'),
-    linea.get('importe') ? euros(linea.get('importe')) : ''].filter(Boolean).join(' · '));
+function resumenPedido(importes) {
+  return requests.map((linea, i) => {
+    const importe = importes ? importes[i] : linea.get('importe');
+    return [linea.get('servicio'), linea.get('localidad') || linea.get('direccion_piscina'), importe ? euros(importe) : '']
+      .filter(Boolean).join(' · ');
+  });
 }
 
 function pintarPasos(ruta) {

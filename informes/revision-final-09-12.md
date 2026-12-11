@@ -4,19 +4,19 @@ Documento de continuidad entre sesiones de trabajo de la vista (Juan). Contrasta
 
 ## 0. Estado actual (resumen para la siguiente sesión)
 
-| Elemento | Estado (11/12/2026, fase 2) |
+| Elemento | Estado (11/12/2026, fase 6) |
 |---|---|
 | Commit de referencia | `06159a9` (= `origin/main`) |
-| Rama activa | `vista-correcciones-finales` (desde `06159a9`, sin publicar): fase 1 en `644ea85`, fase 2 en el commit local siguiente (sección 15) |
-| Cambios locales | ninguno tras el commit de la fase 2 |
+| Rama activa | `vista-correcciones-finales` (desde `06159a9`, sin publicar): fases 1-5 en `644ea85`…`d112306`, fase 6 en el commit local siguiente (sección 19). `origin/main` sin cambios el 11/12 por la tarde |
+| Cambios locales | ninguno tras el commit de la fase 6 |
 | Node / npm | 22.20.0 / 10.9.3 |
 | MariaDB | 10.4.32 (XAMPP, `C:\xampp`), puerto 3306 |
-| Pruebas (`npm test`) | **347 ejecutadas: 4 fallos de entorno (sección 10) + 1 fallo intermitente del correo de rechazo** que no se reproduce al repetir (sección 15.6) |
+| Pruebas (`npm test`) | **347 ejecutadas: 4 fallos de entorno (sección 10)**; el fallo intermitente del correo de rechazo (15.6) no apareció en la fase 6 |
 | Base local `monfergra` | creada con datos ficticios del repositorio (sección 11) |
 | `controlador/.env` | creado (desarrollo, pasarela simulada, correo en modo archivo); excluido de Git |
 | Servidor | `npm start` → `http://localhost:3000`, arranca sin avisos |
-| Pruebas de navegador | **disponibles** (visitante y panel con datos reales locales) |
-| Siguiente paso | Fase 3 (privacidad y cookies), pendiente de autorización. Fases 1 y 2 hechas en la vista (secciones 14 y 15) | Preparado con ayuda de Claude Code; las comprobaciones son lecturas de código y comandos reales, salvo donde se indica.
+| Pruebas de navegador | Recorridos completos de los tres servicios superados (fase 6, `integracion-final.md`) |
+| Siguiente paso | Fase 7: auditoría independiente (Codex). Fases 1-6 hechas en la vista (secciones 14-19) | Preparado con ayuda de Claude Code; las comprobaciones son lecturas de código y comandos reales, salvo donde se indica.
 
 Entrega: **14/12/2026**.
 
@@ -71,9 +71,9 @@ CSP del servidor: `default-src 'self'; img-src 'self' data:; object-src 'none'; 
 | Pago | VA | Cumple | Cumple (pasarela simulada) | — |
 | Cita | VA | Cumple | Cumple | — |
 | Responsive | VA | Cumple | **Cumple**: menú móvil plegable, 252 mediciones en 7 resoluciones sin desbordes (fase 5; sin móvil físico) | 5 hecha |
-| PDF y correo | VA | A medias | Vista corregida (fase 1): descarga la factura real. **Correo SMTP sin probar** (faltan datos) | 1 hecha |
-| Accesibilidad | VA | A medias | **Contraste `#767676` sigue**; sin informe TAW/WAVE/Lighthouse | 4 |
-| Cookies y privacidad | VA | No cumple | Borrador listo en `informes/legal/`; **nada en `vista/`** | 3 |
+| PDF y correo | VA | A medias | PDF reales verificados (también en Edge, fase 6). **Correo solo `.eml`; SMTP sin probar** | 1 hecha |
+| Accesibilidad | VA | A medias | **Cumple en gran parte** (fase 4): axe 0, Lighthouse 100; faltan lector de pantalla, zoom real y PDF etiquetados | 4 hecha |
+| Cookies y privacidad | VA | No cumple | **Implementado como borrador** (fase 3); faltan datos de empresa y validación legal | 3 hecha |
 | Multi-idioma | VA | No cumple | No cumple (se recomienda no hacerlo) | — |
 
 ## 6. Problemas confirmados en el código actual
@@ -430,3 +430,7 @@ axe en 17 estados del panel real (resumen, listados, ofertas, históricos y 4 de
 Confirmado el problema de 6.5: cabecera de 177 px a 375 px (215 a 320, 140 a 768) por los 7 enlaces apilados, y enlaces de ~21 px de alto (WCAG 2.5.8). Corregido con un menú plegable sin librerías (`index.html`, `vista.js`, `estilo.css`): botón «Menú» con `aria-expanded` y `aria-controls`, cierre con Escape y al elegir sección, sin foco en enlaces ocultos, correcto al redimensionar; corte a 52 rem para que la tablet vertical también lo use. Enlaces sueltos y casillas ampliados a ≥ 24 px.
 Resultado: 252 mediciones (7 resoluciones, 28 estados), 0 desbordes, 0 imágenes deformadas, 0 objetivos pequeños; cabecera de 88 px en móvil y tablet vertical. axe: 35 estados y menú abierto/cerrado, 0 violaciones. Detalle y guion de defensa en `informes/responsive-final.md`.
 Pendiente: zoom real al 200 %, lector de pantalla, móvil físico y panel con sesión real a anchos pequeños. Criterio de responsive: **cumple**.
+
+## 19. Fase 6 · Integración completa (11/12/2026, rama `vista-correcciones-finales`)
+Recorridos completos de Obras, Piscinas y Socorrismo con el servidor y MariaDB locales (validaciones, fotos, carrito, pedido, pago rechazado y aceptado, factura PDF, panel, cita, documento, completar, rechazo, correos `.eml` y BD), casos alternativos (doble clic, 404/409, sesión caducada, documentos ajenos, validación del servidor), funciones existentes y panel real a 375, 768 y 1366 px (45 mediciones, 0 desbordes). GitHub sin cambios remotos.
+**Regresión corregida:** si la oferta cambiaba entre el carrito y el pedido, la pasarela mostraba la línea a 45,00 € y el total a 50,00 €; ahora la vista usa los importes del pedido (`vista/visitante.js`). `npm test`: 347 comprobaciones, los 4 fallos conocidos. Matriz actualizada (sección 5). Detalle, guía de hosting, checklists y dependencias: `informes/integracion-final.md`.

@@ -69,3 +69,10 @@ Con ayuda de Claude Code se midió la web en 7 resoluciones (320 a 1920 px, con 
 Comprobado en Edge con servidor y MariaDB locales y datos ficticios: 0 desbordes en 252 mediciones, menú probado con teclado y al redimensionar (21 comprobaciones), axe con 0 violaciones en los 35 estados y en el menú abierto y cerrado. Informe: `informes/responsive-final.md`.
 
 Pendiente: zoom real al 200 %, lector de pantalla, prueba en móvil físico y panel con sesión real a anchos pequeños.
+
+## 11 de diciembre de 2026 — Integración completa (fase 6)
+Con ayuda de Claude Code se recorrieron de principio a fin Obras, Piscinas y Socorrismo con el servidor y MariaDB locales y datos ficticios: validaciones, fotos, carrito, pedido, pago rechazado y aceptado, factura PDF, panel (datos, fotos, cita, documento, completar y rechazar), correos `.eml` y base de datos. También casos alternativos (doble clic, 404/409, sesión caducada, documentos ajenos), contacto, encuesta, obras destacadas, ofertas, chat, históricos y el panel real a 375, 768 y 1366 px. Motivo: comprobar que todo funciona junto antes de la entrega. Mi aportación fue encargar y autorizar la fase; las pruebas y la corrección las hizo la herramienta.
+
+Se corrigió en `vista/visitante.js` que, si la oferta cambiaba entre el carrito y el pedido, la pasarela mostrara la línea con el importe antiguo y el total con el nuevo: ahora usa los importes del pedido. Comprobado de nuevo en el navegador. `npm test`: 347 comprobaciones, los 4 fallos conocidos. La factura PDF se abre bien en Edge.
+
+Pendiente: importes y datos de la empresa (cliente), SMTP y hosting con HTTPS (Hiba), API de servicios y PDF etiquetados (Marcos), lector de pantalla y zoom al 200 % (Javi y yo). Detalle, guía de hosting y checklists en [integracion-final.md](integracion-final.md).
