@@ -8,7 +8,7 @@ h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; }
 form, article, aside { padding: clamp(1rem, 3vw, 2rem); border: 1px solid #ccc; background: white; border-radius: .5rem; }
 .fields, .panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 label { display: block; margin-top: .75rem; }
-input:not([type=checkbox]), textarea { display: block; width: 100%; border: 1px solid #999; border-radius: .3rem; padding: .7rem; font: inherit; }
+input:not([type=checkbox]), textarea { display: block; width: 100%; border: 1px solid #767676; border-radius: .3rem; padding: .7rem; font: inherit; }
 .error { color: #9e2221; display: block; }
 [aria-invalid=true] { outline: 2px solid #aa3533; }
 button, .action { display: inline-block; margin-block: 1rem; border: 0; border-radius: .35rem; background: #202020; color: white; padding: .75rem 1rem; font: inherit; text-decoration: none; cursor: pointer; }
@@ -34,7 +34,7 @@ header nav { justify-content: flex-start; font-size: .9rem; }
 .galeria img { width: 100%; height: auto; display: block; }
 .saltar { position: absolute; left: -999rem; }
 .saltar:focus { left: .5rem; top: .5rem; z-index: 1; padding: .6rem 1rem; background: white; border: 2px solid #202020; }
-select { display: block; width: 100%; max-width: 22rem; border: 1px solid #999; border-radius: .3rem; padding: .6rem; font: inherit; background: white; }
+select { display: block; width: 100%; max-width: 22rem; border: 1px solid #767676; border-radius: .3rem; padding: .6rem; font: inherit; background: white; }
 .total { font-weight: 700; font-size: 1.15rem; }
 .pendiente { padding: .8rem 1rem; border-left: .3rem solid #aa3533; background: white; }
 blockquote { margin: 1rem 0; padding-left: .8rem; border-left: 3px solid #ccc; }
@@ -42,7 +42,7 @@ blockquote small { display: block; }
 dt { font-weight: 700; margin-top: .5rem; }
 dd { margin: 0; }
 /* Pasos del pedido */
-#pasos ol { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; padding: 0; list-style-position: inside; color: #767676; }
+#pasos ol { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; padding: 0; list-style-position: inside; color: #595959; }
 #pasos li:has(a) { color: #202020; }
 #pasos [aria-current=step] { color: #202020; font-weight: 800; }
 /* Panel de administración: menú lateral con submenús que se pliegan */

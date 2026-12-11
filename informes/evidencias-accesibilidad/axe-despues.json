@@ -1,0 +1,249 @@
+[
+ {
+  "pantalla": "visitante #inicio",
+  "h1": "Cuidando tu comunidad como nuestra casa",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 36
+ },
+ {
+  "pantalla": "visitante #servicios",
+  "h1": "Cuidando tu comunidad como nuestra casa",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 36
+ },
+ {
+  "pantalla": "visitante #obras",
+  "h1": "Obras y mantenimiento",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 35
+ },
+ {
+  "pantalla": "visitante #galeria-obras",
+  "h1": "Obras realizadas · Obras y mantenimiento",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 35
+ },
+ {
+  "pantalla": "visitante #solicitud-obras",
+  "h1": "Pedir presupuesto",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 38
+ },
+ {
+  "pantalla": "visitante #piscinas",
+  "h1": "Piscinas",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 32
+ },
+ {
+  "pantalla": "visitante #galeria-piscinas",
+  "h1": "Obras realizadas · Piscinas",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 35
+ },
+ {
+  "pantalla": "visitante #presupuesto",
+  "h1": "Pedir presupuesto",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 38
+ },
+ {
+  "pantalla": "visitante #socorrismo",
+  "h1": "Socorrismo",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 35
+ },
+ {
+  "pantalla": "visitante #solicitud-socorrismo",
+  "h1": "Solicitud de socorrismo",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 38
+ },
+ {
+  "pantalla": "visitante #contacto",
+  "h1": "Contacto",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 41
+ },
+ {
+  "pantalla": "visitante #opiniones",
+  "h1": "Opiniones y encuesta",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 41
+ },
+ {
+  "pantalla": "visitante #empresa",
+  "h1": "Quiénes somos",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 35
+ },
+ {
+  "pantalla": "visitante #carrito",
+  "h1": "Carrito",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 37
+ },
+ {
+  "pantalla": "visitante solicitud-obras con errores de validación",
+  "h1": "Pedir presupuesto",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 38
+ },
+ {
+  "pantalla": "visitante carrito con una solicitud (hash #carrito)",
+  "h1": "Carrito",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 39
+ },
+ {
+  "pantalla": "visitante facturación",
+  "h1": "Confirmar pedido",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 43
+ },
+ {
+  "pantalla": "visitante facturación con errores",
+  "h1": "Confirmar pedido",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 43
+ },
+ {
+  "pantalla": "visitante tras facturar (hash #pago)",
+  "h1": "Pasarela de pago",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 39
+ },
+ {
+  "pantalla": "visitante resultado (hash #resultado)",
+  "h1": "Resultado del pago",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 41
+ },
+ {
+  "pantalla": "visitante con aviso de cookies",
+  "h1": "Cuidando tu comunidad como nuestra casa",
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 37
+ },
+ {
+  "pantalla": "privacidad.html",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 44
+ },
+ {
+  "pantalla": "admin inicio de sesión",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [
+   "skip-link(1)"
+  ],
+  "pasan": 36
+ },
+ {
+  "pantalla": "admin demo (panel)",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 43
+ },
+ {
+  "pantalla": "admin demo panel inicio",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 43
+ },
+ {
+  "pantalla": "admin demo panel pendientes",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 43
+ },
+ {
+  "pantalla": "admin demo panel buscador",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 47
+ },
+ {
+  "pantalla": "admin demo panel chat",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 42
+ },
+ {
+  "pantalla": "admin demo panel contactos",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 42
+ },
+ {
+  "pantalla": "admin demo panel obras",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 37
+ },
+ {
+  "pantalla": "admin demo panel alta",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 41
+ },
+ {
+  "pantalla": "admin demo panel ofertas",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 37
+ },
+ {
+  "pantalla": "admin demo panel encuestas",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 41
+ },
+ {
+  "pantalla": "admin demo panel historicoPresupuestos",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 46
+ },
+ {
+  "pantalla": "admin demo panel historicoPagos",
+  "h1": null,
+  "violaciones": [],
+  "incompletas": [],
+  "pasan": 41
+ }
+]

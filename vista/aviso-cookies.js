@@ -9,5 +9,7 @@
   boton.addEventListener('click', () => {
     try { localStorage.setItem(CLAVE, '1'); } catch { /* nada */ }
     aviso.hidden = true;
+    // Al ocultarse el botón con el foco, este se perdería: se lleva al título de la pantalla actual
+    document.querySelector('main > section:not([hidden]) h1, main h1')?.focus();
   });
 })();

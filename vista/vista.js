@@ -72,11 +72,12 @@ function drawCart() {
   }
 }
 
-function showPage() {
+function showPage(mover = true) {
   const sections = [...document.querySelectorAll('main > section')];
   const page = sections.find(section => '#' + section.id === location.hash) || sections[0];
   for (const section of sections) section.hidden = section !== page;
   document.title = page.querySelector('h1').textContent + ' · MONFERGRA';
+  if (!mover) return; // al cargar la web el foco no se mueve: el primer Tab llega a «Saltar al contenido»
   const target = document.getElementById(location.hash.slice(1));
   if (target && target !== page && page.contains(target)) {
     target.tabIndex = -1;
@@ -130,6 +131,6 @@ document.querySelector('.saltar').onclick = event => {
   event.preventDefault(); // la navegación usa el fragmento de la URL, así que solo se mueve el foco
   document.querySelector('main > section:not([hidden]) h1').focus();
 };
-window.addEventListener('hashchange', showPage);
+window.addEventListener('hashchange', () => showPage());
 drawCart();
-showPage();
+showPage(false);

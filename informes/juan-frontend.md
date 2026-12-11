@@ -50,3 +50,10 @@ Con ayuda de Claude Code se copió el borrador de Marcos a `vista/privacidad.htm
 Comprobado en navegador con el servidor local y datos ficticios: enlaces, datos conservados al validar sin casilla, aviso (cierra, no reaparece al recargar), carrito con sesión, panel en demostración, 375 px sin desbordamiento (las tablas se desplazan dentro de su caja); `npm test`: 347 comprobaciones, 4 fallos conocidos de PDF. **Sin comprobar:** recorrido completo solo con teclado (solo se añadió el foco visible con CSS) y el modo demostración del visitante sin servidor.
 
 Pendiente: datos del cliente (NIF, domicilio, correos, teléfono, proveedores, plazos) y revisión legal; la página sigue marcada como borrador académico. Las condiciones de la reserva siguen sin texto.
+
+## 11 de diciembre de 2026 — Accesibilidad (fase 4)
+Con ayuda de Claude Code se auditó la vista con axe-core 4.14.1 (35 pantallas y estados) y Lighthouse 13.8.0 (3 páginas), y con teclado real en Edge. Se corrigió: el contraste del indicador de pasos (`#767676` 4,35:1 → `#595959` 6,71:1, `estilo.css`), el borde de los campos (`#999` 2,85:1 → `#767676`, criterio 1.4.11), el foco inicial (al cargar ya no salta el enlace «Saltar al contenido», `vista.js`) y el foco al cerrar el aviso de cookies (`aviso-cookies.js`). Motivo: puntos de la hoja de evaluación y fallos reales encontrados.
+
+Comprobado: axe pasa de 6 pantallas con fallos (15 elementos) a 0; Lighthouse 100 en carrito, privacidad y panel (demostración); sin desbordamiento a 640 y 375 px; `npm test` igual que la referencia (347 comprobaciones, 4 fallos conocidos). Detalle y evidencias en `informes/accesibilidad-final.md`.
+
+Pendiente: lector de pantalla (Narrador o NVDA, instrucciones en el informe), panel con sesión real (fotos, PDF, error 409), WAVE y TAW sobre la web publicada, y accesibilidad interna de los PDF (Marcos).

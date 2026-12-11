@@ -418,3 +418,7 @@ Requisitos propuestos para Marcos (a confirmar con él):
 **Datos pendientes del cliente (siguen como `<mark>`):** NIF, domicilio, correos de contacto y privacidad, teléfono, proveedores de alojamiento, correo y pago, plazo de conservación (propuesta: 1 año), HTTPS y UE. Fecha de la política. Además: texto de «condiciones de la reserva» y quién atiende los derechos (no hay borrado automático).
 
 **Estado:** implementación técnica completada. Validación legal **pendiente**; no apta para publicación hasta rellenar los datos y revisarla el cliente. Criterio «Privacidad y cookies»: cumplido en la vista como borrador.
+
+## 17. Fase 4 · Accesibilidad (11/12/2026, rama `vista-correcciones-finales`)
+Resuelto el contraste de `#pasos ol` (`estilo.css:45`, `#595959`, 6,71:1), el borde de los campos (`estilo.css:11` y `:37`, `#767676`), el foco inicial (`vista.js:75-80,134-136`) y el foco al cerrar el aviso de cookies (`aviso-cookies.js:12-13`). axe: 35 estados, de 6 con fallos a 0. Lighthouse Accesibilidad: 100 en 3 páginas. `npm test`: 347 comprobaciones, 4 fallos conocidos (sin cambios). Informe y evidencias: `informes/accesibilidad-final.md` y `informes/evidencias-accesibilidad/`.
+Criterio de accesibilidad: **cumple en gran parte**; faltan lector de pantalla, panel real, WAVE/TAW y PDF accesibles (Marcos). Cambia la fila «Accesibilidad» de la matriz (sección 5) de «A medias» a «Cumple con pruebas pendientes».
