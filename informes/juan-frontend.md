@@ -33,3 +33,8 @@ Con ayuda de Codex se ampliaron las pantallas públicas, el carrito conectado, e
 Con ayuda de Claude Code se corrigieron en `vista/` los puntos de la revisión del 2/12: contacto, encuesta, fotos, pedido, pago, carrito, panel de administración, galerías y accesibilidad. Se añadieron el menú lateral con submenús, el indicador de pasos y los contenidos en directo del inicio. Motivo: la vista y el servidor no estaban conectados en varios recorridos y faltaban elementos de la propuesta. Mi aportación fue encargar el trabajo y autorizar las pruebas; la programación y las comprobaciones las hizo la herramienta.
 
 Comprobado en navegador con el controlador real y la base de datos sustituida por datos en memoria, en modo demostración y a 375 px. Sin comprobar con MariaDB ni solo con teclado. Pendientes y detalle en [informe-cambios-2026-12-07.md](informe-cambios-2026-12-07.md).
+
+## 11 de diciembre de 2026 — Justificante con la factura real (fase 1)
+Con ayuda de Claude Code, el botón «Descargar justificante» deja de imprimir la página y descarga el PDF que genera el servidor (`factura_url`); en modo demostración se conserva la impresión. Motivo: el justificante debía ser el documento auténtico del pedido. Mi aportación fue encargar y autorizar la fase; programación y pruebas, de la herramienta.
+
+Comprobado en navegador con el controlador y MariaDB locales: pago rechazado, reintento, pago aceptado, descarga del PDF, factura de otro pedido (404) y 375 px; `npm test` igual que la referencia (4 fallos de entorno). Correo solo en modo archivo: SMTP y recepción sin probar. Pendientes: cuenta SMTP y datos de empresa (Hiba, Marcos, cliente). Detalle en [revision-final-09-12.md](revision-final-09-12.md).

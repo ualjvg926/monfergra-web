@@ -152,7 +152,36 @@ function mostrarResultado() {
     ['Fecha', fecha(resultado.fecha)]
   ].flatMap(([nombre, valor]) => [nuevo('dt', nombre), nuevo('dd', valor)]));
   seleccion('#reintento').hidden = ok;
-  seleccion('#justificante').hidden = !ok;
+  // Con servidor, el justificante es la factura PDF real; si el pago se aceptó pero no llegó factura_url, no se inventa otro.
+  const sinFactura = ok && resultado.servidor && !resultado.facturaUrl;
+  seleccion('#justificante').hidden = !ok || sinFactura;
+  seleccion('#estado-justificante').textContent = sinFactura ? 'El pago consta, pero la factura aún no está disponible. Contacta con MONFERGRA.' : '';
+}
+
+// Descarga la factura del servidor (misma sesión). Se comprueba antes para mostrar el error en la página y no un JSON suelto.
+async function descargarJustificante() {
+  const estado = seleccion('#estado-justificante');
+  if (!resultado.servidor) return window.print(); // demostración: no hay factura real
+  const boton = seleccion('#justificante');
+  boton.disabled = true;
+  estado.textContent = '';
+  try {
+    let respuesta;
+    try { respuesta = await fetch(resultado.facturaUrl, { cache: 'no-store' }); }
+    catch { throw new Error('No se pudo conectar con el servidor. Inténtalo de nuevo.'); }
+    if (!respuesta.ok) {
+      const json = await respuesta.json().catch(() => null);
+      throw new Error(json?.error || 'No se pudo obtener el justificante (error ' + respuesta.status + ').');
+    }
+    const pdf = await respuesta.blob();
+    if (pdf.type !== 'application/pdf') throw new Error('El servidor no ha devuelto un PDF.');
+    const enlace = nuevo('a', '', { href: URL.createObjectURL(pdf), download: 'justificante-' + resultado.operacion + '.pdf' });
+    document.body.append(enlace);
+    enlace.click();
+    enlace.remove();
+    setTimeout(() => URL.revokeObjectURL(enlace.href), 60000);
+  } catch (error) { estado.textContent = error.message; }
+  finally { boton.disabled = false; }
 }
 
 async function resolverPago(exito) {
@@ -166,7 +195,8 @@ async function resolverPago(exito) {
       const pedido = leerPedido();
       if (!pedido) return location.replace('#carrito');
       const pago = await recurso('pagos', 'POST', { pedido_id: pedido.id, resultado: exito ? 'aceptado' : 'rechazado' });
-      resultado = { aprobado: pago.estado === 'aceptado', lineas: pedido.lineas, operacion: pago.numero_operacion, importe: pago.importe, fecha: pago.fecha };
+      resultado = { servidor: true, facturaUrl: /^\/api\/pedidos\/\d+\/factura$/.test(pago.factura_url) ? pago.factura_url : null, // solo la ruta propia que devuelve el servidor
+         aprobado: pago.estado === 'aceptado', lineas: pedido.lineas, operacion: pago.numero_operacion, importe: pago.importe, fecha: pago.fecha };
       if (resultado.aprobado) guardarPedido(null);
     } else {
       if (!requests.length) return;
@@ -190,7 +220,7 @@ async function resolverPago(exito) {
 }
 seleccion('#aprobar').onclick = () => resolverPago(true);
 seleccion('#rechazar').onclick = () => resolverPago(false);
-seleccion('#justificante').onclick = () => window.print();
+seleccion('#justificante').onclick = descargarJustificante;
 window.addEventListener('hashchange', revisarPedido);
 revisarPedido();
 
