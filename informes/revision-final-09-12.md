@@ -70,7 +70,7 @@ CSP del servidor: `default-src 'self'; img-src 'self' data:; object-src 'none'; 
 | AJAX y JSON | VA | Cumple | Cumple | — |
 | Pago | VA | Cumple | Cumple (pasarela simulada) | — |
 | Cita | VA | Cumple | Cumple | — |
-| Responsive | VA | Cumple | Cumple; sin menú móvil | 5 |
+| Responsive | VA | Cumple | **Cumple**: menú móvil plegable, 252 mediciones en 7 resoluciones sin desbordes (fase 5; sin móvil físico) | 5 hecha |
 | PDF y correo | VA | A medias | Vista corregida (fase 1): descarga la factura real. **Correo SMTP sin probar** (faltan datos) | 1 hecha |
 | Accesibilidad | VA | A medias | **Contraste `#767676` sigue**; sin informe TAW/WAVE/Lighthouse | 4 |
 | Cookies y privacidad | VA | No cumple | Borrador listo en `informes/legal/`; **nada en `vista/`** | 3 |
@@ -425,3 +425,8 @@ Criterio de accesibilidad: **cumple en gran parte**; faltan lector de pantalla, 
 
 ### 17.1 Complemento de la fase 4: panel real (11/12/2026)
 axe en 17 estados del panel real (resumen, listados, ofertas, históricos y 4 detalles con fotos, documentos, pendiente, confirmada y rechazada): 0 violaciones. Alt de fotos, nombres de botones, anuncio del 409 y teclado comprobados. Corregido un fallo real: tras un 404/409 el foco caía en `<body>` (`vista/panel.js:160-163`). No comprobados: lector de pantalla y zoom real al 200 %. Conformidad WCAG completa **no demostrada**. Detalle: `informes/accesibilidad-final.md`, sección 13.
+
+## 18. Fase 5 · Responsive y navegación móvil (11/12/2026, rama `vista-correcciones-finales`)
+Confirmado el problema de 6.5: cabecera de 177 px a 375 px (215 a 320, 140 a 768) por los 7 enlaces apilados, y enlaces de ~21 px de alto (WCAG 2.5.8). Corregido con un menú plegable sin librerías (`index.html`, `vista.js`, `estilo.css`): botón «Menú» con `aria-expanded` y `aria-controls`, cierre con Escape y al elegir sección, sin foco en enlaces ocultos, correcto al redimensionar; corte a 52 rem para que la tablet vertical también lo use. Enlaces sueltos y casillas ampliados a ≥ 24 px.
+Resultado: 252 mediciones (7 resoluciones, 28 estados), 0 desbordes, 0 imágenes deformadas, 0 objetivos pequeños; cabecera de 88 px en móvil y tablet vertical. axe: 35 estados y menú abierto/cerrado, 0 violaciones. Detalle y guion de defensa en `informes/responsive-final.md`.
+Pendiente: zoom real al 200 %, lector de pantalla, móvil físico y panel con sesión real a anchos pequeños. Criterio de responsive: **cumple**.

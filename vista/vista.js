@@ -134,3 +134,30 @@ document.querySelector('.saltar').onclick = event => {
 window.addEventListener('hashchange', () => showPage());
 drawCart();
 showPage(false);
+
+// Menú plegable en móvil: sin JS el menú queda siempre visible
+{
+  const boton = document.querySelector('#menu-boton');
+  const menu = document.querySelector('#menu-principal');
+  const movil = matchMedia('(max-width: 52rem)');
+  const abrir = abierto => {
+    boton.setAttribute('aria-expanded', abierto);
+    menu.hidden = movil.matches && !abierto; // oculto, sus enlaces no reciben el foco
+  };
+  const ajustar = () => { boton.hidden = !movil.matches; abrir(false); };
+  boton.addEventListener('click', () => abrir(boton.getAttribute('aria-expanded') !== 'true'));
+  menu.addEventListener('click', event => {
+    const enlace = event.target.closest('a');
+    if (!movil.matches || !enlace) return;
+    abrir(false);
+    boton.focus(); // si cambia la pantalla, showPage() lleva después el foco al título
+    if (enlace.hash === location.hash) { event.preventDefault(); showPage(); } // misma pantalla: no hay hashchange
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || boton.getAttribute('aria-expanded') !== 'true') return;
+    abrir(false);
+    boton.focus();
+  });
+  movil.addEventListener('change', ajustar);
+  ajustar();
+}

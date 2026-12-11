@@ -62,3 +62,10 @@ Pendiente: lector de pantalla (Narrador o NVDA, instrucciones en el informe), pa
 Con ayuda de Claude Code y con la sesión de administrador iniciada por el equipo se pasó axe (17 estados del panel real, sin violaciones) y se probaron a mano las fotos (texto alternativo), los nombres de los botones de documentos y ofertas, el anuncio del error 409 y el foco. Se corrigió que tras un error 404/409 el foco caía en `<body>`: ahora va a la zona de trabajo (`panel.js:160-163`). Comprobado con `npm test` igual que la referencia (347, 4 fallos conocidos) y axe sin regresiones en 35 estados.
 
 Pendiente: lector de pantalla (instrucciones en `informes/accesibilidad-final.md`), zoom real al 200 % (a mano en Edge), WAVE/TAW sobre la web publicada. No se declara conformidad total con WCAG.
+
+## 11 de diciembre de 2026 — Responsive y menú móvil (fase 5)
+Con ayuda de Claude Code se midió la web en 7 resoluciones (320 a 1920 px, con tablet vertical y horizontal) y 28 estados por resolución, incluidos aviso de cookies, privacidad y panel en demostración. Confirmado: en móvil los 7 enlaces del menú ocupaban 177 px de cabecera y medían ~21 px de alto. Se añadió un menú plegable con botón «Menú» (teclado, Escape, `aria-expanded`, cierre al elegir sección, bien al redimensionar) y se ampliaron enlaces sueltos y casillas a 24 px mínimo. Cambios en `vista/index.html`, `vista.js` y `estilo.css`.
+
+Comprobado en Edge con servidor y MariaDB locales y datos ficticios: 0 desbordes en 252 mediciones, menú probado con teclado y al redimensionar (21 comprobaciones), axe con 0 violaciones en los 35 estados y en el menú abierto y cerrado. Informe: `informes/responsive-final.md`.
+
+Pendiente: zoom real al 200 %, lector de pantalla, prueba en móvil físico y panel con sesión real a anchos pequeños.
