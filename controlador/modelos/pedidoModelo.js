@@ -68,7 +68,7 @@ async function crear({ visitante, visitanteId = null, lineas }) {
   finally { con.release(); }
 }
 
-// Une a cada pedido sus solicitudes y su total
+// Une a cada pedido sus solicitudes y su total (lo que se cobra: sin las solicitudes rechazadas)
 async function conSolicitudes(pedidos) {
   if (!pedidos.length) return [];
   const [s] = await bd.query(
@@ -77,7 +77,8 @@ async function conSolicitudes(pedidos) {
     [pedidos.map((p) => p.id)]);
   return pedidos.map((p) => {
     const propias = s.filter((x) => x.pedido_id === p.id).map(({ pedido_id, ...resto }) => resto);
-    return { ...p, total: propias.reduce((a, x) => a + Number(x.importe), 0).toFixed(2), solicitudes: propias };
+    const cobradas = propias.filter((x) => x.estado !== 'rechazada');
+    return { ...p, total: cobradas.reduce((a, x) => a + Number(x.importe), 0).toFixed(2), solicitudes: propias };
   });
 }
 

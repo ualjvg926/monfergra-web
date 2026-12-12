@@ -1,8 +1,10 @@
 // MODELO de pago. Único sitio con SQL de pagos. Si Jose cambia el modelo, solo se sustituye
 // el cuerpo de estas funciones manteniendo lo que reciben y devuelven:
-//   registrar({ pedidoId, importe, numeroOperacion, estado }) -> pago | null
+//   registrar({ pedidoId, numeroOperacion, estado }) -> pago | null | SIN_IMPORTE
 //     Transacción con el pedido bloqueado. Devuelve null si el pedido NO está 'pendiente_pago'
-//     (ya pagado o cancelado). Si estado = 'aceptado', el pedido pasa a 'pagado'.
+//     (ya pagado o cancelado). El importe se calcula aquí, dentro de la transacción: la suma de las
+//     solicitudes del pedido que NO están rechazadas. Si no queda ninguna, devuelve SIN_IMPORTE y no
+//     registra nada. Si estado = 'aceptado', el pedido pasa a 'pagado'.
 //   buscarPorId(id) -> { id, pedido_id, numero_operacion, importe, fecha, estado, pedido_estado } | null
 const bd = require('./conexion');
 
@@ -10,12 +12,19 @@ const SELECT = `
   SELECT p.id, p.pedido_id, p.numero_operacion, p.importe, p.fecha, p.estado, pe.estado AS pedido_estado
   FROM pago p JOIN pedido pe ON pe.id = p.pedido_id`;
 
-async function registrar({ pedidoId, importe, numeroOperacion, estado }) {
+const SIN_IMPORTE = 'sin_importe';
+
+async function registrar({ pedidoId, numeroOperacion, estado }) {
   const con = await bd.getConnection();
   try {
     await con.beginTransaction();
     const [pe] = await con.query('SELECT estado FROM pedido WHERE id = ? FOR UPDATE', [pedidoId]);
     if (!pe[0] || pe[0].estado !== 'pendiente_pago') { await con.rollback(); return null; }
+    // Las líneas también se bloquean: un rechazo a la vez espera a que termine el pago
+    const [lineas] = await con.query(
+      "SELECT importe FROM solicitud WHERE pedido_id = ? AND estado <> 'rechazada' FOR UPDATE", [pedidoId]);
+    if (!lineas.length) { await con.rollback(); return SIN_IMPORTE; }
+    const importe = lineas.reduce((suma, l) => suma + Number(l.importe), 0).toFixed(2);
     const [r] = await con.query(
       'INSERT INTO pago (pedido_id, numero_operacion, importe, estado) VALUES (?, ?, ?, ?)',
       [pedidoId, numeroOperacion, importe, estado]);
@@ -55,4 +64,4 @@ async function historico({ estado, texto, desde, hasta, limite, offset }) {
      ${DESDE} WHERE ${where}`, params);
   return { filas, total: t[0].n, suma: Number(t[0].suma).toFixed(2) };
 }
-module.exports = { registrar, buscarPorId, historico };
+module.exports = { registrar, buscarPorId, historico, SIN_IMPORTE };

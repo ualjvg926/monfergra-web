@@ -315,6 +315,24 @@ async function documentosYCorreo() {
     && await adm.estado('PATCH', '/admin/solicitudes/abc/completar') === 404);
   ok('solo el administrador cambia estados', await v.estado('PATCH', `/admin/solicitudes/${rechazable.id}/rechazar`) === 401);
 
+  // Pagar después de un rechazo: solo se cobra y se justifica lo no rechazado
+  const conceptoDe = (s) => (s.tipo_solicitud === 'presupuesto' ? 'Reserva de visita técnica' : 'Reserva de socorrista');
+  const queda = (await filas('SELECT importe FROM solicitud WHERE id = ?', [completable.id]))[0].importe;
+  ok('el total del pedido ya no cuenta la solicitud rechazada', (await v.pedir('GET', `/pedidos/${p2}`))[1].data?.total === queda);
+  [e, r] = await pagar(v, p2);
+  ok('el pago cobra solo la solicitud no rechazada', e === 201 && r.data.estado === 'aceptado' && r.data.importe === queda, r);
+  const textoP2 = textoDelPdf((await v.pedir('GET', `/pedidos/${p2}/factura`))[1]);
+  ok('el justificante no lista la rechazada y su total es lo cobrado',
+    textoP2.includes(conceptoDe(completable)) && !textoP2.includes(conceptoDe(rechazable))
+    && textoP2.includes(`Total: ${Number(queda).toFixed(2).replace('.', ',')} €`), textoP2);
+  const p3 = (await pedidoDe(v)).pedido_id;
+  const [sola] = (await pendientes(adm)).filter((f) => f.pedido_id === p3);
+  await adm.pedir('PATCH', `/admin/solicitudes/${sola.id}/rechazar`);
+  [e, r] = await pagar(v, p3);
+  ok('un pedido con todo rechazado no se puede pagar: 409 y sin pago',
+    e === 409 && /nada que pagar/.test(r.error) && await n('SELECT COUNT(*) FROM pago WHERE pedido_id = ?', [p3]) === 0
+    && (await v.pedir('GET', `/pedidos/${p3}`))[1].data?.total === '0.00', r);
+
   // Contacto: aviso interno
   const antes = correos().length;
   ok('el formulario de contacto avisa al equipo', await nuevo().estado('POST', '/contacto', { nombre: 'Eva', contacto: 'e@b.es', mensaje: 'Hola' }) === 201);
