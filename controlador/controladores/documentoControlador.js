@@ -38,9 +38,11 @@ const FIRMA = '\nUn saludo,\nMONFERGRA S.L.\n';
 // Devuelve null si el pedido no tiene un pago aceptado.
 function emitirFactura(pedidoId) {
   return una(`factura:${pedidoId}`, async () => {
-    const datos = await pedidos.datosParaDocumento(pedidoId);
-    const pago = datos?.pagos.find((p) => p.estado === 'aceptado');
+    const completos = await pedidos.datosParaDocumento(pedidoId);
+    const pago = completos?.pagos.find((p) => p.estado === 'aceptado');
     if (!pago) return null;
+    // El justificante y los avisos solo llevan lo cobrado: las solicitudes rechazadas no se pagan
+    const datos = { ...completos, solicitudes: completos.solicitudes.filter((s) => s.estado !== 'rechazada') };
     const r = await emitir({
       tipo: 'factura', origen: { pedidoId },
       maquetar: (d) => maqueta.justificante({

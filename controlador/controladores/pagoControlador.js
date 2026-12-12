@@ -29,9 +29,11 @@ exports.crear = async (req, res) => {
       return invalido(res, { resultado: 'El resultado debe ser aceptado o rechazado.' });
 
     const { estado, numeroOperacion } = cobrar(resultado);
-    // El importe sale siempre del pedido guardado, nunca de la petición
-    const pago = await pagos.registrar({ pedidoId, importe: pedido.total, numeroOperacion, estado });
+    // El importe lo calcula el modelo con las solicitudes no rechazadas, nunca sale de la petición
+    const pago = await pagos.registrar({ pedidoId, numeroOperacion, estado });
     if (!pago) return fallo(res, 'Este pedido ya no admite pagos', 409);
+    if (pago === pagos.SIN_IMPORTE)
+      return fallo(res, 'No queda nada que pagar: todas las solicitudes del pedido están rechazadas', 409);
     if (pago.estado !== 'aceptado') return exito(res, pago, 201);
     // Pago aceptado: factura en PDF y correo al cliente. Si eso falla, el pago ya está hecho y no se deshace;
     // la factura se emite entonces al pedirla (GET /api/pedidos/:id/factura).
