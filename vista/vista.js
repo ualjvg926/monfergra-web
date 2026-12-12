@@ -104,6 +104,7 @@ for (const form of forms) {
     request.set('servicio', form.dataset.servicio);
     const boton = form.querySelector('button');
     if (boton.disabled) return;
+    const conFoco = document.activeElement === boton; // como en panel.js: desactivarlo le quita el foco
     boton.disabled = true;
     let aviso = form.querySelector('[role=status]');
     if (!aviso) {
@@ -125,7 +126,10 @@ for (const form of forms) {
       // Foco en el primer campo inválido en el orden del formulario (solo si existe y es visible)
       [...form.querySelectorAll('[aria-invalid=true]')].find(campo => campo.offsetParent)?.focus();
       return;
-    } finally { boton.disabled = false; }
+    } finally {
+      boton.disabled = false;
+      if (conFoco && document.activeElement === document.body) boton.focus(); // error sin campo (403, 429…): el foco no se pierde
+    }
     form.reset();
     drawCart();
     location.hash = 'carrito';

@@ -62,6 +62,7 @@ function prepararFormulario(id, enviar) {
     if (errores.length) return errores[0].focus();
     const boton = form.querySelector('button');
     if (boton.disabled) return;
+    const conFoco = document.activeElement === boton; // como en panel.js: desactivarlo le quita el foco
     boton.disabled = true;
     estado.textContent = '';
     try {
@@ -73,7 +74,10 @@ function prepararFormulario(id, enviar) {
         if (form.elements[nombre]) marcar(form.elements[nombre], mensaje);
       }
       form.querySelector('[aria-invalid=true]')?.focus();
-    } finally { boton.disabled = false; }
+    } finally {
+      boton.disabled = false;
+      if (conFoco && document.activeElement === document.body) boton.focus(); // error sin campo (403, 429…): el foco no se pierde
+    }
   };
 }
 
