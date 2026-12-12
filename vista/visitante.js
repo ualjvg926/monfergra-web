@@ -4,9 +4,25 @@ const PASOS = [['carrito', 'Carrito'], ['confirmacion', 'Tus datos'], ['pago', '
 const SOLICITUD = { 'Obras y mantenimiento': '#solicitud-obras', Piscinas: '#presupuesto', Socorrismo: '#solicitud-socorrismo' };
 let resultado = null; // último intento de pago
 
+// Importes del servidor: decimal de MariaDB como texto («50.00») o número, sin negativos y dentro de DECIMAL(8,2).
+// Devuelve céntimos enteros o null: así null o '' no pasan por cero y las sumas no arrastran errores de coma flotante.
+const centimos = valor => (typeof valor === 'number' || typeof valor === 'string') && /^\d{1,6}(\.\d{1,2})?$/.test(valor)
+  ? Math.round(valor * 100) : null;
+// Única condición para mostrar el desglose y dejar pagar: lo que se cobra es válido y suma exactamente el total.
+function cuadra(cobradas, total) {
+  const importes = cobradas.map(s => centimos(s.importe));
+  const suma = importes.reduce((a, b) => a + b, 0);
+  return !importes.includes(null) && centimos(total) === suma && (!cobradas.length || suma > 0);
+}
+
 // El pedido sin pagar se recuerda en la pestaña para poder reintentar tras recargar.
 function leerPedido() {
-  try { return JSON.parse(sessionStorage.getItem('monfergra-pedido')); } catch { return null; }
+  try {
+    const pedido = JSON.parse(sessionStorage.getItem('monfergra-pedido'));
+    // Un desglose guardado que no cuadre se descarta: se vuelve a pedir al servidor antes de dejar pagar.
+    if (pedido?.solicitudes && !(pedido.solicitudes.length && cuadra(pedido.solicitudes, pedido.total))) delete pedido.solicitudes;
+    return pedido;
+  } catch { return null; }
 }
 function guardarPedido(pedido) {
   if (pedido) sessionStorage.setItem('monfergra-pedido', JSON.stringify(pedido));
@@ -118,14 +134,14 @@ async function cargarDesglose(id) {
   try {
     const guardado = await recurso('pedidos/' + id);
     const solicitudes = guardado?.solicitudes;
-    if (guardado?.id !== id || typeof guardado.estado !== 'string' || !Array.isArray(solicitudes) || !solicitudes.length
-      || solicitudes.some(s => !Number.isInteger(s.id) || !s.servicio || !(Number(s.importe) >= 0) || typeof s.estado !== 'string')) {
+    if (guardado?.id !== id || !['pendiente_pago', 'pagado', 'cancelado'].includes(guardado.estado)
+      || !Array.isArray(solicitudes) || !solicitudes.length
+      || solicitudes.some(s => !Number.isInteger(s?.id) || !s.servicio || centimos(s.importe) === null || typeof s.estado !== 'string')) {
       throw new Error('El servidor ha devuelto una respuesta inesperada.');
     }
     // Se cobra solo lo no rechazado (C1): el total del servidor debe coincidir con esas líneas.
     const cobradas = solicitudes.filter(s => s.estado !== 'rechazada');
-    const suma = cobradas.reduce((total, s) => total + Number(s.importe), 0);
-    if (Math.abs(suma - Number(guardado.total)) > 0.005 || (cobradas.length && !(suma > 0))) {
+    if (!cuadra(cobradas, guardado.total)) {
       throw new Error('El servidor ha devuelto una respuesta inesperada.');
     }
     const actual = leerPedido();
@@ -162,8 +178,12 @@ function pintarPago(pedido) {
   for (const boton of [seleccion('#aprobar'), seleccion('#rechazar')]) boton.disabled = Boolean(pedido) && !completo;
   seleccion('#reintentar-desglose').hidden = completo || !desglose?.error;
   if (!pedido) return seleccion('#aviso-pedido').textContent = '';
-  seleccion('#total-pago').textContent = (completo ? 'Total a pagar: ' : 'Total confirmado del pedido nº ' + pedido.id + ': ') + euros(pedido.total);
-  const cambio = pedido.totalCarrito && Number(pedido.totalCarrito) !== Number(pedido.total);
+  // El total confirmado al crear el pedido solo se enseña si es un importe válido; para pagar hace falta además el desglose.
+  const confirmado = centimos(pedido.total);
+  seleccion('#total-pago').textContent = completo ? 'Total a pagar: ' + euros(pedido.total)
+    : confirmado === null ? 'Pedido nº ' + pedido.id + ': importe sin confirmar' : 'Total confirmado del pedido nº ' + pedido.id + ': ' + euros(pedido.total);
+  const enCarrito = centimos(pedido.totalCarrito);
+  const cambio = enCarrito !== null && enCarrito !== confirmado;
   seleccion('#aviso-pedido').textContent = !completo
     ? desglose?.error || 'Consultando el desglose del pedido nº ' + pedido.id + '…'
     : pedido.rechazadas ? (pedido.rechazadas === 1 ? 'MONFERGRA ha rechazado una solicitud del pedido y no se cobra.'

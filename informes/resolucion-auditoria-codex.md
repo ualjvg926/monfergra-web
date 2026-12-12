@@ -374,3 +374,69 @@ En la base: **un solo pago aceptado por pedido** (11 pedidos pagados, ningún du
 - Incidencia durante las pruebas: el servidor de pruebas guardó PDF y correos en `controlador/subidas/` (fuera de git) con números posteriores a los de la base real. Se borraron los 30 archivos creados entre las 13:14 y las 13:27, para que el servidor real no los reutilice. En la fase anterior, al quitar un worktree temporal se vació `controlador/node_modules` (un enlace); se restauró con `npm ci`.
 
 **Estado final:** R-01 **resuelto**. C1 **integrado y probado en la vista, pero no cerrado**: dependen de Marcos C1-a y C1-b.
+
+## 8.4A.2 · Validación del detalle del pedido (12/12/2026)
+
+Origen: P1 nuevo de la [verificación independiente de R-01](verificacion-final-r01.md). Trabajo de Claude Code a petición de Juan. Rama `vista-correcciones-finales`, partiendo de `556838a`; `git fetch` sin cambios (`origin/main` en `f04b7d6`), sin merge ni push.
+
+### Causa raíz
+
+`cargarDesglose` comparaba con `Math.abs(suma - Number(guardado.total)) > 0.005`. Si el total faltaba o no era numérico, `Number()` daba `NaN` y toda comparación con `NaN` es falsa: el desglose se daba por bueno, se mostraba «Total a pagar: NaN €» y se podía pagar. `null` y `""` solo se bloqueaban porque `Number()` los convierte en 0, que no coincidía con la suma. **Reproducido antes de corregir** en Edge: sin `total`, «NaN €», botones activos, un `POST /api/pagos` y el pedido pasó a «pagado».
+
+### Corrección (`vista/visitante.js`)
+
+| Líneas | Cambio |
+| --- | --- |
+| 7-10 | `centimos()`: admite cadena o número con el formato decimal del contrato, sin signo, hasta `999999.99` (`DECIMAL(8,2)`); devuelve céntimos enteros o `null`. |
+| 11-16 | `cuadra()`: todo lo cobrado es válido y suma **exactamente** el total (en céntimos). |
+| 18-26 | `leerPedido()` descarta un desglose guardado que no cuadre y obliga a pedirlo de nuevo. |
+| 137-146 | El detalle exige identidad, estado de pedido conocido (`pendiente_pago`, `pagado`, `cancelado`), importes válidos en cada línea y `cuadra()`. Un estado desconocido ya no borra la referencia. |
+| 181-186 | El total confirmado solo se enseña si es válido (si no, «Pedido nº N: importe sin confirmar»); el aviso del carrito tampoco usa importes no válidos. |
+
+Con datos inválidos se conserva la referencia, no hay desglose ni botones de pago activos, se ofrece «Reintentar», y el total confirmado al crear el pedido (si era válido) se muestra rotulado como «Total confirmado», sin autorizar el pago. `resolverPago` ya impedía pagar sin desglose. No se tocaron `controlador/`, `modelo/` ni `sistemas/`.
+
+### Pruebas de aceptación
+
+Node 24.22.3 por ruta absoluta, sin parches ni `NODE_OPTIONS`; Edge con Playwright a 375 px; copia aislada del proyecto sin `.env` ni `subidas`, `node_modules` copiado (sin enlaces), MariaDB propia en otro puerto y carpeta de subidas temporal. Pedidos creados con el carrito y el formulario reales; las variantes del detalle se inyectan en la respuesta HTTP 200. En cada caso inválido se comprueban además la ausencia de `NaN`, `Infinity` y `undefined` y que, **reactivando los botones a la fuerza y pulsándolos, no sale ningún `POST /api/pagos`**.
+
+| Nº | Caso | Resultado |
+| --- | --- | --- |
+| 1 | Total como cadena decimal (`"50.00"`) | ✓ «Total a pagar: 50,00 €», pago habilitado |
+| 2 | Total como número (`50`) | ✓ Igual que 1 |
+| 3 | Total ausente | ✓ Bloqueado, sin POST |
+| 4 | Total `null` | ✓ Bloqueado, sin POST |
+| 5 | Total `""` | ✓ Bloqueado, sin POST |
+| 6 | Total no numérico; además `true`, `["50.00"]`, `{}`, `" 50.00"`, `"5e1"`, `"0x32"`, `"50,00"`, `"50.001"` | ✓ 9 variantes bloqueadas |
+| 7 | Total negativo | ✓ Bloqueado |
+| 8 | Fuera de rango (`1000000.00`), `1e999` (Infinity) y cuerpo con `NaN` (JSON no válido) | ✓ 3 variantes bloqueadas |
+| 9 | Importe de línea `null`, `""`, `"abc"`, `"-1.00"`, `true`, fuera de rango, ausente, y `null` con total 0 | ✓ 8 variantes bloqueadas |
+| 10 | Suma distinta del total; diferencia de un céntimo | ✓ Ambos bloqueados |
+| 11 | Varias líneas; decimales 0,10 + 0,20 + 0,30 = 0,60 | ✓ Desglose y total correctos |
+| 12 | Una solicitud rechazada | ✓ 2 líneas, «100,00 €» |
+| 13 | Todas rechazadas, total `0.00` | ✓ Vuelve al carrito con «no hay nada que pagar»; con total `null` se trata como inválido |
+| 14 | Recarga mientras sigue inválida | ✓ Bloqueado, referencia conservada |
+| 15 | «Reintentar» con respuesta válida | ✓ Desglose recuperado |
+| 16 | Pago tras recuperar | ✓ Un POST, un pago aceptado de 50,00 € en la base |
+
+Extras correctos: otro `id`, estado de pedido desconocido, total confirmado guardado inválido, desglose guardado corrupto y ningún pago en la base para los pedidos probados con datos inválidos.
+
+### Regresiones, accesibilidad y pruebas automáticas
+
+- Error 503 en el detalle: bloqueado con «Reintentar» y total confirmado. ✓
+- Pago rechazado y reintento: en la base, `rechazado` y después `aceptado`. ✓
+- Respuesta tardía del pago de un pedido anterior (R-01): el pedido nuevo no cambia. ✓
+- Modo demostración (sin API): pago simulado correcto. ✓
+- axe-core 4.14.1 (WCAG 2.0-2.2 A/AA y buenas prácticas) en el estado de detalle inválido y en el 503: **0 violaciones, 0 incompletas**. Descargado con autorización de Juan a una carpeta temporal.
+- Batería del navegador: **48/48**.
+- `node --check vista/visitante.js` correcto. `pruebas/todas.js`, después del navegador y sin modificar: **351/351**.
+- `controlador/subidas/` habitual: los 56 archivos, sin cambios.
+
+### Limitaciones y estado
+
+- Las respuestas inválidas son inyectadas: el controlador actual devuelve siempre un decimal válido.
+- Alcance limitado al detalle del pedido. El importe de la respuesta de `POST /api/pagos` y el de `POST /api/pedidos` en la demostración no cambian de tratamiento.
+- Un pedido cuya suma supere `999999.99` queda bloqueado; tampoco cabe en `pago.importe`.
+- Sin lector de pantalla. El guion de navegador es temporal y no forma parte del repositorio.
+- A 375 px el aviso de cookies sin cerrar tapa «Volver a intentarlo» al pulsar justo donde queda; se cierra con «Entendido». No se ha cambiado.
+
+**Estado del P1 de validación del total: resuelto en la vista** (no reproducible). **C1-a y C1-b siguen abiertos**, pendientes de Marcos. No se inicia la 8.4B.
