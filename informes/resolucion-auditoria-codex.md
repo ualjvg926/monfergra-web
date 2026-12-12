@@ -9,6 +9,7 @@ Auditoría de origen: [`auditoria-codex-final.md`](auditoria-codex-final.md) (HE
 | 8.2 | A-02, A-09 | **Resueltos** (11/12/2026), commit local «Vista: alinea las validaciones y representa correctamente el estado del pago» |
 | 8.3 | A-03, A-08 | **Resueltos** (12/12/2026), commit local «Vista: mejora la exactitud de los históricos y el acceso a documentos» |
 | 8.4A.1 | R-01 (P1) y C1/R-02 (P1, dependencia) de la [reauditoría](reauditoria-codex-final.md) | **R-01 resuelto** (12/12/2026). **C1 integrado en la vista, no cerrado**: quedan dos problemas del controlador para Marcos (C1-a y C1-b) |
+| 8.4A.3 | P1 de la [verificación de importes](verificacion-final-importes.md): pedido válido de 0,00 € bloqueado | **Resuelto en la vista** (12/12/2026) |
 | 8.4 | A-04 … A-07, A-10 … A-13 | Pendientes |
 
 ## 8.1 · A-01 · El pago recupera importes antiguos cuando no puede leer el pedido
@@ -440,3 +441,58 @@ Extras correctos: otro `id`, estado de pedido desconocido, total confirmado guar
 - A 375 px el aviso de cookies sin cerrar tapa «Volver a intentarlo» al pulsar justo donde queda; se cierra con «Entendido». No se ha cambiado.
 
 **Estado del P1 de validación del total: resuelto en la vista** (no reproducible). **C1-a y C1-b siguen abiertos**, pendientes de Marcos. No se inicia la 8.4B.
+
+## 8.4A.3 · Pedidos válidos de importe cero (12/12/2026)
+
+Origen: P1 de la [verificación independiente de importes](verificacion-final-importes.md). Trabajo de Claude Code a petición de Juan. Rama `vista-correcciones-finales`; `git fetch` sin cambios remotos que integrar, sin merge ni push.
+
+### Causa raíz
+
+`cuadra()`, en `vista/visitante.js`, exigía `suma > 0` cuando quedaba alguna línea cobrable. Con una oferta del 100 % el servidor devuelve `total "0.00"` y líneas `"0.00"`: la suma coincidía, pero la vista lo trataba como respuesta inesperada, ocultaba el desglose y bloqueaba el pago. El reintento volvía al mismo punto. La condición confundía «importe cero» con «nada que pagar».
+
+**Reproducido antes de corregir** (Node 24.22.3, Edge 159): `GET /api/pedidos/:id` devolvió `pendiente_pago`, total `"0.00"`; la pasarela quedó bloqueada; el `POST /api/pagos` enviado directamente respondió **201**, `aceptado`, `0.00`, con `factura_url`.
+
+### Corrección
+
+Se elimina el requisito `suma > 0`. Se mantiene todo lo demás de `ce4c42d`: importes válidos en céntimos enteros, identidad y estado del pedido, y suma exacta de las líneas cobradas igual al total. No se tocaron `controlador/`, `modelo/` ni `sistemas/`.
+
+| Situación | Criterio | Vista |
+| --- | --- | --- |
+| A. Líneas cobrables, total mayor que 0 | Desglose válido | Se puede pagar |
+| B. Líneas cobrables, total 0,00 € | Desglose válido (pedido gratuito) | Se puede completar con el mismo flujo simulado: el controlador registra un pago de `0.00` y emite la factura |
+| C. Ninguna línea cobrable (todas rechazadas) | Desglose válido, lista cobrable vacía | Vuelve al carrito, «no hay nada que pagar», sin pago |
+| D. Detalle inválido, incompleto o incoherente | Falla la validación | Conserva la referencia, ofrece reintento, sin pago |
+
+La diferencia entre B y C es el número de líneas no rechazadas, no el importe. No se ha creado ningún comportamiento ni texto propio para pedidos gratuitos: la pasarela muestra «Total a pagar: 0,00 €» y «Simulación sin cargo».
+
+### Pruebas
+
+Copia aislada del proyecto (`git archive`, sin `.env` ni `subidas`; dependencias copiadas, sin junctions), MariaDB temporal en otro puerto, carpeta de subidas, PDF y correo temporal, Node 24.22.3 oficial (SHA-256 verificado; descarga autorizada por Juan) sin parches ni `NODE_OPTIONS`, Edge 159 con Playwright a 375 px. Pedidos, ofertas, rechazos y pagos por la API y los formularios reales; las variantes inválidas y los 503 se inyectan.
+
+| Nº | Caso | Resultado |
+| --- | --- | --- |
+| 1 | Pedido normal de 50 € | ✓ Un pago de 50,00 €, justificante con 50,00 |
+| 2 | Oferta del 100 % | ✓ Total 0,00 €, pago habilitado |
+| 3 | Tres solicitudes gratuitas | ✓ Tres líneas, un pago aceptado de 0,00 € |
+| 4 | Gratuita más otra de 50 € | ✓ Total y pago de 50,00 €; justificante con ambas |
+| 5 | Gratuita más rechazada | ✓ Solo la gratuita, aviso de rechazo, pago de 0,00 €; el justificante no incluye la rechazada |
+| 6 | Total 0 con todo rechazado | ✓ Vuelve al carrito, sin pago ni referencia |
+| 7 | Total ausente, `null`, vacío, texto, `-0.00`, `false`; línea sin importe o `null`; sin líneas | ✓ Bloqueados, sin POST aun reactivando los botones |
+| 8 | Total distinto del desglose (tres variantes) y desglose guardado incoherente | ✓ Bloqueados; se recuperan con la respuesta real |
+| 9 | Recarga del pedido gratuito pendiente, con y sin desglose guardado | ✓ Sigue pagable |
+| 10 | Finalización | ✓ «Pago aceptado», pedido `pagado`, un pago `aceptado` de `0.00` |
+| 11 | Justificante | ✓ PDF con 0,00 € y sin 50,00; una sola factura registrada |
+| 12 | Doble envío del formulario y doble pulsación de pago | ✓ Un pedido y un POST de pago |
+| 13 | 503 en el detalle (con recarga) y en el pago | ✓ Bloqueo o aviso, sin registrar nada; recuperación y pago correctos |
+| 14 | Demostración (sin API) | ✓ Importe «Pendiente de confirmar», cero POST. La demostración no calcula ofertas, así que no genera pedidos gratuitos |
+
+Regresiones: **A-01** (45 € en carrito, oferta retirada, 503, recarga y pago de 50,00 €), **R-01** (respuesta tardía del pedido gratuito sin alterar el nuevo de 50 €) y **A-09** (rechazo, indicador y reintento) ✓. El bloqueo ante importes inválidos queda cubierto por 7 y 8. Batería de navegador: **51/51**. Después, `pruebas/todas.js`: **351/351**, salida 0. `controlador/subidas/` habitual: sin cambios (mismos SHA-256).
+
+### Limitaciones y dependencias
+
+- Las respuestas inválidas y los 503 son inyectados. Sin axe-core ni lector de pantalla: no cambia el marcado.
+- No se revisó la entrega de correos.
+- El guion de navegador es temporal y no forma parte del repositorio.
+- **C1-a y C1-b siguen abiertos**, pendientes de Marcos. Datos de empresa, precios, SMTP y hosting siguen como estaban.
+
+**Estado del P1 de 0,00 €: resuelto en la vista.** No se inicia otra fase.

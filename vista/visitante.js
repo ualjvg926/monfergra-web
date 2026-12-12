@@ -9,10 +9,11 @@ let resultado = null; // último intento de pago
 const centimos = valor => (typeof valor === 'number' || typeof valor === 'string') && /^\d{1,6}(\.\d{1,2})?$/.test(valor)
   ? Math.round(valor * 100) : null;
 // Única condición para mostrar el desglose y dejar pagar: lo que se cobra es válido y suma exactamente el total.
+// Un total de 0,00 es válido (oferta del 100 %); «nada que pagar» es no tener líneas cobradas, no sumar cero.
 function cuadra(cobradas, total) {
   const importes = cobradas.map(s => centimos(s.importe));
   const suma = importes.reduce((a, b) => a + b, 0);
-  return !importes.includes(null) && centimos(total) === suma && (!cobradas.length || suma > 0);
+  return !importes.includes(null) && centimos(total) === suma;
 }
 
 // El pedido sin pagar se recuerda en la pestaña para poder reintentar tras recargar.

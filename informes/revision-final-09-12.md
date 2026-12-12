@@ -458,3 +458,9 @@ Pruebas A–L superadas con servidor y MariaDB locales y datos ficticios, con un
 ## 24. Fase 8.4A.2 · Validación del detalle del pedido (12/12/2026, rama `vista-correcciones-finales`)
 **P1.** Un detalle HTTP 200 sin total válido mostraba «NaN €» y dejaba pagar (hallazgo de [`verificacion-final-r01.md`](verificacion-final-r01.md)). Causa: `Number(total)` daba `NaN` y la comparación de importes resultaba falsa. Ahora `vista/visitante.js` valida los importes en un solo sitio, compara en céntimos enteros, exige un estado de pedido conocido y descarta un desglose guardado que no cuadre. Con datos inválidos conserva el pedido, bloquea el pago y ofrece «Reintentar». **Resuelto.**
 **Pruebas.** 16 casos de aceptación y regresiones (503, rechazo y reintento, respuesta tardía, demostración): 48/48 en Edge; sin POST de pago con datos inválidos. axe-core 4.14.1: 0 violaciones en los estados de error. `npm test` con Node 24.22.3: **351/351**. **C1-a y C1-b** siguen abiertos (Marcos). Detalle y limitaciones: [`resolucion-auditoria-codex.md`](resolucion-auditoria-codex.md), sección 8.4A.2. No se inicia la 8.4B.
+
+## 25. Fase 8.4A.3 · Pedidos válidos de importe cero (12/12/2026, rama `vista-correcciones-finales`)
+
+**P1.** Una oferta del 100 % genera un pedido de 0,00 € que el controlador admite y la vista bloqueaba (hallazgo de [`verificacion-final-importes.md`](verificacion-final-importes.md)). Causa: `cuadra()` exigía una suma mayor que cero. Se elimina solo ese requisito: «nada que pagar» es no tener líneas sin rechazar, no sumar cero. Los detalles inválidos o incoherentes siguen bloqueados. **Resuelto en la vista.**
+
+**Pruebas.** 14 casos de aceptación y regresiones de A-01, R-01 y A-09: 51/51 en Edge 159 con Node 24.22.3 y MariaDB aislada. `npm test`: **351/351**. La demostración no calcula ofertas. **C1-a y C1-b** siguen abiertos (Marcos). Detalle y limitaciones: [`resolucion-auditoria-codex.md`](resolucion-auditoria-codex.md), sección 8.4A.3.

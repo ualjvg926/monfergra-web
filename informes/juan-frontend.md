@@ -113,3 +113,10 @@ Con ayuda de Claude Code, a petición mía. La verificación independiente encon
 Comprobado con una copia aislada del proyecto, una MariaDB temporal (borrada al terminar), datos ficticios y Edge automatizado: 16 casos de aceptación y las regresiones de 503, pago rechazado, respuesta tardía y demostración (48/48); axe sin violaciones en los estados de error; `npm test` con Node 24.22.3: 351/351. Mi aportación fue encargar la fase y autorizar la descarga de axe-core; el análisis, el código y las pruebas los hizo la herramienta. Detalle en [resolucion-auditoria-codex.md](resolucion-auditoria-codex.md), sección 8.4A.2.
 
 Pendiente (Marcos, sin cambios): C1-a y C1-b.
+
+## 12 de diciembre de 2026 — Pedidos gratuitos de 0,00 € (fase 8.4A.3)
+Con ayuda de Claude Code, a petición mía. La verificación independiente encontró que, con una oferta del 100 %, el pedido quedaba en 0,00 €, el servidor lo admitía y la pasarela no dejaba terminarlo. Causa: la vista exigía que la suma fuera mayor que cero. Se ha quitado ese requisito; ahora un pedido gratuito se completa como cualquier otro (pago simulado de 0,00 € y justificante). Si todas las solicitudes están rechazadas no hay nada que pagar, y un detalle inválido o que no cuadre sigue bloqueado con reintento. Archivo: `vista/visitante.js`.
+
+Comprobado con una copia aislada, una MariaDB temporal y datos ficticios, en Edge automatizado: 14 casos de aceptación y las regresiones A-01, R-01 y A-09 (51/51); `npm test` con Node 24.22.3: 351/351. Mi aportación fue encargar la fase y autorizar la descarga de Node; el análisis, el código y las pruebas los hizo la herramienta. Detalle y limitaciones en [resolucion-auditoria-codex.md](resolucion-auditoria-codex.md), sección 8.4A.3.
+
+Pendiente (Marcos, sin cambios): C1-a y C1-b.
