@@ -118,8 +118,14 @@ async function cargarDesglose(id) {
   try {
     const guardado = await recurso('pedidos/' + id);
     const solicitudes = guardado?.solicitudes;
-    if (guardado?.id !== id || typeof guardado.estado !== 'string' || !Array.isArray(solicitudes) || !solicitudes.length || !(Number(guardado.total) > 0)
-      || solicitudes.some(s => !Number.isInteger(s.id) || !s.servicio || !(Number(s.importe) >= 0))) {
+    if (guardado?.id !== id || typeof guardado.estado !== 'string' || !Array.isArray(solicitudes) || !solicitudes.length
+      || solicitudes.some(s => !Number.isInteger(s.id) || !s.servicio || !(Number(s.importe) >= 0) || typeof s.estado !== 'string')) {
+      throw new Error('El servidor ha devuelto una respuesta inesperada.');
+    }
+    // Se cobra solo lo no rechazado (C1): el total del servidor debe coincidir con esas líneas.
+    const cobradas = solicitudes.filter(s => s.estado !== 'rechazada');
+    const suma = cobradas.reduce((total, s) => total + Number(s.importe), 0);
+    if (Math.abs(suma - Number(guardado.total)) > 0.005 || (cobradas.length && !(suma > 0))) {
       throw new Error('El servidor ha devuelto una respuesta inesperada.');
     }
     const actual = leerPedido();
@@ -127,8 +133,12 @@ async function cargarDesglose(id) {
     if (guardado.estado !== 'pendiente_pago') {
       guardarPedido(null);
       aviso = 'El pedido nº ' + id + ' ya no está pendiente de pago (' + guardado.estado.replace('_', ' ') + '). Si tienes dudas, contacta con MONFERGRA.';
+    } else if (!cobradas.length) {
+      guardarPedido(null);
+      aviso = 'MONFERGRA ha rechazado todas las solicitudes del pedido nº ' + id + ': no hay nada que pagar. Si tienes dudas, contacta con MONFERGRA.';
     } else {
-      guardarPedido({ id, total: guardado.total, totalCarrito: actual.totalCarrito, solicitudes: solicitudes.map(({ id, servicio, importe }) => ({ id, servicio, importe })) });
+      guardarPedido({ id, total: guardado.total, totalCarrito: actual.totalCarrito, rechazadas: solicitudes.length - cobradas.length,
+        solicitudes: cobradas.map(({ id, servicio, importe }) => ({ id, servicio, importe })) });
     }
     desglose = null;
   } catch (error) {
@@ -156,7 +166,9 @@ function pintarPago(pedido) {
   const cambio = pedido.totalCarrito && Number(pedido.totalCarrito) !== Number(pedido.total);
   seleccion('#aviso-pedido').textContent = !completo
     ? desglose?.error || 'Consultando el desglose del pedido nº ' + pedido.id + '…'
-    : cambio ? 'Importe confirmado: ' + euros(pedido.total) + '. En el carrito figuraban ' + euros(pedido.totalCarrito) +
+    : pedido.rechazadas ? (pedido.rechazadas === 1 ? 'MONFERGRA ha rechazado una solicitud del pedido y no se cobra.'
+      : 'MONFERGRA ha rechazado ' + pedido.rechazadas + ' solicitudes del pedido y no se cobran.') + ' El desglose y el total solo incluyen las demás.'
+    : cambio ?'Importe confirmado: ' + euros(pedido.total) + '. En el carrito figuraban ' + euros(pedido.totalCarrito) +
       ': al confirmar se aplican las ofertas vigentes y las solicitudes que había entonces en el carrito. Revisa el desglose; se cobrará el importe confirmado.' : '';
 }
 
@@ -224,7 +236,11 @@ async function revisarPedido() {
 
 function mostrarResultado() {
   const ok = resultado.aprobado;
-  seleccion('#resultado-texto').textContent = ok ? 'Pago correcto (simulado, sin cargo real).' : 'El pago no se ha realizado. Puedes volver a intentarlo.';
+  const distinto = resultado.servidor && Number(resultado.importe) !== Number(resultado.importeMostrado);
+  seleccion('#resultado-texto').textContent = (ok ? 'Pago correcto (simulado, sin cargo real).' : 'El pago no se ha realizado. Puedes volver a intentarlo.') +
+    (distinto ? ' Atención: el servidor ha registrado ' + euros(resultado.importe) + ' y no los ' + euros(resultado.importeMostrado) +
+      ' que se mostraban, porque el pedido cambió mientras pagabas (por ejemplo, MONFERGRA rechazó una solicitud). ' +
+      (ok ? 'El justificante recoge lo cobrado.' : 'Revisa el desglose actualizado antes de reintentar.') + ' Si tienes dudas, contacta con MONFERGRA.' : '');
   seleccion('#resultado-datos').replaceChildren(...[
     ['Número de operación', resultado.operacion],
     ['Importe', resultado.importe === null ? 'Pendiente de confirmar' : euros(resultado.importe)],
@@ -270,16 +286,26 @@ async function resolverPago(exito) {
   for (const boton of botones) boton.disabled = true;
   estado.textContent = '';
   let servidor = false;
+  let pedidoId = null; // pedido al que pertenece este intento
+  // R-01: si al volver la respuesta la pestaña ya tiene otro pedido, este intento no toca su referencia, botones ni resultado;
+  // solo deja un aviso con el número del pedido anterior, delante de lo que ya mostrara la pasarela.
+  const ajeno = () => pedidoId !== null && leerPedido()?.id !== pedidoId;
+  const avisarAjeno = texto => { estado.textContent = texto + (estado.textContent && ' ' + estado.textContent); };
   try {
     servidor = await modoServidor;
     if (servidor) {
       const pedido = leerPedido();
       if (!pedido) return location.replace('#carrito');
       if (!pedido.solicitudes) return; // sin el desglose del servidor no se autoriza el pago (ver pintarPago)
+      pedidoId = pedido.id;
       const pago = await recurso('pagos', 'POST', { pedido_id: pedido.id, resultado: exito ? 'aceptado' : 'rechazado' });
+      if (ajeno()) return avisarAjeno('El pago del pedido nº ' + pedidoId + ' ha quedado ' + (pago.estado === 'aceptado' ? 'aceptado' : 'rechazado') + '.');
       resultado = { servidor: true, pedidoId: pedido.id, facturaUrl: /^\/api\/pedidos\/\d+\/factura$/.test(pago.factura_url) ? pago.factura_url : null, // solo la ruta propia que devuelve el servidor
-         aprobado: pago.estado === 'aceptado', lineas: lineasPedido(pedido), operacion: pago.numero_operacion, importe: pago.importe, fecha: pago.fecha };
+         aprobado: pago.estado === 'aceptado', lineas: lineasPedido(pedido), operacion: pago.numero_operacion, importe: pago.importe, fecha: pago.fecha,
+         importeMostrado: pedido.total };
       if (resultado.aprobado) guardarPedido(null);
+      // El servidor calcula el importe al pagar (C1): si no es el mostrado, el pedido cambió; antes de reintentar se vuelve a pedir el desglose
+      else if (Number(pago.importe) !== Number(pedido.total)) guardarPedido({ id: pedido.id, total: pedido.total, totalCarrito: pedido.totalCarrito });
     } else {
       if (!requests.length) return;
       resultado = { aprobado: exito, lineas: resumenPedido(), operacion: 'DEMO-' + Date.now(), importe: null, fecha: ahora() };
@@ -293,14 +319,16 @@ async function resolverPago(exito) {
     mostrarResultado();
     location.hash = 'resultado';
   } catch (error) {
+    if (ajeno()) return avisarAjeno('No se ha podido confirmar el pago del pedido nº ' + pedidoId + ': ' + error.message);
     estado.textContent = error.message;
     if ([404, 409].includes(error.codigo)) {
       guardarPedido(null);
-      estado.textContent = 'Este pedido ya no admite pagos desde aquí. Contacta con MONFERGRA.';
+      // 409 trae el motivo del servidor (ya pagado/cancelado o todas las solicitudes rechazadas)
+      estado.textContent = (error.codigo === 409 ? error.message + '.' : 'Este pedido ya no admite pagos desde aquí.') + ' Contacta con MONFERGRA.';
     }
   } finally {
     const pedido = servidor ? leerPedido() : null;
-    for (const boton of botones) boton.disabled = Boolean(pedido) && !pedido.solicitudes;
+    if (!ajeno()) for (const boton of botones) boton.disabled = Boolean(pedido) && !pedido.solicitudes;
   }
 }
 seleccion('#aprobar').onclick = () => resolverPago(true);

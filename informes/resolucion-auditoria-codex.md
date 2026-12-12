@@ -8,6 +8,7 @@ Auditoría de origen: [`auditoria-codex-final.md`](auditoria-codex-final.md) (HE
 | 8.1 | A-01 (P1) | **Resuelto** (11/12/2026), commit local «Vista: garantiza la coherencia del pedido ante errores de consulta» |
 | 8.2 | A-02, A-09 | **Resueltos** (11/12/2026), commit local «Vista: alinea las validaciones y representa correctamente el estado del pago» |
 | 8.3 | A-03, A-08 | **Resueltos** (12/12/2026), commit local «Vista: mejora la exactitud de los históricos y el acceso a documentos» |
+| 8.4A.1 | R-01 (P1) y C1/R-02 (P1, dependencia) de la [reauditoría](reauditoria-codex-final.md) | **R-01 resuelto** (12/12/2026). **C1 integrado en la vista, no cerrado**: quedan dos problemas del controlador para Marcos (C1-a y C1-b) |
 | 8.4 | A-04 … A-07, A-10 … A-13 | Pendientes |
 
 ## 8.1 · A-01 · El pago recupera importes antiguos cuando no puede leer el pedido
@@ -282,3 +283,94 @@ En el navegador integrado de Claude, `window.open` de un PDF devuelve `null` (es
 - **Regresión del administrador** (servidor real, base temporal): solicitudes pendientes y confirmadas; confirmación con cita (genera documento); rechazo (5244 → `rechazada` en BD); finalización (2 → `completada`, sigue ofreciendo documento y factura); foto de la solicitud cargada con su texto alternativo; documentos; ofertas (crear, quitar y borrar); obras (alta con foto y borrado); contacto marcado como respondido; encuesta publicada; chat (respuesta enviada); históricos; buscador (7 de Piscinas). Sin errores en el registro del servidor.
 - **axe-core 4.14.1** (`wcag2a/aa`, 2.1, 2.2 AA y buenas prácticas), pantallas modificadas: resumen, presupuestos (pág. 2 y vacío), pagos (pág. 2 y con error) y detalle con PDF preparado. A 1024 px: **0 violaciones**. A 375 px: `scrollable-region-focusable` en las dos tablas de históricos, corregido (ver A-03) y repetido: **0 violaciones**, también en pendientes. Nombres accesibles: «Página anterior/siguiente» dentro de `nav` «Páginas del histórico de …»; enlaces del PDF con texto completo; enlaces de 38 px de alto.
 - **`npm test` con Node 24.22.3**, después de terminar las pruebas de navegador y con el servidor de pruebas detenido: **347 comprobaciones, 0 fallos**.
+
+## 8.4A.1 · R-01 e integración de C1 (12/12/2026)
+
+Trabajo hecho con ayuda de Claude Code a petición de Juan. Origen: [reauditoría independiente de Codex](reauditoria-codex-final.md) (R-01 y R-02/C1), que se conserva intacta.
+
+### Estado de Git y entorno
+
+- Rama `vista-correcciones-finales`, partiendo de `f72cad2`. Se fusionó `origin/main` con el commit de Marcos `f04b7d6` («C1 solucionado») en el merge local `5493e8f`, sin conflictos. **El controlador no se ha tocado.**
+- Node **24.22.3** por ruta absoluta (runtime de la app de Codex, `…\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_…\dependencies\node\bin\node.exe`), sin tocar el PATH (el del sistema es 22.20.0).
+- MariaDB de XAMPP; base temporal `monfergra_vista_r01` (copia de la base local con datos ficticios) y un usuario con solo `SELECT/INSERT/UPDATE/DELETE` sobre ella, ambos borrados al terminar. Administrador de prueba creado con `crear-admin` y contraseña aleatoria que no se guardó. Servidor en el puerto 3123 y navegador integrado de Claude (Chromium). La base `monfergra` del equipo no se modificó.
+- Los fallos tardíos se provocaron en la página, sustituyendo `fetch` solo para `POST /api/pagos`: retener la respuesta real, rechazar con error de red o devolver un 404 JSON simulado. Los 503 de A-01 se simularon igual sobre `GET /api/pedidos/:id`. El resto de peticiones, los pagos, las facturas y la base fueron reales.
+
+### R-01 · Respuesta tardía de pago
+
+**Causa.** `resolverPago` guardaba el resultado, borraba la referencia y navegaba sin comprobar que el pedido de la pestaña fuera aún el del intento. Su `catch` borraba la referencia en 404/409 y su `finally` reactivaba los botones del pedido que hubiera en ese momento.
+
+**Corrección** (`vista/visitante.js:289-332`). Cada intento recuerda su `pedidoId`. Si al volver la respuesta o el error la pestaña tiene otro pedido (o ninguno), el intento no toca la referencia, el resultado, los botones ni la navegación, y solo deja un aviso que nombra el pedido anterior («El pago del pedido nº X ha quedado aceptado/rechazado» o «No se ha podido confirmar el pago del pedido nº X: …»), delante del mensaje que ya hubiera. El `finally` tampoco cambia los botones en ese caso.
+
+| Caso (pedido anterior X, pedido activo Y) | Resultado |
+| --- | --- |
+| Aceptado tardío (fase anterior) | Y conservado, se paga y sobrevive a la recarga |
+| 409 tardío (fase anterior) | Y conservado |
+| Rechazado tardío (X = 22, Y = 23) | Referencia, líneas, total, aviso, botones e indicador de Y sin cambios; aviso «El pago del pedido nº 22 ha quedado rechazado.» |
+| Error de red tardío (24 → 25) | Sin cambios en Y; aviso «No se ha podido confirmar el pago del pedido nº 24: No se pudo conectar…» |
+| 404 tardío, simulado (26 → 27) | Sin cambios en Y ni en su referencia; aviso con el nº 26 |
+| `catch`/`finally` de X con el pago de Y en curso (28 → 29) | Los botones de Y siguen desactivados mientras su pago está en curso (antes el `finally` de X los reactivaba); después Y termina aceptado |
+| Fuera de orden: Y se paga antes de que llegue el aceptado de X (30 → 31) | El resultado de Y no cambia; el aviso de X queda en la pasarela |
+| Rechazo y reintento del mismo pedido, sin demoras (32) | «✗ Pago rechazado», reintento y aceptación correctos |
+| Modo demostración (vista servida sin API) | Rechazo, reintento y aceptación correctos; no usa la referencia del servidor |
+
+En la base: **un solo pago aceptado por pedido** (11 pedidos pagados, ningún duplicado).
+
+**Limitación.** En el caso fuera de orden el aviso del pedido anterior se escribe en la pasarela, que ya no está a la vista: el visitante ve el resultado del pedido nuevo, pero no se entera en esa pantalla de que el anterior también se cobró. El pago sí consta en el servidor y en el histórico.
+
+**Estado final R-01: resuelto y verificado.**
+
+### C1 · Integración con la corrección de Marcos
+
+**En la vista** (`vista/visitante.js:120-145`, `163-172`, `237-243` y `303-308`):
+- La pasarela solo lista y suma las solicitudes no rechazadas, comprueba que el `total` del servidor coincide con ellas (si no, «respuesta inesperada» y no deja pagar) y avisa de cuántas se rechazaron.
+- Si están todas rechazadas, vuelve al carrito con «MONFERGRA ha rechazado todas las solicitudes del pedido nº N: no hay nada que pagar».
+- Un 409 al pagar muestra el motivo del servidor («No queda nada que pagar…» o «Este pedido ya no admite pagos»).
+- Si el importe registrado no coincide con el mostrado, el resultado lo dice expresamente y, si el pago se rechazó, vuelve a pedir el desglose antes del reintento.
+
+**Comprobado** (fase anterior y esta): rechazo antes de abrir la pasarela, con 70 € en desglose, pago y factura; todo rechazado al cargar y con la pasarela abierta, sin crear pago.
+
+**Rechazo parcial con la pasarela abierta** (pedido 33, después 34 y 35; 70 € Obras + 50 € Piscinas, rechazo real desde `PATCH /api/admin/solicitudes/:id/rechazar`):
+
+| | Importe |
+| --- | --- |
+| Pasarela al pulsar «Pagar» | **120,00 €** (dos líneas) |
+| Registrado por el servidor | **70,00 €** |
+| Factura PDF | **70,00 €** (solo Obras) |
+| Resultado en la vista | 70,00 € y, tras el cambio, aviso: «el servidor ha registrado 70,00 € y no los 120,00 € que se mostraban…» |
+| Pago rechazado y reintento (35) | Mismo aviso; al volver a la pasarela, desglose nuevo de 70 € con el aviso del rechazo; pago y factura de 70 € |
+
+**Conclusión:** el visitante **no** recibe el importe actualizado antes de confirmar. Solo se le informa después. Con el contrato actual la vista no puede garantizarlo, porque `POST /api/pagos` no recibe el importe que vio el visitante. → **C1-a** para Marcos.
+
+**Importes históricos** (pedido 36: 70 € + 50 €, pagado por 120 €, factura FAC-2026-000032 descargada; después se rechaza la solicitud de 50 €):
+
+| Comprobación | Resultado |
+| --- | --- |
+| ¿Permite el controlador rechazar una línea de un pedido pagado? | **Sí** (200, pedido sigue `pagado`) |
+| Pago (`pago.importe`, histórico de pagos del panel) | 120,00 € sin cambios ✓ |
+| Devolución | Ninguna; ningún pago nuevo ni negativo ✓ |
+| Factura ya emitida (archivo existente) | Idéntica: dos conceptos y 120,00 € ✓ |
+| `GET /api/pedidos/36` y `GET /api/pedidos` | `total: "70.00"` con el pedido `pagado` por 120 € ✗ |
+| Factura regenerada (archivo PDF ausente) | Mismo número FAC-2026-000032, **un solo concepto y 70,00 €** ✗ |
+| Vista | La pasarela no muestra pedidos pagados (avisa de que ya no está pendiente) y el panel muestra el importe del pago (120 €) y el estado de la solicitud por separado: no representa el `total` incoherente |
+
+→ **C1-b** para Marcos.
+
+### Problemas del controlador para Marcos (no corregidos aquí)
+
+**C1-a · El importe cobrado puede no ser el confirmado.** Reproducción: crear pedido con dos líneas (70 + 50); `GET /api/pedidos/:id` → `total 120.00`; como administrador `PATCH /api/admin/solicitudes/<línea de 50>/rechazar`; `POST /api/pagos { pedido_id, resultado: "aceptado" }` → 201 con `importe 70.00`. El visitante había confirmado 120 €. Propuesta: que `POST /api/pagos` reciba el importe mostrado (`importe` o `total_esperado`) y devuelva **409** sin crear pago si no coincide con el calculado. La vista ya reacciona a un 409 y volvería a pedir el desglose.
+
+**C1-b · Rechazo después de pagar.** Reproducción: pedido de 70 + 50 pagado por 120; `PATCH /api/admin/solicitudes/<línea de 50>/rechazar` → 200; `GET /api/pedidos/:id` → `total 70.00`; borrar `subidas/documentos/<número>.pdf` y pedir `GET /api/pedidos/:id/factura` → nueva factura con el mismo número, 70 € y sin el concepto cobrado (`documentoControlador.js:27` regenera con los datos actuales y `emitirFactura` filtra las rechazadas). Propuestas (decide Marcos): no permitir rechazar solicitudes de pedidos pagados (409), o que el total de un pedido pagado y su factura salgan de lo cobrado y no del estado actual de las solicitudes.
+
+### Pruebas automáticas y regresión
+
+- **`npm test` con Node 24.22.3 sin parches** (sin `NODE_OPTIONS` ni preload): **351 comprobaciones, 0 fallos**, código de salida 0 (347 anteriores + 4 de Marcos). Sustituye a la pasada de la fase anterior con Node 22.20 y un decodificador `windows-1252` parcheado, que **no** es equivalente.
+- `node_modules` restaurado con `npm ci`: `npm ls --depth=0` sin errores, versiones del lockfile. `package.json` y `package-lock.json` sin cambios.
+- **Regresión de A-01**: carrito a 45 € con la oferta del 10 % activa, oferta retirada con la API del administrador (`PATCH /api/admin/ofertas/1/activa`), pedido nº 37 confirmado desde el formulario a 50 €, dos 503 en el detalle (pago bloqueado, «Total confirmado del pedido nº 37: 50,00 €», «Reintentar» visible), recarga, desglose recuperado (una línea de 50 € y aviso 45 → 50), pago y factura de 50 €. **Sin regresión.**
+
+### Limitaciones e incidencias
+
+- El 404 tardío y los 503 son simulados en la página; el error de red se simula rechazando `fetch`.
+- Sin lector de pantalla en esta fase (los avisos usan las zonas ya existentes).
+- Incidencia durante las pruebas: el servidor de pruebas guardó PDF y correos en `controlador/subidas/` (fuera de git) con números posteriores a los de la base real. Se borraron los 30 archivos creados entre las 13:14 y las 13:27, para que el servidor real no los reutilice. En la fase anterior, al quitar un worktree temporal se vació `controlador/node_modules` (un enlace); se restauró con `npm ci`.
+
+**Estado final:** R-01 **resuelto**. C1 **integrado y probado en la vista, pero no cerrado**: dependen de Marcos C1-a y C1-b.
