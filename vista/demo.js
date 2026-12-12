@@ -23,6 +23,8 @@ const fecha = texto => !texto ? '' : String(texto).slice(0, 10).split('-').rever
   (String(texto).length > 10 ? ' ' + String(texto).slice(11, 16) : '');
 const ahora = () => new Date().toLocaleString('sv');
 const hoyISO = () => ahora().slice(0, 10);
+// Último día admitido en citas y reservas: el mismo día del año que viene (validadores/comun.js, dentroDeUnAnio)
+const unAnioISO = () => { const f = new Date(); f.setFullYear(f.getFullYear() + 1); return f.toLocaleString('sv').slice(0, 10); };
 
 function mostrarObra(contenedor, obra) {
   const figura = nuevo('figure');

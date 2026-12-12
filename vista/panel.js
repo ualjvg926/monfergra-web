@@ -93,6 +93,10 @@ function formulario(campos, textoBoton, enviar) {
 const opciones = servicios => servicios.map(s => [s.id, s.nombre]);
 const recientes = lista => lista.sort((a, b) => String(b.fecha_solicitud || '').localeCompare(String(a.fecha_solicitud || '')) || b.id - a.id);
 const tipo = s => s.tipo_solicitud === 'presupuesto' ? 'Visita' : 'Reserva';
+// El servidor solo confirma solicitudes de pedidos pagados (adminSolicitudControlador.js, 409 si no). Las de pedidos
+// sin pagar se listan marcadas y se pueden rechazar; las de pedidos cancelados (7 días sin pagar) ya no se listan.
+const sinPagar = s => s.estado === 'pendiente' && s.pedido_estado !== 'pagado';
+const estadoSolicitud = s => s.estado + (sinPagar(s) ? (s.pedido_estado === 'cancelado' ? ' · pedido cancelado' : ' · sin pagar') : '');
 async function volverA(clave, mensaje) {
   await abrir(clave);
   estado.textContent = mensaje;
@@ -170,8 +174,8 @@ function detalle(s, regreso) {
   const lista = nuevo('dl');
   for (const [nombre, valor] of [
     ['Cliente', s.visitante_nombre], ['Correo', s.visitante_correo], ['Teléfono', s.visitante_telefono],
-    ['Servicio', s.servicio], ['Estado', s.estado], ['Solicitada', fecha(s.fecha_solicitud)],
-    ['Importe pagado', s.importe && euros(s.importe)], ['Localidad', s.localidad], ['Descripción', s.descripcion],
+    ['Servicio', s.servicio], ['Estado', estadoSolicitud(s)], ['Solicitada', fecha(s.fecha_solicitud)],
+    [s.pedido_estado === 'pagado' ? 'Importe pagado' : 'Importe (sin pagar)', s.importe && euros(s.importe)], ['Localidad', s.localidad], ['Descripción', s.descripcion],
     ['Piscina', s.direccion_piscina], ['Inicio', fecha(s.fecha_inicio)], ['Fin', fecha(s.fecha_fin)],
     ['Horario', s.horario], ['Observaciones', s.observaciones], ['Visita', fecha(s.fecha_hora_visita)]
   ]) if (valor) lista.append(nuevo('dt', nombre), nuevo('dd', valor));
@@ -197,8 +201,18 @@ function detalle(s, regreso) {
   }
 
   nodos.push(nuevo('h3', 'Acciones'));
-  if (s.estado === 'pendiente') {
-    const campos = presupuesto ? [{ name: 'fecha_hora', label: 'Fecha y hora de la visita', type: 'datetime-local', required: true, min: hoyISO() + 'T00:00' }] : [];
+  if (s.estado === 'pendiente' && s.pedido_estado === 'cancelado') {
+    nodos.push(nuevo('p', 'El pedido nº ' + s.pedido_id + ' está cancelado porque no se pagó a tiempo: sus solicitudes ya no se gestionan.'));
+  } else if (sinPagar(s)) {
+    nodos.push(nuevo('p', 'El pedido nº ' + s.pedido_id + ' aún no está pagado: la solicitud se podrá confirmar cuando se pague. ' +
+      'Si no se paga en 7 días, el pedido se cancela.'), boton('Rechazar solicitud', async () => {
+      if (!confirm('¿Rechazar la solicitud nº ' + s.id + '? Se avisará al cliente por correo y no se puede deshacer. El pedido no está pagado.')) return;
+      await transicion('rechazar', undefined, 'Solicitud nº ' + s.id + ' rechazada.');
+    }));
+  } else if (s.estado === 'pendiente') {
+    // Como confirmarCita.js: ni una hora ya pasada ni más de un año vista
+    const campos = presupuesto ? [{ name: 'fecha_hora', label: 'Fecha y hora de la visita', type: 'datetime-local', required: true,
+      min: ahora().slice(0, 16).replace(' ', 'T'), max: unAnioISO() + 'T23:59' }] : [];
     nodos.push(formulario(campos, presupuesto ? 'Confirmar cita' : 'Confirmar socorrismo', async form => {
       const cita = presupuesto ? form.elements.fecha_hora.value : '';
       if (!confirm('¿Confirmar la solicitud nº ' + s.id + (cita ? ' con visita el ' + fecha(cita.replace('T', ' ')) : '') +
@@ -240,8 +254,8 @@ function detalle(s, regreso) {
 }
 
 const pendientesTabla = (lista, regreso, vacio = 'No hay solicitudes pendientes.') => tabla(['Fecha', 'Nombre', 'Servicio', 'Localidad', 'Tipo', 'Estado', 'Acción'],
-  lista.map(s => [fecha(s.fecha_solicitud), s.visitante_nombre, s.servicio, s.localidad || s.direccion_piscina, tipo(s), s.estado,
-    s.estado === 'pendiente'
+  lista.map(s => [fecha(s.fecha_solicitud), s.visitante_nombre, s.servicio, s.localidad || s.direccion_piscina, tipo(s), estadoSolicitud(s),
+    s.estado === 'pendiente' && !sinPagar(s)
       ? boton('Confirmar', () => detalle(s, regreso), 'Confirmar o rechazar la solicitud nº ' + s.id)
       : boton('Ver', () => detalle(s, regreso), 'Ver la solicitud nº ' + s.id)]),
   vacio);
@@ -383,7 +397,17 @@ const vistas = {
   async ofertas() {
     const [ofertas, servicios] = await Promise.all([api('admin/ofertas'), api('servicios')]);
     const editor = nuevo('div');
-    const situacion = o => !o.activa ? 'Quitada' : o.fecha_fin < hoyISO() ? 'Caducada' : o.fecha_inicio > hoyISO() ? 'Programada' : 'Activa';
+    // Como ofertaControlador.js: la reserva no puede salir gratis (porcentaje < 100 e importe final de al menos 0,01 €,
+    // contando el redondeo al céntimo de logica/importes.js). Las ofertas de antes que la dejan en 0,00 € se señalan.
+    const errorValor = ({ servicio_id, tipo_descuento, valor }) => {
+      const base = Math.round(Number(servicios.find(s => String(s.id) === String(servicio_id))?.importe_fijo) * 100);
+      const v = Math.round(Number(String(valor).replace(',', '.')) * 100);
+      if (tipo_descuento === 'porcentaje' && v >= 10000) return 'El porcentaje tiene que ser menor que 100: la reserva no puede salir gratis.';
+      const queda = tipo_descuento === 'porcentaje' ? Math.round(base * (10000 - v) / 10000) : base - v;
+      return base > 0 && queda < 1 ? 'Con este descuento la reserva de ' + euros(base / 100) + ' quedaría en 0,00 €. Usa un descuento menor: la reserva no puede salir gratis.' : '';
+    };
+    const situacion = o => (!o.activa ? 'Quitada' : o.fecha_fin < hoyISO() ? 'Caducada' : o.fecha_inicio > hoyISO() ? 'Programada' : 'Activa') +
+      (o.activa && errorValor(o) ? ' · deja la reserva en 0,00 €: edítala o quítala' : '');
     const editar = o => editor.replaceChildren(nuevo('h3', o.id ? 'Editar oferta' : 'Nueva oferta'), formulario([
       { name: 'servicio_id', label: 'Servicio', options: opciones(servicios), value: o.servicio_id },
       { name: 'titulo', label: 'Título', value: o.titulo, maxLength: 150, required: true },
@@ -395,6 +419,8 @@ const vistas = {
       { name: 'orden', label: 'Posición en el inicio', type: 'number', min: 1, max: 99, value: o.orden ?? 1 }
     ], o.id ? 'Guardar cambios' : 'Crear oferta', async form => {
       const datos = { ...Object.fromEntries(new FormData(form)), activa: o.id ? Boolean(o.activa) : true };
+      const error = errorValor(datos);
+      if (error) { errorCampo(form.elements.valor, error); return form.elements.valor.focus(); }
       await api('admin/ofertas' + (o.id ? '/' + o.id : ''), o.id ? 'PUT' : 'POST', datos);
       await volverA('ofertas', 'Oferta guardada.');
     }));

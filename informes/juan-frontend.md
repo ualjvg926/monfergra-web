@@ -120,3 +120,27 @@ Con ayuda de Claude Code, a petición mía. La verificación independiente encon
 Comprobado con una copia aislada, una MariaDB temporal y datos ficticios, en Edge automatizado: 14 casos de aceptación y las regresiones A-01, R-01 y A-09 (51/51); `npm test` con Node 24.22.3: 351/351. Mi aportación fue encargar la fase y autorizar la descarga de Node; el análisis, el código y las pruebas los hizo la herramienta. Detalle y limitaciones en [resolucion-auditoria-codex.md](resolucion-auditoria-codex.md), sección 8.4A.3.
 
 Pendiente (Marcos, sin cambios): C1-a y C1-b.
+
+## 12 de diciembre de 2026 — Integración con el controlador del 12/12 (fase 9)
+Con ayuda de Claude Code, a petición mía. Se guardó la verificación de Codex en un commit documental, se creó la rama de respaldo `respaldo-vista-pre-12-12` y se fusionó en local `origin/main` con el commit de Marcos `76c848c` («Parte de repaso 12/12»), sin conflictos y sin tocar el controlador. Motivo: el nuevo controlador trae reglas que la vista no respetaba. Se ha adaptado la vista:
+- Pedidos de 0,00 €: el servidor ya no los cobra. La pasarela los muestra con su número y una explicación con enlace a Contacto, pero no deja pagar ni simula el pago, y no se pierde la referencia.
+- Pagos con error 409: la pasarela vuelve a consultar el pedido en lugar de olvidarlo.
+- Pedidos cancelados a los 7 días: aviso propio.
+- Panel: las solicitudes de pedidos sin pagar se marcan «sin pagar» y solo se pueden rechazar.
+- Fechas: la cita no admite horas pasadas ni más de un año vista, y lo mismo las fechas de socorrismo.
+- Ofertas: el formulario impide descuentos que dejan la reserva en 0,00 €, también por redondeo, y señala las ofertas antiguas que ya lo hacen.
+- Condiciones: la casilla se envía con su valor real.
+
+Archivos: `vista/visitante.js`, `vista/panel.js`, `vista/vista.js`, `vista/demo.js` y `vista/demo-admin.js`.
+
+Comprobado con el controlador fusionado, una MariaDB temporal (borrada al terminar) y datos ficticios, en el navegador integrado de Claude:
+- Pedido gratuito: nunca se envía un pago, tampoco forzando los botones. En la base no hay pago ni justificante.
+- Una línea de 50 € rechazada con la pasarela abierta da un 409 y la vista se queda en el pedido de 0,00 €.
+- Pedido cancelado, pago normal y justificante PDF correctos.
+- Contacto con privacidad y `condiciones: true` en el JSON.
+- Límites de fecha iguales en la vista y en el servidor.
+- Panel: solicitudes sin pagar, rechazo, ofertas, 401 y demostración. Errores 400 y 429 junto al campo, sin perder lo escrito.
+
+`npm test` con Node 22.20.0: 464 comprobaciones. Fallan las 5 de PDF conocidas con Node 22 y, de forma intermitente, la nueva M15 de Marcos (2 de 3 ejecuciones). Mi aportación fue encargar y autorizar la fase; el análisis, el código y las pruebas los hizo la herramienta. Detalle y matriz de compatibilidad en [integracion-controlador-12-12.md](integracion-controlador-12-12.md).
+
+Pendiente (Marcos): C1-a y C1-b siguen abiertas. Nuevo: el servidor acepta ofertas como un 99,99 % sobre importes pequeños, que dejan la reserva en 0,00 €. Las ofertas del 100 % anteriores siguen activas. M15 es intermitente. Pendiente de decidir con el cliente: aceptar o no las reservas gratuitas y el texto de las condiciones. Sin pasar: axe, lector de pantalla y 375 px de los nuevos avisos.

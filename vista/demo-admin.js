@@ -2,8 +2,8 @@
 const catalogoDemo = SERVICIOS.map((nombre, i) => ({ id: i + 1, nombre, tipo_solicitud: nombre === 'Socorrismo' ? 'socorrismo' : 'presupuesto', importe_fijo: 0 }));
 const ficticios = {
   solicitudes: [
-    { id: 1, servicio: 'Piscinas', visitante_nombre: 'Comunidad de ejemplo', localidad: 'Roquetas', descripcion: 'Revisión de piscina', tipo_solicitud: 'presupuesto', estado: 'pendiente', fecha_solicitud: hoyISO() + ' 09:00:00' },
-    { id: 2, servicio: 'Socorrismo', visitante_nombre: 'Comunidad de prueba', direccion_piscina: 'Piscina de ejemplo', horario: '10:00–18:00', tipo_solicitud: 'socorrismo', estado: 'pendiente', fecha_solicitud: hoyISO() + ' 08:00:00' }
+    { id: 1, servicio: 'Piscinas', visitante_nombre: 'Comunidad de ejemplo', localidad: 'Roquetas', descripcion: 'Revisión de piscina', tipo_solicitud: 'presupuesto', estado: 'pendiente', pedido_estado: 'pagado', fecha_solicitud: hoyISO() + ' 09:00:00' },
+    { id: 2, servicio: 'Socorrismo', visitante_nombre: 'Comunidad de prueba', direccion_piscina: 'Piscina de ejemplo', horario: '10:00–18:00', tipo_solicitud: 'socorrismo', estado: 'pendiente', pedido_estado: 'pagado', fecha_solicitud: hoyISO() + ' 08:00:00' }
   ],
   chats: [{ id: 1, nombre: 'Comunidad de prueba', sin_leer: 1, mensajes: [{ emisor: 'visitante', contenido: '¿Cuál es el horario de la visita?', fecha: ahora() }] }],
   contactos: [{ id: 1, nombre: 'Vecino de ejemplo', contacto: 'vecino@ejemplo.es', mensaje: 'Mensaje de prueba.', estado: 'pendiente', fecha: ahora() }],
@@ -42,6 +42,8 @@ async function respuestaDemo(ruta, metodo, datos) {
       completar: ['confirmada', 'completada', 'Solo se puede completar una solicitud confirmada']
     }[partes[3]];
     if (solicitud.estado !== desde) throw Object.assign(new Error(error), { codigo: 409 });
+    if (partes[3] === 'confirmar' && solicitud.pedido_estado !== 'pagado')
+      throw Object.assign(new Error('El pedido aún no está pagado. Se podrá confirmar cuando se pague.'), { codigo: 409 });
     return Object.assign(solicitud, { estado: hacia }, datos?.fecha_hora ? { fecha_hora_visita: datos.fecha_hora } : {});
   }
   if (partes[1] === 'chats') {

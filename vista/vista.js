@@ -8,8 +8,8 @@ const messages = {
   descripcion: 'Cuéntanos qué necesitas para poder preparar el presupuesto.',
   privacidad: 'Acepta la política de privacidad para continuar.',
   direccion_piscina: 'Indica la dirección de la piscina.',
-  fecha_inicio: 'Elige una fecha de inicio igual o posterior a hoy.',
-  fecha_fin: 'Elige una fecha final igual o posterior al inicio.',
+  fecha_inicio: 'Elige una fecha de inicio entre hoy y dentro de un año.',
+  fecha_fin: 'Elige una fecha final igual o posterior al inicio y como máximo dentro de un año.',
   horario: 'Indica el horario para el que necesitas socorrista.',
   fotos: 'Adjunta como máximo 5 fotos JPG, PNG o WebP de hasta 5 MB cada una.'
 };
@@ -131,7 +131,8 @@ for (const form of forms) {
     location.hash = 'carrito';
   });
 }
-for (const campo of document.querySelectorAll('[name=fecha_inicio], [name=fecha_fin]')) campo.min = hoyISO();
+// Mismo intervalo que el servidor: desde hoy hasta el mismo día del año que viene (checkValidity comprueba min y max)
+for (const campo of document.querySelectorAll('[name=fecha_inicio], [name=fecha_fin]')) Object.assign(campo, { min: hoyISO(), max: unAnioISO() });
 document.querySelector('.saltar').onclick = event => {
   event.preventDefault(); // la navegación usa el fragmento de la URL, así que solo se mueve el foco
   document.querySelector('main > section:not([hidden]) h1').focus();

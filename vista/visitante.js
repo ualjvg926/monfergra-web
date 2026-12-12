@@ -15,6 +15,10 @@ function cuadra(cobradas, total) {
   const suma = importes.reduce((a, b) => a + b, 0);
   return !importes.includes(null) && centimos(total) === suma;
 }
+// Se deja pagar con desglose válido y total mayor que cero. El controlador rechaza cobrar 0,00 € (HTTP 409,
+// pagoModelo.js): un pedido gratuito de antes se muestra, pero no se simula su pago ni se emite justificante.
+// La aceptación de reservas gratuitas está pendiente de acuerdo con Marcos y el cliente.
+const pagable = pedido => Boolean(pedido?.solicitudes) && centimos(pedido.total) > 0;
 
 // El pedido sin pagar se recuerda en la pestaña para poder reintentar tras recargar.
 function leerPedido() {
@@ -98,7 +102,8 @@ prepararFormulario('encuesta', async (datos, form) => {
 
 prepararFormulario('facturacion', async (datos, form) => {
   if (await modoServidor) {
-    delete datos.condiciones;
+    // Valor real de la casilla (validadores/pedido.js lo admite; hoy no es obligatorio en el servidor)
+    datos.condiciones = form.elements.condiciones.checked;
     // Lo que el visitante veía en el carrito, solo para avisarle si el importe confirmado es otro.
     const totalCarrito = requests.length && requests.every(r => r.get('importe'))
       ? requests.reduce((suma, r) => suma + Number(r.get('importe')), 0).toFixed(2) : null;
@@ -147,7 +152,10 @@ async function cargarDesglose(id) {
     }
     const actual = leerPedido();
     if (desglose?.id !== id || actual?.id !== id) return; // respuesta antigua o de otro pedido: no se toca nada
-    if (guardado.estado !== 'pendiente_pago') {
+    if (guardado.estado === 'cancelado') {
+      guardarPedido(null);
+      aviso = 'El pedido nº ' + id + ' está cancelado: los pedidos sin pagar se cancelan a los 7 días. Puedes volver a solicitar el servicio o contactar con MONFERGRA indicando ese número.';
+    } else if (guardado.estado !== 'pendiente_pago') {
       guardarPedido(null);
       aviso = 'El pedido nº ' + id + ' ya no está pendiente de pago (' + guardado.estado.replace('_', ' ') + '). Si tienes dudas, contacta con MONFERGRA.';
     } else if (!cobradas.length) {
@@ -176,7 +184,7 @@ async function cargarDesglose(id) {
 // Estado de la pasarela según el pedido: sin desglose del servidor no se muestran importes de línea ni se deja pagar.
 function pintarPago(pedido) {
   const completo = Boolean(pedido?.solicitudes);
-  for (const boton of [seleccion('#aprobar'), seleccion('#rechazar')]) boton.disabled = Boolean(pedido) && !completo;
+  for (const boton of [seleccion('#aprobar'), seleccion('#rechazar')]) boton.disabled = Boolean(pedido) && !pagable(pedido);
   seleccion('#reintentar-desglose').hidden = completo || !desglose?.error;
   if (!pedido) return seleccion('#aviso-pedido').textContent = '';
   // El total confirmado al crear el pedido solo se enseña si es un importe válido; para pagar hace falta además el desglose.
@@ -185,6 +193,11 @@ function pintarPago(pedido) {
     : confirmado === null ? 'Pedido nº ' + pedido.id + ': importe sin confirmar' : 'Total confirmado del pedido nº ' + pedido.id + ': ' + euros(pedido.total);
   const enCarrito = centimos(pedido.totalCarrito);
   const cambio = enCarrito !== null && enCarrito !== confirmado;
+  if (completo && !pagable(pedido)) { // total de 0,00 €: explicación y alternativa, conservando el número del pedido
+    return seleccion('#aviso-pedido').replaceChildren('El pedido nº ' + pedido.id + ' suma 0,00 € y la pasarela no puede cobrar un importe de cero, ' +
+      'así que no se registra ningún pago ni se emite justificante. Tu pedido sigue guardado con ese número: ',
+      nuevo('a', 'escríbenos desde Contacto', { href: '#contacto' }), ' indicándolo y lo revisamos.');
+  }
   seleccion('#aviso-pedido').textContent = !completo
     ? desglose?.error || 'Consultando el desglose del pedido nº ' + pedido.id + '…'
     : pedido.rechazadas ? (pedido.rechazadas === 1 ? 'MONFERGRA ha rechazado una solicitud del pedido y no se cobra.'
@@ -317,7 +330,7 @@ async function resolverPago(exito) {
     if (servidor) {
       const pedido = leerPedido();
       if (!pedido) return location.replace('#carrito');
-      if (!pedido.solicitudes) return; // sin el desglose del servidor no se autoriza el pago (ver pintarPago)
+      if (!pagable(pedido)) return; // sin el desglose del servidor o con total 0,00 € no se autoriza el pago (ver pintarPago)
       pedidoId = pedido.id;
       const pago = await recurso('pagos', 'POST', { pedido_id: pedido.id, resultado: exito ? 'aceptado' : 'rechazado' });
       if (ajeno()) return avisarAjeno('El pago del pedido nº ' + pedidoId + ' ha quedado ' + (pago.estado === 'aceptado' ? 'aceptado' : 'rechazado') + '.');
@@ -342,14 +355,20 @@ async function resolverPago(exito) {
   } catch (error) {
     if (ajeno()) return avisarAjeno('No se ha podido confirmar el pago del pedido nº ' + pedidoId + ': ' + error.message);
     estado.textContent = error.message;
-    if ([404, 409].includes(error.codigo)) {
+    if (error.codigo === 404) {
       guardarPedido(null);
-      // 409 trae el motivo del servidor (ya pagado/cancelado o todas las solicitudes rechazadas)
-      estado.textContent = (error.codigo === 409 ? error.message + '.' : 'Este pedido ya no admite pagos desde aquí.') + ' Contacta con MONFERGRA.';
+      estado.textContent = 'Este pedido ya no admite pagos desde aquí. Contacta con MONFERGRA.';
+    } else if (error.codigo === 409) {
+      // 409: el pedido cambió (pagado, cancelado, todo rechazado o total de 0,00 €). Se conserva la referencia y se
+      // vuelve a pedir su estado real: cargarDesglose decide si se retira (con aviso) o se muestra sin dejar pagar.
+      const pedido = leerPedido();
+      if (pedido) guardarPedido({ id: pedido.id, total: pedido.total, totalCarrito: pedido.totalCarrito });
+      estado.textContent = error.message.replace(/\.?$/, '.') + ' Hemos vuelto a consultar el pedido.';
+      if (pedido) cargarDesglose(pedido.id);
     }
   } finally {
     const pedido = servidor ? leerPedido() : null;
-    if (!ajeno()) for (const boton of botones) boton.disabled = Boolean(pedido) && !pedido.solicitudes;
+    if (!ajeno()) for (const boton of botones) boton.disabled = Boolean(pedido) && !pagable(pedido);
   }
 }
 seleccion('#aprobar').onclick = () => resolverPago(true);
