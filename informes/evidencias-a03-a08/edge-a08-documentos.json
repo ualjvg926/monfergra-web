@@ -1,0 +1,179 @@
+{
+ "version": "Edg/158.0.4370.61",
+ "cita": {
+  "inmediata": {
+   "estado": "Documento abierto en otra pestaña: confirmacion-solicitud-2.pdf. También puedes abrirlo o descargarlo desde los enlaces.",
+   "pestañaNueva": [
+    "blob:"
+   ],
+   "foco": "BUTTON: Ver documento de confirmación (PDF)",
+   "enlaces": [
+    "Abrir el documento de confirmación de la solicitud nº 2 (PDF)",
+    "Descargar el documento de confirmación de la solicitud nº 2 (PDF)"
+   ]
+  },
+  "demorada": {
+   "estado": "Documento preparado: confirmacion-solicitud-2.pdf. Usa «Abrir» o «Descargar» para verlo.",
+   "pestañasNuevas": 0,
+   "foco": "A: Abrir el documento de confirmación de la solicitud nº 2 (PDF)",
+   "enlaces": [
+    "Abrir el documento de confirmación de la solicitud nº 2 (PDF)",
+    "Descargar el documento de confirmación de la solicitud nº 2 (PDF)"
+   ]
+  },
+  "teclado": {
+   "estado": "Documento abierto en otra pestaña: confirmacion-solicitud-2.pdf.",
+   "pestañaNueva": [
+    "blob:"
+   ]
+  },
+  "descarga": {
+   "foco": "A: Descargar el documento de confirmación de la solicitud nº 2 (PDF)",
+   "estado": "Descarga iniciada: confirmacion-solicitud-2.pdf. Consulta las descargas del navegador.",
+   "completadas": 1
+  },
+  "bloqueada": {
+   "estado": "Documento preparado: confirmacion-solicitud-2.pdf. Usa «Abrir» o «Descargar» para verlo.",
+   "foco": "A: Abrir el documento de confirmación de la solicitud nº 2 (PDF)",
+   "enlaces": [
+    "Abrir el documento de confirmación de la solicitud nº 2 (PDF)",
+    "Descargar el documento de confirmación de la solicitud nº 2 (PDF)"
+   ]
+  },
+  "error404": {
+   "estado": "Documento no encontrado",
+   "foco": "BUTTON: Ver documento de confirmación (PDF)",
+   "enlacesAnteriores": 2
+  },
+  "error409": {
+   "estado": "La solicitud todavía no está confirmada.",
+   "foco": "BUTTON: Ver documento de confirmación (PDF)",
+   "enlacesAnteriores": 2
+  },
+  "errorhtml": {
+   "estado": "El servidor no ha devuelto un PDF.",
+   "foco": "BUTTON: Ver documento de confirmación (PDF)",
+   "enlacesAnteriores": 2
+  },
+  "errorred": {
+   "estado": "No se pudo conectar con el controlador. Abre el panel desde el servidor de MONFERGRA.",
+   "foco": "BUTTON: Ver documento de confirmación (PDF)",
+   "enlacesAnteriores": 2
+  },
+  "repetida": {
+   "peticiones": 1,
+   "estado": "Documento abierto en otra pestaña: confirmacion-solicitud-2.pdf. También puedes abrirlo o descargarlo desde los enlaces."
+  }
+ },
+ "factura": {
+  "inmediata": {
+   "estado": "Documento abierto en otra pestaña: factura-pedido-2.pdf. También puedes abrirlo o descargarlo desde los enlaces.",
+   "pestañaNueva": [
+    "blob:"
+   ],
+   "foco": "BUTTON: Ver factura del pedido nº 2 (PDF)",
+   "enlaces": [
+    "Abrir la factura del pedido nº 2 (PDF)",
+    "Descargar la factura del pedido nº 2 (PDF)"
+   ]
+  },
+  "demorada": {
+   "estado": "Documento preparado: factura-pedido-2.pdf. Usa «Abrir» o «Descargar» para verlo.",
+   "pestañasNuevas": 0,
+   "foco": "A: Abrir la factura del pedido nº 2 (PDF)",
+   "enlaces": [
+    "Abrir la factura del pedido nº 2 (PDF)",
+    "Descargar la factura del pedido nº 2 (PDF)"
+   ]
+  },
+  "teclado": {
+   "estado": "Documento abierto en otra pestaña: factura-pedido-2.pdf.",
+   "pestañaNueva": [
+    "blob:"
+   ]
+  },
+  "descarga": {
+   "foco": "A: Descargar la factura del pedido nº 2 (PDF)",
+   "estado": "Descarga iniciada: factura-pedido-2.pdf. Consulta las descargas del navegador.",
+   "completadas": 1
+  },
+  "bloqueada": {
+   "estado": "Documento preparado: factura-pedido-2.pdf. Usa «Abrir» o «Descargar» para verlo.",
+   "foco": "A: Abrir la factura del pedido nº 2 (PDF)",
+   "enlaces": [
+    "Abrir la factura del pedido nº 2 (PDF)",
+    "Descargar la factura del pedido nº 2 (PDF)"
+   ]
+  },
+  "error404": {
+   "estado": "Documento no encontrado",
+   "foco": "BUTTON: Ver factura del pedido nº 2 (PDF)",
+   "enlacesAnteriores": 2
+  },
+  "error409": {
+   "estado": "La solicitud todavía no está confirmada.",
+   "foco": "BUTTON: Ver factura del pedido nº 2 (PDF)",
+   "enlacesAnteriores": 2
+  },
+  "errorhtml": {
+   "estado": "El servidor no ha devuelto un PDF.",
+   "foco": "BUTTON: Ver factura del pedido nº 2 (PDF)",
+   "enlacesAnteriores": 2
+  },
+  "errorred": {
+   "estado": "No se pudo conectar con el controlador. Abre el panel desde el servidor de MONFERGRA.",
+   "foco": "BUTTON: Ver factura del pedido nº 2 (PDF)",
+   "enlacesAnteriores": 2
+  },
+  "repetida": {
+   "peticiones": 1,
+   "estado": "Documento abierto en otra pestaña: factura-pedido-2.pdf. También puedes abrirlo o descargarlo desde los enlaces."
+  }
+ },
+ "cambioDocumento": {
+  "enlaces": [
+   "Abrir la factura del pedido nº 2 (PDF)",
+   "Descargar la factura del pedido nº 2 (PDF)"
+  ],
+  "distintas": true
+ },
+ "cambioSeccion": {
+  "preparado": null,
+  "enlaces": [],
+  "blobSigueAntes60s": false
+ },
+ "cambioDuranteCarga": {
+  "preparado": "blob:http://localhost:3006/2e0dcce9-1d8e-45bf-adc7-3410a499153b",
+  "estado": "Documento preparado: confirmacion-solicitud-2.pdf. Usa «Abrir» o «Descargar» para verlo.",
+  "enlaces": [
+   "Abrir el documento de confirmación de la solicitud nº 2 (PDF)",
+   "Descargar el documento de confirmación de la solicitud nº 2 (PDF)"
+  ]
+ },
+ "real409": {
+  "estado": "Este pedido todavía no tiene factura: no hay un pago aceptado.",
+  "foco": "BUTTON: Ver factura del pedido nº 3000 (PDF)"
+ },
+ "e401": {
+  "estado": "Inicia sesión como administrador",
+  "acceso": true,
+  "foco": "INPUT: "
+ },
+ "liberadas": [
+  "liberada",
+  "liberada"
+ ],
+ "archivos": [
+  [
+   "confirmacion-solicitud-2.pdf",
+   3421,
+   "%PDF-"
+  ],
+  [
+   "factura-pedido-2.pdf",
+   3716,
+   "%PDF-"
+  ]
+ ],
+ "demo": "En la demostración no hay documentos PDF: abre el panel desde el servidor."
+}

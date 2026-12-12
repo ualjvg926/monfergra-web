@@ -7,7 +7,8 @@ Auditoría de origen: [`auditoria-codex-final.md`](auditoria-codex-final.md) (HE
 | --- | --- | --- |
 | 8.1 | A-01 (P1) | **Resuelto** (11/12/2026), commit local «Vista: garantiza la coherencia del pedido ante errores de consulta» |
 | 8.2 | A-02, A-09 | **Resueltos** (11/12/2026), commit local «Vista: alinea las validaciones y representa correctamente el estado del pago» |
-| 8.3 – 8.4 | A-03 … A-08, A-10 … A-13 | Pendientes |
+| 8.3 | A-03, A-08 | **Resueltos** (12/12/2026), commit local «Vista: mejora la exactitud de los históricos y el acceso a documentos» |
+| 8.4 | A-04 … A-07, A-10 … A-13 | Pendientes |
 
 ## 8.1 · A-01 · El pago recupera importes antiguos cuando no puede leer el pedido
 
@@ -171,3 +172,113 @@ Cada estado lleva **símbolo y texto** (no depende del color); se usan los color
 
 ### Resultado de las pruebas automáticas
 `npm test` con Node 24.22.3 (después de las pruebas de navegador, no a la vez): **347 comprobaciones, 0 fallos**. Controlador y sus pruebas sin modificar.
+
+## 8.3 · A-03 y A-08 (12/12/2026)
+
+Trabajo hecho con ayuda de Claude Code a petición de Juan. Solo se modificó `vista/`; controlador, modelos y sus pruebas, sin tocar.
+
+### Estado de Git y entorno
+
+- Rama `vista-correcciones-finales`, árbol limpio. HEAD `aeae37c` («Docs: incorpora la auditoría técnica independiente de Codex», ya creado sobre `ef89ad4` en la sesión anterior; el informe de Codex está versionado, intacto y sin credenciales ni datos personales: solo menciona variables de configuración). `git fetch origin`: `origin/main` sigue en `06159a9`, 0 commits nuevos de los compañeros. Sin merge, rebase ni push.
+- Node **24.22.3** por ruta absoluta (runtime de la app de Codex, `…\OpenAI.CodexPrimaryRuntime…\dependencies\node\bin\node.exe`), sin tocar el PATH (el del sistema es 22.20.0).
+- MariaDB de XAMPP arrancado para la fase y detenido al terminar. Base temporal `monfergra_pruebas_a03a08_<pid>` creada con el arnés del proyecto (`arnes.crearBase`, usuario de aplicación con permisos DML) y **borrada al terminar** junto con su usuario y su carpeta de subidas. La base `monfergra` no se tocó.
+- Servidor de pruebas en 3005; proxy local en 3006 que reenvía todo y, solo cuando se le indica, demora una ruta o responde 401/404/409, HTML en lugar de PDF o corta la conexión. Navegador integrado de Claude (Chromium) y **Microsoft Edge 158** automatizado con un perfil temporal (puppeteer-core) y la sesión de un administrador de pruebas de la base temporal (contraseña aleatoria del arnés).
+- Datos ficticios sembrados: 271 pagos (231 aceptados y 25 rechazados en diciembre de 2026, 15 aceptados en noviembre) y 248 presupuestos (241 de Obras y 7 de Piscinas; 6 de Piscinas en octubre, detrás de las 200 filas más recientes). Una foto ficticia, un contacto y una encuesta para la regresión.
+
+### A-03 · Históricos y «Ventas del mes»
+
+**Causa raíz** (`vista/panel.js` en `aeae37c`):
+
+1. `inicio()` (l. 216–225) pedía `historicos/pagos?estado=aceptado&limite=200&desde=<mes>` y sumaba `items` en el navegador: con más de 200 pagos aceptados en el mes faltaban los restantes. Ignoraba el campo `suma` que ya devuelve la API.
+2. `historico()` (l. 430–447) quitaba `servicio` de la consulta, pedía las 200 filas más recientes y filtraba por servicio en el navegador: un presupuesto del servicio buscado fuera de esas 200 no aparecía. Además, sin forma de ver más allá de 200 filas.
+
+**Contrato comprobado** (sin cambios): `historicoControlador.js:11–30` valida `estado`, `q`, `servicio`, `desde`, `hasta`, `limite` (1–200) y `offset`, y responde `{ total, suma?, limite, offset, items }`. `pagoModelo.historico` calcula `total` y `suma` con la misma condición `WHERE` y **sin** `LIMIT` (suma solo `estado = 'aceptado'`); `solicitudModelo.historicoPresupuestos` filtra por `sv.nombre = servicio` y por `tipo_solicitud = 'presupuesto'` **antes** de `LIMIT/OFFSET`. La paginación completa existe: no hacía falta inventar parámetros.
+
+**Corrección:**
+
+| Archivo y líneas | Cambio |
+| --- | --- |
+| `vista/panel.js:252–260` | «Ventas del mes» muestra `suma` del servidor (pedido con `limite=1`; la suma no depende del límite). Si la API no la devolviera, «No disponible», nunca una cifra parcial |
+| `vista/panel.js:465–510` | `historico()`: los filtros del formulario (también `servicio`) van al servidor; páginas de 50 con `limite` y `offset`; resumen «Resultados 51–100 de 248 (página 2 de 5)» o «N resultados»; botones «Página anterior/siguiente» en un `nav` con nombre accesible. Se pagina con los filtros **aplicados** (lo escrito sin pulsar «Filtrar» no se mezcla). Respuestas tardías descartadas por turno. Si la página pedida ya no existe, vuelve a la primera. Ante un error, se retira el listado anterior (podía no corresponder al filtro) y se muestra «No se ha podido cargar el listado…» además del mensaje de `fallo()` (401/403 → acceso) |
+| `vista/panel.js:473–474` | Se conservan las opciones de servicio: solo Obras y Piscinas, porque el histórico de presupuestos es de visitas técnicas; las reservas de Socorrismo no aparecen (el servidor también lo impone) |
+| `vista/panel.js:74–88` | `formulario()`: tras enviar, el foco vuelve al botón si se había perdido al desactivarlo (antes, tras «Filtrar», quedaba en `<body>`). Mismo criterio que ya tenía `boton()` |
+| `vista/panel.js:36–41` | Tabla sin controles dentro (históricos): su caja desplazable recibe el foco (`tabindex=0`, `role=region`, «Tabla de resultados») para moverla con las flechas en móvil. Lo detectó axe (`scrollable-region-focusable`) a 375 px; el problema ya existía antes |
+| `vista/demo-admin.js:83–96` | La demostración imita el contrato: `servicio`, `limite`, `offset`, `total` y `suma` de aceptados |
+
+**Pruebas y resultados** (navegador integrado y Edge; base temporal):
+
+| Prueba | Base de datos | API | Interfaz | Resultado |
+| --- | --- | --- | --- | --- |
+| Ventas de diciembre (231 aceptados) | 231 · 3 322,50 € | `total` 231, `suma` 3322.50 | «Ventas del mes 3322,50 €» | **OK**. El código anterior habría mostrado 2 899,75 € (200 filas) |
+| Rechazados y periodo | 25 rechazados (2 499,75 €) y 15 de noviembre (7 500 €) | `estado=rechazado` → `suma` 0.00; sin fechas 271 / 10 822,50 | No suman en el indicador | **OK** |
+| Histórico de pagos, aceptados de diciembre | 231 | 231 | 5 páginas; sumando la tabla página a página: 231 filas, 3 322,50 € | **OK** |
+| Histórico de presupuestos completo | 248 | 248 | 5 páginas, 248 filas distintas, sin huecos ni duplicados | **OK** |
+| Servicio = Piscinas | 7 | 7 | 7 filas (6 de octubre). Antes: 1 (solo la de las 200 primeras) | **OK** |
+| Servicio + fechas (12–14/10) | 3 | 3 | 3 filas | **OK** |
+| Listado vacío (Piscinas, rechazada, desde 01/12) | 0 | 0 | «Sin resultados.», sin navegación | **OK** |
+| Filtro cambiado sin pulsar «Filtrar» y página siguiente | — | — | La página 2 sigue siendo de aceptados | **OK** |
+| Respuesta lenta (3 s) de una página y filtro nuevo | — | — | La respuesta tardía no pinta | **OK** |
+| Errores HTTP del histórico (409, 404, red, 401) | — | — | Mensaje del servidor o de conexión, listado retirado; 401 → formulario de acceso con foco en «Usuario» | **OK** |
+| Teclado | — | — | Enter en «Página siguiente» → foco en el resumen del nuevo rango; Tab llega a la tabla y a «Página anterior/siguiente»; «Filtrar» conserva el foco con éxito y con error; en Edge, flechas desplazan la tabla (0 → 168 px de 168) | **OK** |
+| 375 px | — | — | Sin desbordamiento de página; tabla desplazable dentro de su caja; botones de página de 48 px de alto | **OK** |
+| Demostración | — | — | 60 pagos de prueba: 2 páginas, «Ventas del mes» 550,00 € (solo aceptados); filtro de servicio | **OK** |
+
+**Estado de la paginación:** completa. La API admite `limite` + `offset` y devuelve `total`; la vista recorre todas las páginas. No hay límite oculto.
+
+**Limitaciones.** Tamaño de página fijo (50). Sin salto a una página concreta. «Ventas del mes» es el mes natural según la fecha del navegador y la fecha del servidor (`DATE(p.fecha)`), como antes. Pruebas con datos sembrados por SQL directamente en la base temporal, no creados por el recorrido del visitante.
+
+**Dependencias de Marcos:** ninguna.
+
+**Estado final A-03: resuelto y verificado.**
+
+### A-08 · Acceso al PDF del administrador
+
+**Causa raíz** (`vista/panel.js:115–136` en `aeae37c`). `abrirPdf()` esperaba el `fetch` y el `blob()` y después llamaba a `window.open`. Los navegadores solo permiten abrir ventanas durante unos segundos tras la pulsación (activación transitoria): con una respuesta lenta, `window.open` devolvía `null` y el código lanzaba una descarga automática. En ambos caminos escribía «Documento abierto», y la URL blob se revocaba a los 60 s sin que el usuario tuviera otra forma de llegar al documento.
+
+**Corrección** (`vista/panel.js`, `vista/admin.js`):
+
+| Archivo y líneas | Cambio |
+| --- | --- |
+| `vista/panel.js:125–133` | Un solo PDF preparado a la vez (`pdfPreparado`). `liberarPdf()` lo quita y revoca su URL **60 s después** (margen para la pestaña que lo esté cargando) |
+| `vista/panel.js:135–166` | `abrirPdf(url, nombre, descripcion, acceso)`: misma petición con la sesión, misma validación HTTP y de tipo `application/pdf`, mismos mensajes de error. Con el PDF válido deja **dos enlaces explícitos**: «Abrir *…* (PDF)» (`target=_blank`) y «Descargar *…* (PDF)» (`download`). Solo intenta `window.open` si el navegador conserva la activación (`navigator.userActivation.isActive`; si no existe, lo intenta). Mensajes distintos: «Documento abierto en otra pestaña», «Documento preparado: usa Abrir o Descargar» (foco en «Abrir»), «Descarga iniciada… Consulta las descargas del navegador» (no se afirma que termine) y el error. Si mientras llegaba se pidió otro documento o se cambió de pantalla, no se crea nada |
+| `vista/panel.js:168–169, 222–235` | `detalle()` libera el PDF anterior y reserva un bloque para los enlaces, compartido por factura y documento de confirmación |
+| `vista/admin.js:29, 50` | Al cambiar de sección (`abrir`) o volver al acceso (salir, 401) se libera el PDF preparado |
+
+Se conservan las rutas autorizadas (`/api/admin/solicitudes/:id/documento` y `/api/admin/pedidos/:id/factura`, con la cookie del administrador), los estados que muestran cada botón, la prevención de pulsaciones repetidas (`boton()` desactiva el botón) y la CSP (`default-src 'self'`: los enlaces blob navegan, no se ejecuta nada en línea).
+
+**Pruebas** (Edge 158 automatizado con perfil temporal, sesión real de administrador de pruebas contra el servidor de la base temporal; mismas pruebas para la confirmación de la solicitud nº 2 y la factura del pedido nº 2):
+
+| Prueba | Confirmación | Factura |
+| --- | --- | --- |
+| Respuesta inmediata, clic real | Pestaña nueva `blob:` y «Documento abierto en otra pestaña…»; foco en el botón; enlaces disponibles | Igual |
+| Respuesta demorada **6,5 s** | Ninguna pestaña; «Documento preparado…»; foco en «Abrir el documento de confirmación de la solicitud nº 2 (PDF)» | Igual con «Abrir la factura del pedido nº 2 (PDF)» |
+| Apertura explícita con teclado (Enter en «Abrir») | Pestaña nueva `blob:`; «Documento abierto en otra pestaña» | Igual |
+| Descarga explícita con teclado (Tab y Enter en «Descargar») | «Descarga iniciada…»; Edge completó la descarga: `confirmacion-solicitud-2.pdf`, 3 421 B, empieza por `%PDF-` | `factura-pedido-2.pdf`, 3 716 B, `%PDF-` |
+| Ventanas emergentes bloqueadas (`window.open` → `null`, simulado en la página) | «Documento preparado…», foco en «Abrir» | Igual |
+| 404 / 409 (proxy) | «Documento no encontrado» / «La solicitud todavía no está confirmada.»; foco en el botón | Igual |
+| 409 real (pedido 3000 marcado como pagado sin pago aceptado) | — | «Este pedido todavía no tiene factura: no hay un pago aceptado.» |
+| 401 (proxy) | — | «Inicia sesión como administrador», formulario de acceso con foco en «Usuario» |
+| Respuesta HTML en lugar de PDF | «El servidor no ha devuelto un PDF.» | Igual |
+| Error de red | «No se pudo conectar con el controlador…» | Igual |
+| Pulsación repetida (respuesta de 3 s, clic + clic + Enter) | **1** petición | **1** petición |
+| Cambio de documento | Los enlaces pasan a la factura; la URL anterior se revoca a los 60 s (s. 3 → 63) | — |
+| Cambio de sección con documento preparado | Enlaces retirados, `pdfPreparado` nulo, URL revocada 60 s después (s. 4 → 64), no antes | — |
+| Cambio de sección mientras llega el PDF | Al llegar no aparece nada, ni pestaña, ni mensaje | — |
+| Cerrar sesión con documento preparado | «Sesión cerrada.», URL revocada 60 s después | — |
+| Modo demostración | «En la demostración no hay documentos PDF: abre el panel desde el servidor.» | — |
+
+En el navegador integrado de Claude, `window.open` de un PDF devuelve `null` (ese panel no muestra PDF): la vista lo trató como bloqueo, mostró «Documento preparado» y dejó el foco en «Abrir», que es lo esperado.
+
+**Evidencias:** [`evidencias-a03-a08/edge-a08-documentos.json`](evidencias-a03-a08/edge-a08-documentos.json) (salida de la primera pasada en Edge) y [`evidencias-a03-a08/edge-a08-liberacion-blob.json`](evidencias-a03-a08/edge-a08-liberacion-blob.json) (segunda pasada, con un registro de cada `URL.revokeObjectURL` y su segundo). En el primer archivo, `cambioDuranteCarga` y `liberadas` **no son válidos**: el guion pulsó un botón oculto dentro de un `<details>` cerrado, y `fetch(blob:)` lo bloquea la CSP incluso con un blob nuevo. Ambos casos se repitieron correctamente en la segunda pasada. Los PDF descargados eran ficticios y se borraron.
+
+**Limitaciones.** (1) Edge automatizado con un perfil temporal, no el Edge habitual de Juan con su sesión: el comportamiento de ventanas emergentes es el del motor, pero conviene repetir a mano en la defensa (factura y confirmación, una vez con el servidor normal). (2) El bloqueo de emergentes se simuló sustituyendo `window.open`; el bloqueo real por respuesta lenta sí se probó (6,5 s). (3) Los errores 401/404/409, el HTML y el corte de red se provocaron con el proxy, salvo el 409 de factura, que es real. (4) «Documento abierto» se basa en que el navegador devolvió una ventana; si una extensión la cerrara después, el enlace sigue disponible. (5) Sin lector de pantalla.
+
+**Dependencias de Marcos:** ninguna.
+
+**Estado final A-08: resuelto y verificado** (pendiente solo la repetición manual en el Edge habitual, ver limitación 1).
+
+### Validación final de la 8.3
+
+- **Regresión del administrador** (servidor real, base temporal): solicitudes pendientes y confirmadas; confirmación con cita (genera documento); rechazo (5244 → `rechazada` en BD); finalización (2 → `completada`, sigue ofreciendo documento y factura); foto de la solicitud cargada con su texto alternativo; documentos; ofertas (crear, quitar y borrar); obras (alta con foto y borrado); contacto marcado como respondido; encuesta publicada; chat (respuesta enviada); históricos; buscador (7 de Piscinas). Sin errores en el registro del servidor.
+- **axe-core 4.14.1** (`wcag2a/aa`, 2.1, 2.2 AA y buenas prácticas), pantallas modificadas: resumen, presupuestos (pág. 2 y vacío), pagos (pág. 2 y con error) y detalle con PDF preparado. A 1024 px: **0 violaciones**. A 375 px: `scrollable-region-focusable` en las dos tablas de históricos, corregido (ver A-03) y repetido: **0 violaciones**, también en pendientes. Nombres accesibles: «Página anterior/siguiente» dentro de `nav` «Páginas del histórico de …»; enlaces del PDF con texto completo; enlaces de 38 px de alto.
+- **`npm test` con Node 24.22.3**, después de terminar las pruebas de navegador y con el servidor de pruebas detenido: **347 comprobaciones, 0 fallos**.

@@ -26,6 +26,7 @@ async function api(ruta, metodo = 'GET', datos) {
 }
 
 function mostrarAcceso() {
+  liberarPdf();
   zona.replaceChildren();
   gestion.hidden = true;
   acceso.hidden = false;
@@ -46,6 +47,7 @@ function errorCampo(campo, mensaje) {
 let visita = 0;
 async function abrir(clave) {
   const turno = ++visita;
+  liberarPdf(); // panel.js: el PDF preparado de la pantalla anterior
   const bloque = nuevo('div', 'Cargando…');
   zona.replaceChildren(bloque);
   for (const boton of document.querySelectorAll('[data-panel]')) {

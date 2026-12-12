@@ -1,0 +1,42 @@
+{
+ "cambioDocumento": {
+  "a": "8d67d1",
+  "b": "6d67e7",
+  "t": 4,
+  "enlaces": [
+   "Abrir la factura del pedido nº 2 (PDF)",
+   "Descargar la factura del pedido nº 2 (PDF)"
+  ]
+ },
+ "cambioSeccion": {
+  "t": 5,
+  "preparado": null,
+  "enlaces": 0,
+  "revocadasAntesDe60s": []
+ },
+ "cambioDuranteCarga": {
+  "h2": "Resumen",
+  "preparado": null,
+  "estado": "",
+  "enlaces": 0
+ },
+ "salir": {
+  "c": "79d757",
+  "preparado": null,
+  "estado": "Sesión cerrada."
+ },
+ "revocadas": [
+  [
+   "8d67d1",
+   63
+  ],
+  [
+   "6d67e7",
+   64
+  ],
+  [
+   "79d757",
+   73
+  ]
+ ]
+}

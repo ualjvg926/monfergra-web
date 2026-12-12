@@ -33,6 +33,12 @@ function tabla(cabeceras, filas, vacio = 'No hay datos que mostrar.') {
   }
   const envoltura = nuevo('div', null, { className: 'tabla' });
   envoltura.append(t);
+  // En móvil la tabla se desplaza dentro de su caja: sin botones dentro, la caja recibe el foco para moverla con las flechas
+  if (!t.querySelector('button, a, input')) {
+    Object.assign(envoltura, { tabIndex: 0 });
+    envoltura.setAttribute('role', 'region');
+    envoltura.setAttribute('aria-label', 'Tabla de resultados');
+  }
   return envoltura;
 }
 
@@ -66,7 +72,8 @@ function formulario(campos, textoBoton, enviar) {
       return mensaje;
     });
     if (incorrectos.length) return incorrectos[0].focus();
-    enviarBoton.disabled = true;
+    const conFoco = document.activeElement === enviarBoton;
+    enviarBoton.disabled = true; // como en boton(): desactivarlo le quita el foco
     estado.textContent = '';
     try { await enviar(form); }
     catch (error) {
@@ -75,7 +82,10 @@ function formulario(campos, textoBoton, enviar) {
       }
       form.querySelector('[aria-invalid=true]')?.focus();
       fallo(error);
-    } finally { enviarBoton.disabled = false; }
+    } finally {
+      enviarBoton.disabled = false;
+      if (conFoco && enviarBoton.isConnected && document.activeElement === document.body) enviarBoton.focus();
+    }
   };
   return form;
 }
@@ -112,9 +122,21 @@ function fotosSolicitud(s) {
   return [galeria];
 }
 
-// Pide el PDF con la sesión y lo abre en otra pestaña; si el navegador la bloquea, lo descarga.
+// Solo hay un PDF preparado a la vez: su URL blob vive mientras sus enlaces estén en pantalla. Al preparar otro,
+// abrir otra solicitud, cambiar de sección o salir, se quita de la lista y se libera un minuto después (margen
+// para la pestaña que lo esté cargando).
+let pdfPreparado = null, pedidosPdf = 0;
+function liberarPdf() {
+  const direccion = pdfPreparado;
+  pdfPreparado = null;
+  if (direccion) setTimeout(() => URL.revokeObjectURL(direccion), 60000);
+}
+
+// Pide el PDF con la sesión y deja en `acceso` dos enlaces explícitos para abrirlo o descargarlo. Además lo abre en
+// otra pestaña si el navegador aún conserva la pulsación: con una respuesta lenta la pierde y bloquearía la ventana.
 // Los errores del servidor (409 «todavía no…», 404) se muestran en el panel, no como JSON suelto.
-async function abrirPdf(url, nombre) {
+async function abrirPdf(url, nombre, descripcion, acceso) {
+  const vez = ++pedidosPdf;
   let respuesta;
   try { respuesta = await fetch(url, { cache: 'no-store' }); }
   catch { throw new Error(); } // sin código: fallo() muestra el aviso de conexión
@@ -124,18 +146,27 @@ async function abrirPdf(url, nombre) {
   }
   const pdf = await respuesta.blob();
   if (pdf.type !== 'application/pdf') throw Object.assign(new Error('El servidor no ha devuelto un PDF.'), { codigo: respuesta.status });
-  const direccion = URL.createObjectURL(pdf);
-  if (!window.open(direccion, '_blank')) {
-    const enlace = nuevo('a', '', { href: direccion, download: nombre });
-    document.body.append(enlace);
-    enlace.click();
-    enlace.remove();
+  if (vez !== pedidosPdf || !acceso.isConnected) return; // se pidió otro documento o se cambió de pantalla
+  liberarPdf();
+  const direccion = pdfPreparado = URL.createObjectURL(pdf);
+  const abrirEnlace = nuevo('a', 'Abrir ' + descripcion, { href: direccion, target: '_blank', rel: 'noopener' });
+  const descargar = nuevo('a', 'Descargar ' + descripcion, { href: direccion, download: nombre });
+  abrirEnlace.onclick = () => { estado.textContent = 'Documento abierto en otra pestaña: ' + nombre + '.'; };
+  // El navegador no avisa de cuándo termina la descarga: solo se puede decir que ha empezado
+  descargar.onclick = () => { estado.textContent = 'Descarga iniciada: ' + nombre + '. Consulta las descargas del navegador.'; };
+  acceso.replaceChildren('Documento preparado: ', abrirEnlace, ' ', descargar);
+  const ventana = navigator.userActivation?.isActive === false ? null : window.open(direccion, '_blank');
+  if (ventana && !ventana.closed) {
+    ventana.opener = null;
+    estado.textContent = 'Documento abierto en otra pestaña: ' + nombre + '. También puedes abrirlo o descargarlo desde los enlaces.';
+  } else {
+    estado.textContent = 'Documento preparado: ' + nombre + '. Usa «Abrir» o «Descargar» para verlo.';
+    abrirEnlace.focus();
   }
-  setTimeout(() => URL.revokeObjectURL(direccion), 60000);
-  estado.textContent = 'Documento abierto: ' + nombre + '.';
 }
 
 function detalle(s, regreso) {
+  liberarPdf();
   const lista = nuevo('dl');
   for (const [nombre, valor] of [
     ['Cliente', s.visitante_nombre], ['Correo', s.visitante_correo], ['Teléfono', s.visitante_telefono],
@@ -190,14 +221,18 @@ function detalle(s, regreso) {
   nodos.push(nuevo('h3', 'Documentos'));
   if (demo) nodos.push(nuevo('p', 'En la demostración no hay documentos PDF: abre el panel desde el servidor.'));
   else {
+    const acceso = nuevo('div'); // enlaces del PDF preparado
     if (['confirmada', 'completada'].includes(s.estado)) {
-      nodos.push(boton('Ver documento de confirmación (PDF)', () => abrirPdf('/api/admin/solicitudes/' + s.id + '/documento', 'confirmacion-solicitud-' + s.id + '.pdf')));
+      nodos.push(boton('Ver documento de confirmación (PDF)', () => abrirPdf('/api/admin/solicitudes/' + s.id + '/documento',
+        'confirmacion-solicitud-' + s.id + '.pdf', 'el documento de confirmación de la solicitud nº ' + s.id + ' (PDF)', acceso)));
     } else nodos.push(nuevo('p', s.estado === 'pendiente' ? 'El documento de confirmación se genera al confirmar la solicitud.' : 'Una solicitud rechazada no tiene documento de confirmación.'));
     if (s.pedido_id) {
       nodos.push(' ', s.pedido_estado === 'pagado'
-        ? boton('Ver factura del pedido nº ' + s.pedido_id + ' (PDF)', () => abrirPdf('/api/admin/pedidos/' + s.pedido_id + '/factura', 'factura-pedido-' + s.pedido_id + '.pdf'))
+        ? boton('Ver factura del pedido nº ' + s.pedido_id + ' (PDF)', () => abrirPdf('/api/admin/pedidos/' + s.pedido_id + '/factura',
+          'factura-pedido-' + s.pedido_id + '.pdf', 'la factura del pedido nº ' + s.pedido_id + ' (PDF)', acceso))
         : nuevo('p', 'El pedido nº ' + s.pedido_id + ' no está pagado: todavía no tiene factura.'));
     }
+    nodos.push(acceso);
   }
   nodos.push(nuevo('br'), boton('Volver al listado', () => abrir(regreso)));
   zona.replaceChildren(...nodos);
@@ -215,14 +250,14 @@ const vistas = {
   async inicio() {
     const [pendientes, chats, contactos, pagos] = await Promise.all([
       api('admin/solicitudes?estado=pendiente'), api('admin/chats'), api('admin/contactos?estado=pendiente'),
-      api('admin/historicos/pagos?estado=aceptado&limite=200&desde=' + hoyISO().slice(0, 8) + '01')
+      // `suma` la calcula el servidor con todos los pagos aceptados del filtro, no solo con las filas devueltas
+      api('admin/historicos/pagos?estado=aceptado&limite=1&desde=' + hoyISO().slice(0, 8) + '01')
     ]);
     const tarjetas = nuevo('div', null, { className: 'servicios' });
-    // ponytail: suma como máximo 200 pagos del mes; si se supera, el servidor tendrá que dar el total.
     for (const [nombre, valor] of [
       ['Presupuestos pendientes', pendientes.length],
       ['Mensajes sin atender', chats.sin_leer + contactos.length],
-      ['Ventas del mes', euros(pagos.items.reduce((suma, p) => suma + Number(p.importe), 0))]
+      ['Ventas del mes', pagos.suma === undefined ? 'No disponible' : euros(pagos.suma)]
     ]) {
       const tarjeta = nuevo('article', nombre);
       tarjeta.append(nuevo('p', valor, { className: 'total' }));
@@ -427,25 +462,50 @@ const vistas = {
     p => [fecha(p.fecha), p.numero_operacion, String(p.pedido_id ?? ''), p.visitante_nombre, euros(p.importe), p.estado])
 };
 
+// El servidor aplica todos los filtros (también el servicio) antes de paginar y devuelve el total de todas las
+// páginas: aquí solo se pide una página cada vez (limite + offset) y se recorre con «anterior» y «siguiente».
+const POR_PAGINA = 50;
 async function historico(nombre, ruta, estados, cabeceras, fila, conServicio) {
   const salida = nuevo('div');
+  let filtros, turno = 0;
   const form = formulario([
     { name: 'estado', label: 'Estado', options: [['', 'Todos'], ...estados.map(e => [e, e])] },
+    // Solo visitas técnicas: las reservas de Socorrismo no son presupuestos
     ...conServicio ? [{ name: 'servicio', label: 'Servicio', options: [['', 'Todos'], ...SERVICIOS.slice(0, 2).map(s => [s, s])] }] : [],
     { name: 'desde', label: 'Desde', type: 'date' },
     { name: 'hasta', label: 'Hasta', type: 'date' },
     { name: 'q', label: 'Buscar por nombre o referencia', maxLength: 100 }
-  ], 'Filtrar', () => cargar());
-  async function cargar() {
-    const { servicio, ...filtros } = Object.fromEntries(new FormData(form));
-    const consulta = new URLSearchParams({ ...filtros, limite: 200 });
-    const datos = await api('admin/historicos/' + ruta + '?' + consulta);
-    // ponytail: el servidor no filtra por servicio, así que se filtra aquí sobre las 200 filas más recientes.
-    const items = servicio ? datos.items.filter(s => s.servicio === servicio) : datos.items;
-    salida.replaceChildren(tabla(cabeceras, items.map(fila), 'Sin resultados.'),
-      nuevo('small', datos.total > datos.items.length ? 'Se muestran los ' + datos.items.length + ' más recientes de ' + datos.total + '. Acota las fechas.' : ''));
+  ], 'Filtrar', filtrar);
+  function filtrar() { // las páginas siguientes usan los filtros aplicados, no lo que se haya escrito después
+    filtros = new URLSearchParams([...new FormData(form)].filter(([, valor]) => valor));
+    return cargar(0);
   }
-  await cargar();
+  async function cargar(offset, enfocar) {
+    const vez = ++turno;
+    let datos;
+    try { datos = await api('admin/historicos/' + ruta + '?' + new URLSearchParams([...filtros, ['limite', POR_PAGINA], ['offset', offset]])); }
+    catch (error) {
+      if (vez !== turno) return;
+      // Sin listado: el anterior podría no corresponder a los filtros pedidos
+      const aviso = nuevo('p', 'No se ha podido cargar el listado. Vuelve a pulsar «Filtrar».', { tabIndex: -1 });
+      salida.replaceChildren(aviso);
+      if (enfocar) aviso.focus();
+      throw error; // fallo() muestra el motivo (o el acceso si la sesión ha caducado)
+    }
+    if (vez !== turno) return; // llegó tarde: ya se pidió otra página u otro filtro
+    const { items, total } = datos;
+    if (!items.length && offset) return cargar(0, enfocar); // el listado ha cambiado y esta página ya no existe
+    const hasta = offset + items.length;
+    const resumen = nuevo('p', !total ? '' : total === items.length ? total + (total === 1 ? ' resultado.' : ' resultados.')
+      : 'Resultados ' + (offset + 1) + '–' + hasta + ' de ' + total + ' (página ' + (offset / POR_PAGINA + 1) + ' de ' + Math.ceil(total / POR_PAGINA) + ').', { tabIndex: -1 });
+    const paginas = nuevo('nav');
+    paginas.setAttribute('aria-label', 'Páginas del ' + nombre.toLowerCase());
+    if (offset) paginas.append(boton('Página anterior', () => cargar(Math.max(0, offset - POR_PAGINA), true)));
+    if (hasta < total) paginas.append(boton('Página siguiente', () => cargar(hasta, true)));
+    salida.replaceChildren(resumen, tabla(cabeceras, items.map(fila), 'Sin resultados.'), ...paginas.childElementCount ? [paginas] : []);
+    if (enfocar) resumen.focus(); // el botón pulsado se ha sustituido: el foco va al rango que se muestra ahora
+  }
+  await filtrar();
   return [titulo(nombre), form, salida];
 }
 

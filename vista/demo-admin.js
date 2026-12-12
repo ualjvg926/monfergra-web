@@ -86,9 +86,13 @@ async function respuestaDemo(ruta, metodo, datos) {
     const items = filas.filter(f => {
       const dia = String(f.fecha || f.fecha_solicitud).slice(0, 10);
       return (!filtro.get('estado') || f.estado === filtro.get('estado')) &&
+        (!filtro.get('servicio') || f.servicio === filtro.get('servicio')) &&
         (!filtro.get('desde') || dia >= filtro.get('desde')) && (!filtro.get('hasta') || dia <= filtro.get('hasta')) &&
         (!texto || [f.id, f.visitante_nombre, f.numero_operacion].join(' ').toLocaleLowerCase().includes(texto));
     });
-    return { items, total: items.length };
+    // Mismo contrato que historicoControlador.js: página pedida, total de todas y suma de los pagos aceptados
+    const limite = Number(filtro.get('limite')) || 50, offset = Number(filtro.get('offset')) || 0;
+    const suma = items.filter(f => f.estado === 'aceptado').reduce((s, f) => s + Number(f.importe), 0).toFixed(2);
+    return { total: items.length, ...partes[2] === 'pagos' ? { suma } : {}, limite, offset, items: items.slice(offset, offset + limite) };
   }
 }
