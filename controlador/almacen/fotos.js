@@ -5,9 +5,12 @@
 //   existentes(lineaId, lista)      -> las fotos [{ archivo }] de la lista que siguen en disco
 //   moverASolicitud(lineaId, solicitudId) -> mueve a subidas/solicitudes/<id>/ y devuelve rutas relativas
 //   limpiarAntiguas()               -> borra pendientes de más de 24 h (sesiones abandonadas)
+//   borrarDeSolicitud(solicitudId)  -> borra subidas/solicitudes/<id>/ (pedido cancelado por no pagarse)
+//   Al guardar, a las fotos se les quitan los metadatos (EXIF con la posición GPS, XMP…): ver logica/metadatos.js
 //   esFotoDeSolicitud(ruta)         -> true si la ruta (relativa a RAIZ) es de una foto de solicitud
 const fs = require('fs/promises');
 const path = require('path');
+const { sinMetadatos } = require('../logica/metadatos');
 
 // Carpeta de subidas: controlador/subidas, o la que diga CARPETA_SUBIDAS (para el hosting)
 const RAIZ = path.resolve(__dirname, '..', process.env.CARPETA_SUBIDAS || 'subidas');
@@ -38,7 +41,7 @@ async function guardar(lineaId, buffer, orden) {
   const dir = carpeta(lineaId);
   await fs.mkdir(dir, { recursive: true });
   const archivo = `${orden}-${require('crypto').randomBytes(8).toString('hex')}.${tipo}`;
-  await fs.writeFile(path.join(dir, archivo), buffer);
+  await fs.writeFile(path.join(dir, archivo), sinMetadatos(buffer, tipo));
   return { archivo, tipo };
 }
 
@@ -71,13 +74,18 @@ async function limpiarAntiguas() {
     }
   } catch { /* la carpeta aún no existe */ }
 }
+async function borrarDeSolicitud(solicitudId) {
+  const id = Number(solicitudId);
+  if (!Number.isSafeInteger(id) || id < 1) return;
+  await fs.rm(path.join(SOLICITUDES, String(id)), { recursive: true, force: true });
+}
 // Fotos de obras realizadas (contenido PÚBLICO que sube el administrador; se sirve desde /api/obras/imagenes)
 async function guardarObra(buffer) {
   const tipo = tipoReal(buffer);
   if (!tipo) throw new Error('Formato no válido');
   await fs.mkdir(OBRAS, { recursive: true });
   const archivo = `${require('crypto').randomBytes(8).toString('hex')}.${tipo}`;
-  await fs.writeFile(path.join(OBRAS, archivo), buffer);
+  await fs.writeFile(path.join(OBRAS, archivo), sinMetadatos(buffer, tipo)); // son públicas: sin la posición GPS
   return archivo;
 }
 async function borrarObra(archivo) {
@@ -85,4 +93,4 @@ async function borrarObra(archivo) {
   await fs.rm(path.join(OBRAS, archivo), { force: true });
 }
 module.exports = { guardarObra, borrarObra, CARPETA_OBRAS: OBRAS, RAIZ, esFotoDeSolicitud, guardar, borrarLinea,
-  existentes, moverASolicitud, limpiarAntiguas, tipoReal };
+  existentes, moverASolicitud, limpiarAntiguas, borrarDeSolicitud, tipoReal };

@@ -18,7 +18,7 @@ const TEXTO = [
   '',
   'Este es un correo de prueba de la web de MONFERGRA. Si lo estás leyendo, el envío funciona.',
   '',
-  'Lleva dos PDF de ejemplo con datos inventados: una factura y una confirmación de cita. Ábrelos para ver cómo',
+  'Lleva dos PDF de ejemplo con datos inventados: un justificante de pago y una confirmación de cita. Ábrelos para ver cómo',
   'salen los datos de la empresa en la cabecera.',
   '',
   'No hace falta responder.'
@@ -50,7 +50,7 @@ function pdfsDeEjemplo(destino) {
   const manana = new Date(hoy.getTime() + 24 * 60 * 60 * 1000);
   const emision = fechaBd(hoy);
   return [
-    { nombre: 'prueba-factura.pdf', tipo: 'application/pdf', contenido: documentos.justificante({
+    { nombre: 'prueba-justificante.pdf', tipo: 'application/pdf', contenido: documentos.justificante({
       numero: 'FAC-PRUEBA', fechaEmision: emision, pedido: { id: 0 }, simulado: true,
       visitante: { nombre: 'Cliente de prueba', direccion: 'Calle de prueba 1, Roquetas de Mar', nif: '', correo: destino },
       solicitudes: [{ id: 0, servicio: 'Piscinas', tipo_solicitud: 'presupuesto', importe: '50.00', localidad: 'Roquetas de Mar' }],

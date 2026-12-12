@@ -1,6 +1,7 @@
 // MODELO de administrador. Único sitio con SQL de esta entidad (ver servicioModelo.js).
 //   buscarPorUsuario(usuario) -> { id, usuario, contrasena_hash } | null
 //   guardar(usuario, hash)    -> crea el administrador o cambia su contraseña
+//   usuariosConHash(hash)     -> [ usuario ]  los que tienen exactamente ese hash (ver servidor.js)
 const bd = require('./conexion');
 
 async function buscarPorUsuario(usuario) {
@@ -14,4 +15,8 @@ async function guardar(usuario, hash) {
     `INSERT INTO administrador (usuario, contrasena_hash) VALUES (?, ?)
      ON DUPLICATE KEY UPDATE contrasena_hash = VALUES(contrasena_hash)`, [usuario, hash]);
 }
-module.exports = { buscarPorUsuario, guardar };
+async function usuariosConHash(hash) {
+  const [filas] = await bd.query('SELECT usuario FROM administrador WHERE contrasena_hash = ?', [hash]);
+  return filas.map((f) => f.usuario);
+}
+module.exports = { buscarPorUsuario, guardar, usuariosConHash };

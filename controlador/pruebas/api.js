@@ -23,7 +23,7 @@ const LINEA = { nombre: 'Ana', telefono: '600123456', correo: 'a@b.es', privacid
 const SOCORRO = { nombre: 'Ana', telefono: '+34 600 123 456', correo: 'a@b.es', privacidad: true, servicio_id: 3,
   direccion_piscina: 'C/ Mar', fecha_inicio: enDias(200), fecha_fin: enDias(201), horario: '10-20' };
 const FACTURA = { titular: 'Ana', domicilio: 'C/ Sol', emailfactura: 'a@b.es' };
-const CONTACTO = { nombre: 'Eva', contacto: 'e@b.es', mensaje: 'Hola' };
+const CONTACTO = { nombre: 'Eva', contacto: 'e@b.es', mensaje: 'Hola', privacidad: true };
 
 // ---------- ayudas ----------
 async function arrancar(extra = {}) {
@@ -374,9 +374,8 @@ async function frenos() {
   ok('carrito: 60 altas por equipo', igual(r, { 201: 40, 429: 5 }), r);
   const { lineas } = (await c.pedir('GET', '/carrito'))[1].data;
   const codigos = [];
-  for (const linea of lineas) codigos.push((await conFoto(c, linea.id))[0]);
-  codigos.push((await conFoto(c, lineas[0].id))[0]);
-  ok('fotos: 20 subidas por equipo', igual(codigos, [...Array(20).fill(201), 429]), contar(codigos));
+  for (const linea of lineas.slice(0, 11)) codigos.push((await conFoto(c, linea.id))[0]);
+  ok('fotos: 10 subidas por sesión y hora (el resto de topes, en reglas.js)', igual(codigos, [...Array(10).fill(201), 429]), contar(codigos));
 }
 
 async function mensajesDeSubida() {

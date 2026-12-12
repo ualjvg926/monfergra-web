@@ -4,6 +4,7 @@ const almacen = require('../almacen/fotos');
 const { recibirFotos } = require('../middleware/subida');
 const { validar } = require('../validadores/obra');
 const { entero } = require('../validadores/comun');
+const { registrar } = require('../logica/registro');
 const { exito, fallo, invalido } = require('../respuestas');
 
 const MAX_FOTOS = 10;
@@ -23,7 +24,7 @@ exports.listar = async (req, res) => {
       if (!servicioId) return invalido(res, { servicio: 'Servicio no encontrado.' });
     }
     exito(res, (await obras.listar(servicioId)).map(publica));
-  } catch (e) { console.error(e); fallo(res, 'No se pudieron leer las obras'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudieron leer las obras'); }
 };
 
 // POST /api/admin/obras   multipart: servicio_id, titulo, anio?, destacada?, fotos (1 a 10 imágenes JPG/PNG/WebP, 5 MB)
@@ -44,7 +45,7 @@ exports.crear = (req, res) => {
       exito(res, publica(await obras.buscarPorId(id)), 201);
     } catch (e) {
       for (const a of guardadas) await almacen.borrarObra(a).catch(() => {}); // sin obra, no quedan fotos sueltas
-      console.error(e); fallo(res, 'No se pudo guardar la obra');
+      registrar(e); fallo(res, 'No se pudo guardar la obra');
     }
   });
 };
@@ -59,7 +60,7 @@ exports.actualizar = async (req, res) => {
       errores.servicio_id = 'El servicio elegido no existe.';
     if (Object.keys(errores).length) return invalido(res, errores);
     exito(res, publica(await obras.actualizar(id, datos)));
-  } catch (e) { console.error(e); fallo(res, 'No se pudo actualizar la obra'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo actualizar la obra'); }
 };
 
 // DELETE /api/admin/obras/:id   (borra también sus fotos)
@@ -68,7 +69,7 @@ exports.eliminar = async (req, res) => {
     const id = entero(req.params.id);
     const rutas = id && await obras.eliminar(id);
     if (!rutas) return fallo(res, 'Obra no encontrada', 404);
-    for (const r of rutas) await almacen.borrarObra(r.replace(/^obras\//, '')).catch(console.error);
+    for (const r of rutas) await almacen.borrarObra(r.replace(/^obras\//, '')).catch(registrar);
     exito(res, { eliminada: id });
-  } catch (e) { console.error(e); fallo(res, 'No se pudo borrar la obra'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo borrar la obra'); }
 };

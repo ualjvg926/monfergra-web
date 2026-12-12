@@ -12,6 +12,8 @@
 //   listarDeVisitante(visitanteId) -> [ PEDIDO ]  más recientes primero
 //     PEDIDO = { id, fecha, estado, visitante_id, total, solicitudes: [{ id, servicio, importe, estado }] }
 //   datosParaDocumento(id)       -> { pedido, visitante, solicitudes, pagos } | null  (lo que lleva el justificante)
+//   cancelarSinPagar(dias)       -> [ solicitud_id ]  pedidos 'pendiente_pago' de hace más de `dias` días pasan a
+//     'cancelado' y se borran las filas de sus fotos; devuelve las solicitudes cuyas fotos hay que borrar del disco
 const bd = require('./conexion');
 
 async function crear({ visitante, visitanteId = null, lineas }) {
@@ -120,4 +122,25 @@ async function datosParaDocumento(id) {
     'SELECT id, numero_operacion, importe, fecha, estado FROM pago WHERE pedido_id = ? ORDER BY id', [id]);
   return { pedido, visitante: v[0], solicitudes: lineas, pagos };
 }
-module.exports = { crear, buscarPorId, listarPorIds, listarDeVisitante, datosParaDocumento };
+// Pedidos sin pagar a tiempo (decisión del 12/12: 7 días). El pedido se bloquea como en el pago: si a la vez
+// llega un pago, gana el primero y el otro ya no lo encuentra 'pendiente_pago'.
+async function cancelarSinPagar(dias) {
+  const con = await bd.getConnection();
+  try {
+    await con.beginTransaction();
+    const [viejos] = await con.query(
+      "SELECT id FROM pedido WHERE estado = 'pendiente_pago' AND fecha < NOW() - INTERVAL ? DAY FOR UPDATE", [dias]);
+    const ids = viejos.map((p) => p.id);
+    let solicitudes = [];
+    if (ids.length) {
+      await con.query("UPDATE pedido SET estado = 'cancelado' WHERE id IN (?)", [ids]);
+      [solicitudes] = await con.query('SELECT id FROM solicitud WHERE pedido_id IN (?)', [ids]);
+      if (solicitudes.length)
+        await con.query('DELETE FROM foto_solicitud WHERE solicitud_id IN (?)', [solicitudes.map((s) => s.id)]);
+    }
+    await con.commit();
+    return solicitudes.map((s) => s.id);
+  } catch (e) { await con.rollback(); throw e; }
+  finally { con.release(); }
+}
+module.exports = { crear, buscarPorId, listarPorIds, listarDeVisitante, datosParaDocumento, cancelarSinPagar };

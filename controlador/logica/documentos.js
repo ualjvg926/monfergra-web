@@ -51,7 +51,9 @@ function concepto(s) {
 }
 
 function justificante({ numero, fechaEmision, pedido, visitante, solicitudes, pago, simulado }) {
-  const { pdf, m } = nuevoDocumento(`Factura ${numero}`, `Justificante de pago del pedido nº ${pedido.id}`);
+  // «Justificante de pago», no «Factura»: una factura necesita los datos fiscales de la empresa (ver README).
+  // El número (FAC-…) se mantiene porque es el que guarda la base de datos.
+  const { pdf, m } = nuevoDocumento(`Justificante de pago ${numero}`, `Pedido nº ${pedido.id}`);
   m.par('Fecha de emisión', fechaES(fechaEmision));
   m.par('Pedido', `nº ${pedido.id}`);
   m.par('Operación', pago.numero_operacion);

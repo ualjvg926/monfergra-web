@@ -6,6 +6,7 @@ const solicitudes = require('../modelos/solicitudModelo');
 const pagos = require('../modelos/pagoModelo');
 const { publica } = require('./adminSolicitudControlador'); // añade las URL de las fotos
 const { fechaReal } = require('../validadores/comun');
+const { registrar } = require('../logica/registro');
 const { exito, fallo, invalido } = require('../respuestas');
 
 function filtros(query, estadosValidos) {
@@ -36,7 +37,7 @@ exports.presupuestos = async (req, res) => {
     if (Object.keys(errores).length) return invalido(res, errores);
     const { filas, total } = await solicitudes.historicoPresupuestos(f);
     exito(res, respuesta({ total, filas: filas.map(publica) }, f));
-  } catch (e) { console.error(e); fallo(res, 'No se pudo leer el histórico'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo leer el histórico'); }
 };
 
 // GET /api/admin/historicos/pagos
@@ -45,5 +46,5 @@ exports.pagos = async (req, res) => {
     const { f, errores } = filtros(req.query, ['pendiente', 'aceptado', 'rechazado']);
     if (Object.keys(errores).length) return invalido(res, errores);
     exito(res, respuesta(await pagos.historico(f), f));
-  } catch (e) { console.error(e); fallo(res, 'No se pudo leer el histórico'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo leer el histórico'); }
 };

@@ -1,8 +1,10 @@
 // `npm test`: pasa las baterías sobre bases temporales. Necesita MariaDB arrancada (XAMPP).
-// `npm test -- cuentas` pasa solo la batería cuyo nombre contiene ese texto (api, cuentas, admin, hosting).
+// `npm test -- cuentas` pasa solo la batería cuyo nombre contiene ese texto (api, cuentas, admin, hosting,
+// arreglos).
 const a = require('./arnes');
 
-const BATERIAS = [['api', './api'], ['cuentas', './cuentas_y_documentos'], ['admin', './crear_admin'], ['hosting', './hosting']];
+const BATERIAS = [['api', './api'], ['cuentas', './cuentas_y_documentos'], ['admin', './crear_admin'], ['hosting', './hosting'],
+  ['arreglos', './arreglos']];
 
 async function main() {
   if (process.env.NODE_ENV === 'production') throw new Error('las pruebas no se ejecutan en producción.');

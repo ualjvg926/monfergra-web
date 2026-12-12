@@ -4,15 +4,18 @@
 //     Transacción con el pedido bloqueado. Devuelve null si el pedido NO está 'pendiente_pago'
 //     (ya pagado o cancelado). El importe se calcula aquí, dentro de la transacción: la suma de las
 //     solicitudes del pedido que NO están rechazadas. Si no queda ninguna, devuelve SIN_IMPORTE y no
-//     registra nada. Si estado = 'aceptado', el pedido pasa a 'pagado'.
+//     registra nada; si suman 0 € (una oferta del 100 % de antes), IMPORTE_CERO: una pasarela no cobra 0 €.
+//     Si estado = 'aceptado', el pedido pasa a 'pagado'.
 //   buscarPorId(id) -> { id, pedido_id, numero_operacion, importe, fecha, estado, pedido_estado } | null
 const bd = require('./conexion');
+const { sumar } = require('../logica/importes');
+const { parecido } = require('./buscar');
 
 const SELECT = `
   SELECT p.id, p.pedido_id, p.numero_operacion, p.importe, p.fecha, p.estado, pe.estado AS pedido_estado
   FROM pago p JOIN pedido pe ON pe.id = p.pedido_id`;
 
-const SIN_IMPORTE = 'sin_importe';
+const SIN_IMPORTE = 'sin_importe', IMPORTE_CERO = 'importe_cero';
 
 async function registrar({ pedidoId, numeroOperacion, estado }) {
   const con = await bd.getConnection();
@@ -24,7 +27,8 @@ async function registrar({ pedidoId, numeroOperacion, estado }) {
     const [lineas] = await con.query(
       "SELECT importe FROM solicitud WHERE pedido_id = ? AND estado <> 'rechazada' FOR UPDATE", [pedidoId]);
     if (!lineas.length) { await con.rollback(); return SIN_IMPORTE; }
-    const importe = lineas.reduce((suma, l) => suma + Number(l.importe), 0).toFixed(2);
+    const importe = sumar(lineas.map((l) => l.importe)); // en céntimos enteros, sin errores de redondeo
+    if (Number(importe) <= 0) { await con.rollback(); return IMPORTE_CERO; }
     const [r] = await con.query(
       'INSERT INTO pago (pedido_id, numero_operacion, importe, estado) VALUES (?, ?, ?, ?)',
       [pedidoId, numeroOperacion, importe, estado]);
@@ -47,9 +51,9 @@ async function historico({ estado, texto, desde, hasta, limite, offset }) {
   const cond = ['1 = 1'], params = [];
   if (estado) { cond.push('p.estado = ?'); params.push(estado); }
   if (texto) {
-    cond.push('(p.pedido_id = ? OR p.numero_operacion LIKE ? OR v.nombre LIKE ? OR v.correo LIKE ?)');
+    cond.push("(p.pedido_id = ? OR p.numero_operacion LIKE ? ESCAPE '!' OR v.nombre LIKE ? ESCAPE '!' OR v.correo LIKE ? ESCAPE '!')");
     const numero = Number.isSafeInteger(Number(texto)) ? Number(texto) : 0; // nº de pedido
-    params.push(numero, `%${texto}%`, `%${texto}%`, `%${texto}%`);
+    params.push(numero, parecido(texto), parecido(texto), parecido(texto));
   }
   if (desde) { cond.push('DATE(p.fecha) >= ?'); params.push(desde); }
   if (hasta) { cond.push('DATE(p.fecha) <= ?'); params.push(hasta); }
@@ -64,4 +68,4 @@ async function historico({ estado, texto, desde, hasta, limite, offset }) {
      ${DESDE} WHERE ${where}`, params);
   return { filas, total: t[0].n, suma: Number(t[0].suma).toFixed(2) };
 }
-module.exports = { registrar, buscarPorId, historico, SIN_IMPORTE };
+module.exports = { registrar, buscarPorId, historico, SIN_IMPORTE, IMPORTE_CERO };
