@@ -144,3 +144,26 @@ Comprobado con el controlador fusionado, una MariaDB temporal (borrada al termin
 `npm test` con Node 22.20.0: 464 comprobaciones. Fallan las 5 de PDF conocidas con Node 22 y, de forma intermitente, la nueva M15 de Marcos (2 de 3 ejecuciones). Mi aportación fue encargar y autorizar la fase; el análisis, el código y las pruebas los hizo la herramienta. Detalle y matriz de compatibilidad en [integracion-controlador-12-12.md](integracion-controlador-12-12.md).
 
 Pendiente (Marcos): C1-a y C1-b siguen abiertas. Nuevo: el servidor acepta ofertas como un 99,99 % sobre importes pequeños, que dejan la reserva en 0,00 €. Las ofertas del 100 % anteriores siguen activas. M15 es intermitente. Pendiente de decidir con el cliente: aceptar o no las reservas gratuitas y el texto de las condiciones. Sin pasar: axe, lector de pantalla y 375 px de los nuevos avisos.
+
+## 12 de diciembre de 2026 — Fase 9, comprobaciones pendientes
+Con ayuda de Claude Code, a petición mía.
+
+**Controlador con Node 24.** Autoricé descargar Node 24.22.3 oficial; su SHA-256 se comprobó con la lista de nodejs.org. Con él, la batería del controlador pasa **464/464**. Las 463 comprobaciones que salían con Node 22 se deben a que M15 aborta allí y sus dos comprobaciones se cuentan como una sola. Con Node 22, M15 falló 2 de 3 veces; con Node 24 pasa.
+
+**Vista.** Autoricé descargar axe-core 4.14.1. Se probaron a 375 px:
+- el aviso del pedido de 0,00 € y su enlace a Contacto con el teclado;
+- el pedido cancelado y las fechas;
+- en el panel: las solicitudes sin pagar, la cita y las ofertas;
+- el 403 por origen, con la respuesta real del servidor inyectada;
+- el 429 real.
+
+axe no encontró violaciones.
+
+**Corrección.** Tras un 403 o un 429 el foco se perdía. Ahora vuelve al botón (`vista/visitante.js` y `vista/vista.js`, commit `7808d43`).
+
+Mi aportación fue encargar la fase y autorizar las descargas; las pruebas y el código los hizo la herramienta. Detalle en [integracion-controlador-12-12.md](integracion-controlador-12-12.md).
+
+**Pendiente.**
+- Marcos: C1-a, C1-b y C1-c (ofertas del 100 % y redondeo a cero), y M15 con Node 22. Las reproducciones están en el informe.
+- Con el cliente: reservas gratuitas y texto de las condiciones.
+- Lector de pantalla y zoom al 200 %.

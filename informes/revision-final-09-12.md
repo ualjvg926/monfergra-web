@@ -464,3 +464,29 @@ Pruebas A–L superadas con servidor y MariaDB locales y datos ficticios, con un
 **P1.** Una oferta del 100 % genera un pedido de 0,00 € que el controlador admite y la vista bloqueaba (hallazgo de [`verificacion-final-importes.md`](verificacion-final-importes.md)). Causa: `cuadra()` exigía una suma mayor que cero. Se elimina solo ese requisito: «nada que pagar» es no tener líneas sin rechazar, no sumar cero. Los detalles inválidos o incoherentes siguen bloqueados. **Resuelto en la vista.**
 
 **Pruebas.** 14 casos de aceptación y regresiones de A-01, R-01 y A-09: 51/51 en Edge 159 con Node 24.22.3 y MariaDB aislada. `npm test`: **351/351**. La demostración no calcula ofertas. **C1-a y C1-b** siguen abiertos (Marcos). Detalle y limitaciones: [`resolucion-auditoria-codex.md`](resolucion-auditoria-codex.md), sección 8.4A.3.
+
+## 26. Fase 9 · Integración con el controlador del 12/12 (12/12/2026, rama `vista-correcciones-finales`)
+
+**Integración.** Se fusionó `origin/main` (`76c848c`, «Parte de repaso 12/12») en el merge local `207a044`, sin conflictos y sin tocar el controlador.
+
+**Cambios en la vista.** Commits `067ec17` y `7808d43`:
+- pedidos de 0,00 € explicados y sin cobro;
+- 409 del pago sin perder la referencia;
+- aviso de pedido cancelado;
+- solicitudes sin pagar marcadas y sin confirmación;
+- límites de la cita y de socorrismo;
+- ofertas que no dejan la reserva en 0 €;
+- valor real de las condiciones;
+- foco tras los errores 403 y 429.
+
+**Comprobado.**
+- Batería del controlador con Node 24.22.3 oficial: **464/464**.
+- Navegador a 375 px con el controlador fusionado y datos ficticios.
+- axe-core 4.14.1: **0 violaciones** en los estados modificados.
+
+**Pendiente.**
+- Marcos: C1-a, C1-b, C1-c y M15 intermitente con Node 22.
+- Cliente: reservas gratuitas y texto de las condiciones.
+- Lector de pantalla y zoom al 200 %.
+
+Detalle: [`integracion-controlador-12-12.md`](integracion-controlador-12-12.md).

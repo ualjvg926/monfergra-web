@@ -8,8 +8,9 @@
 | --- | --- |
 | ¿Se ha integrado el controlador de Marcos? | **Sí.** `origin/main` (`76c848c`, «Parte de repaso 12/12») se fusionó sin conflictos en el merge `207a044`. No se ha tocado ningún archivo de `controlador/` ni de `modelo/`. |
 | ¿Qué había incompatible en la vista? | Cuatro puntos obligatorios: pedidos de 0,00 €, confirmación de solicitudes sin pagar, límites de fecha y la casilla de condiciones. Además, el formulario de ofertas no impedía crear descuentos que el servidor rechaza o que, por redondeo, dejan la reserva en 0,00 €. |
-| ¿Está corregido? | **Sí**, en `vista/` (cambios sin commit al cerrar esta fase). Comprobado en el navegador con el controlador fusionado, una MariaDB temporal y datos ficticios. |
-| ¿Quedan dependencias del controlador? | **Sí.** C1-a y C1-b siguen abiertas, y aparece una nueva: una oferta del 99,99 % sobre un importe pequeño deja la reserva en 0,00 € (detalle al final). |
+| ¿Está corregido? | **Sí**, en los commits locales `067ec17` (adaptaciones) y `7808d43` (foco tras errores sin campo, sección 7). Comprobado en el navegador con el controlador fusionado, una MariaDB temporal y datos ficticios. |
+| ¿Pasa la batería del controlador? | **Sí: 464/464 con Node 24.22.3 oficial** (SHA-256 verificado), salida 0, incluidas las 5 comprobaciones de PDF y las 2 de M15 (sección 6). |
+| ¿Quedan dependencias del controlador? | **Sí, para Marcos:** C1-a, C1-b, C1-c (ofertas del 100 % y descuentos que redondean a cero) y M15 intermitente con Node 22 (sección 5). |
 
 ## 1. Preservación del trabajo anterior
 
@@ -43,34 +44,138 @@ Quedan fuera de la vista: metadatos de las fotos, registro de errores, zona hora
 
 La aceptación definitiva de reservas gratuitas sigue pendiente de acuerdo con Marcos y el cliente, así que no se ha cambiado esa regla. La vista sigue el contrato vigente y es fácil de revertir: un solo predicado, `pagable`. Se conserva el trabajo de `04a8e0b`: un total de 0,00 € sigue siendo un desglose válido y se muestra, pero no se deja pagar. Si se decide aceptar las reservas gratuitas, basta con que el controlador las admita y quitar la condición `> 0` de `pagable`.
 
-## 4. Dependencias C1-a y C1-b
+## 4. Dependencias C1-a y C1-b: estado en `76c848c`
 
-| Dependencia | Estado en `76c848c` |
-| --- | --- |
-| **C1-a**: importe ante un rechazo concurrente | **Abierta.** `POST /api/pagos` sigue sin recibir el importe mostrado y el servidor cobra la suma de las líneas vigentes al pagar. El cambio solo añade el rechazo de 0,00 €. |
-| **C1-b**: histórico y justificante regenerado | **Abierta y ahora más probable.** `rechazar` solo bloquea los pedidos cancelados ([adminSolicitudControlador.js:71](../controlador/controladores/adminSolicitudControlador.js#L71)), así que se puede rechazar una solicitud de un pedido pagado. Como ahora solo se confirma lo pagado, todo rechazo posterior a la revisión ocurre ya sobre un pedido pagado. |
+Comprobado leyendo el código fusionado. C1-a no se ha vuelto a reproducir en esta fase con la secuencia 120 € → 70 €. Sí se observó una variante: 50 € mostrados que pasan a 0,00 € y el pago devuelve 409 (sección 2). Las fichas completas para Marcos están en la sección 5.
 
-*El encargo de esta fase llegó cortado en el apartado 5 («C1-a: El administrador rechaza…»). Se ha comprobado el estado de ambas dependencias en el código, pero no se han podido contrastar las instrucciones que faltaban.*
+## 5. Dependencias para Marcos (no se ha modificado el controlador)
 
-## 5. Nuevo asunto para Marcos (no corregido en el controlador)
+### C1-a · El importe autorizado puede no ser el cobrado
 
-**Oferta que deja la reserva en 0,00 € por redondeo.** El validador acepta cualquier porcentaje menor que 100. Con un 99,99 % sobre un importe de 0,40 €, `centimosConOferta` redondea a 0 céntimos. El alta devolvió 201, `ofertas/activas` publicó `importe_con_oferta: "0.00"` y el pedido nº 9 se creó por 0,00 €. Después, el pago se rechazaría con el 409 de importe cero. Con los importes actuales de 50 € el redondeo nunca llega a cero, pero sí con importes pequeños. El panel ya lo impide, pero el servidor debería validar el importe resultante (`centimosConOferta(...) >= 1`). Tampoco se desactivan las ofertas del 100 % que ya existían: siguen generando pedidos de 0,00 €, y el panel ahora las señala para editarlas o quitarlas.
+- **Archivos:** [pagoControlador.js:20](../controlador/controladores/pagoControlador.js#L20), [pagoModelo.js:31](../controlador/modelos/pagoModelo.js#L31) y [adminSolicitudControlador.js:71](../controlador/controladores/adminSolicitudControlador.js#L71).
+- **Reproducción** (fase 8.4A.1, con `f04b7d6`):
+  1. Crear un pedido con dos líneas de 70 € y 50 €. `GET /api/pedidos/:id` devuelve `total 120.00`.
+  2. Con la pasarela abierta, el administrador ejecuta `PATCH /api/admin/solicitudes/<línea de 50>/rechazar`. En `76c848c` sigue permitido, porque el pedido aún no está pagado.
+  3. `POST /api/pagos { pedido_id, resultado: "aceptado" }`.
+- **Observado:** 201 con `importe 70.00`. El visitante había autorizado 120 €, y la vista solo puede avisar después, porque la petición no lleva el importe.
+  - En `76c848c` el resultado es el mismo y aparece una variante nueva. Con un pedido de 50 € + 0 €, si se rechaza la línea de 50 €, el pago responde **409** («El total del pedido es 0,00 €…»). La vista lo gestiona: vuelve a consultar el pedido y explica la situación (sección 2).
+- **Esperado:** cobrar solo el importe autorizado. Propuesta: que `POST /api/pagos` reciba el total mostrado y devuelva 409 sin crear el pago si no coincide con el calculado. La vista ya vuelve a pedir el desglose cuando recibe un 409.
 
-## 6. Pruebas
+### C1-b · Se alteran el importe histórico y el justificante regenerado
 
-**Controlador fusionado.** `npm test` con Node 22.20.0, con una MariaDB 10.4.32 temporal (puerto y datos propios, borrada al terminar):
+- **Archivos:** [adminSolicitudControlador.js:71-80](../controlador/controladores/adminSolicitudControlador.js#L71), [documentoControlador.js](../controlador/controladores/documentoControlador.js) y [pedidoModelo.js](../controlador/modelos/pedidoModelo.js).
+- **Reproducción** (fase 8.4A.1):
+  1. Pagar un pedido de 70 € + 50 € por 120 €.
+  2. `PATCH /api/admin/solicitudes/<línea de 50>/rechazar` → 200.
+  3. `GET /api/pedidos/:id` → `total 70.00`.
+  4. Borrar el PDF guardado y pedir `GET /api/pedidos/:id/factura`.
+- **Observado:** sale un justificante con el mismo número, 70 € y sin el concepto cobrado. En `76c848c`, `rechazar` solo bloquea los pedidos cancelados, así que se sigue pudiendo rechazar una solicitud de un pedido pagado.
+  - Ahora es **más probable**: como solo se confirma lo pagado, todo rechazo hecho al revisar la solicitud ocurre sobre un pedido ya pagado.
+- **Esperado:** que el total y el justificante de un pedido pagado reflejen lo cobrado. Las opciones son devolver 409 al rechazar en un pedido pagado, o calcular el histórico a partir del pago. La decisión es de Marcos, junto con la gestión de la devolución.
 
-- Dos ejecuciones dieron **463 comprobaciones con 6 fallos** y una tercera dio **464 con 5 fallos**.
-- Cinco fallos son de lectura de PDF y siempre aparecen con Node 22. Es el mismo caso que los «fallos de entorno» de las fases anteriores, que pasaban con Node 24.22.3, hoy no disponible en este equipo.
-- El sexto es la prueba nueva **M15** («Factura pedida a la vez a dos procesos»), que falló 2 de 3 veces con `TypeError: terminated`. Hay que repetirla con Node 24.22.3 y, si se mantiene, revisarla con Marcos.
+### C1-c · Ofertas del 100 % anteriores y descuentos que redondean a cero
 
-**Vista en el navegador integrado.** Se probó contra el controlador fusionado con un usuario de base limitado y solo datos ficticios:
+- **Archivos:** [oferta.js:25](../controlador/validadores/oferta.js#L25), [ofertaControlador.js:32](../controlador/controladores/ofertaControlador.js#L32), [importes.js](../controlador/logica/importes.js) (`centimosConOferta`) y [ofertaModelo.js](../controlador/modelos/ofertaModelo.js).
+- **Reproducción A (redondeo):**
+  1. Un servicio con un importe de 0,40 € (en la base temporal).
+  2. `POST /api/admin/ofertas { servicio_id, tipo_descuento: "porcentaje", valor: "99.99", … }`.
+- **Observado A:** 201. `GET /api/ofertas/activas` publica `importe_con_oferta: "0.00"`, un pedido nuevo se crea por 0,00 € y su pago devuelve 409. Con los importes actuales de 50 € no ocurre: el 99,99 % deja 0,01 €.
+- **Reproducción B (ofertas anteriores):**
+  1. Una oferta del 100 % creada antes del 12/12. Se simuló con un `INSERT` en la base temporal.
+  2. Solicitar ese servicio y confirmar el pedido.
+- **Observado B:** la oferta sigue activa y publicada con 0,00 €. El pedido se crea por 0,00 € y no se puede pagar (409). Al editarla, el validador la rechaza.
+- **Esperado:** que ninguna oferta activa deje la reserva por debajo de 0,01 €. Propuesta:
+  - validar `centimosConOferta(importe_fijo, oferta) >= 1` al crear y editar;
+  - ignorar o desactivar las ofertas existentes que no lo cumplan;
+  - en el caso B, decidir qué hacer con los pedidos de 0,00 € ya creados. Depende del acuerdo con el cliente sobre las reservas gratuitas.
+- **Vista:** el formulario del panel ya lo impide y el listado señala esas ofertas. La pasarela explica los pedidos de 0,00 € sin cobrarlos.
+
+### M15 · Prueba nueva intermitente con Node 22
+
+- **Archivo:** [pruebas/arreglos.js:574](../controlador/pruebas/arreglos.js#L574) (`facturaConDosProcesos`): dos servidores (puertos 3111 y 3112) piden a la vez la misma factura.
+- **Reproducción:** `npm test` con Node 22.20.0 sobre una MariaDB 10.4.32 temporal.
+- **Observado con Node 22.20.0** (tres ejecuciones, sin repetir hasta conseguir una favorable):
+  - 1.ª: fallo, `TypeError: terminated` (undici, `Fetch.onAborted`), y las dos comprobaciones de M15 no llegaron a ejecutarse.
+  - 2.ª: el mismo fallo.
+  - 3.ª: pasó. En esa ejecución el archivo de pruebas llevaba **un cambio temporal de diagnóstico** (solo un `console.log` en el `catch`), retirado después y comprobado con `git status`.
+  - Conclusión: la conexión se corta a mitad de la respuesta de uno de los servidores.
+- **Observado con Node 24.22.3 oficial:** pasa en la única ejecución realizada («5 de 5 veces» y «sin errores en el registro»).
+- **Esperado:** que pase siempre con la versión de Node acordada.
+- **Recomendación:** fijar Node 24 como versión del equipo. Ahora `package.json` admite `>=22.2`. Si Marcos quiere admitir Node 22, conviene investigar el corte con la salida de los dos servidores.
+- **Evidencia:** extracto del primer fallo:
+
+```
+MAL no se ha podido completar «facturaConDosProcesos»   -> TypeError: terminated
+    at Fetch.onAborted (node:internal/deps/undici/undici:11132:53)
+    at Fetch.emit (node:events:519:28)
+    at Fetch.terminate (node:internal/deps/undici/undici:10290:14)
+    at Object.onError (node:internal/deps/undici/undici:11253:38)
+```
+
+## 6. Batería del controlador
+
+| Ejecución | Node | Resultado |
+| --- | --- | --- |
+| 1.ª | 22.20.0 (el del sistema) | 463 comprobaciones, 6 fallos: 5 de PDF y M15 |
+| 2.ª | 22.20.0 | 463 comprobaciones, 6 fallos: 5 de PDF y M15 |
+| 3.ª, con el cambio temporal de diagnóstico en M15 | 22.20.0 | 464 comprobaciones, 5 fallos: 5 de PDF |
+| **Definitiva** | **24.22.3 oficial** | **464 comprobaciones, 0 fallos, salida 0** |
+
+**Por qué 463 o 464.** M15 tiene 2 comprobaciones. Cuando aborta con una excepción, esas dos no se ejecutan y el arnés anota en su lugar una sola, «no se ha podido completar». Por eso queda 464 − 2 + 1 = 463. **El total real es 464.**
+
+**Las cinco comprobaciones de PDF** pasan con Node 24:
+- «detalla cada solicitud con su importe en euros y el total»;
+- «el justificante no lista la rechazada y su total es lo cobrado»;
+- «el total suma todas las líneas»;
+- «con una sola línea cabe en una página»;
+- «los caracteres que no están en WinAnsi…».
+
+Con Node 22 fallan al leer el texto del PDF. Es el mismo fallo de entorno que en las fases anteriores.
+
+**Cómo se ejecutó la definitiva:**
+- Node: `node-v24.22.3-win-x64.zip` descargado de nodejs.org con autorización de Juan, con estos SHA-256 iguales a `SHASUMS256.txt`:
+  - zip: `e612af99…5f7d9f`;
+  - `node.exe`: `86fc4785…4afa6`.
+- Se usó por ruta absoluta, sin tocar el PATH, sin `NODE_OPTIONS` y sin parches.
+- El código fue una copia del commit `067ec17` hecha con `git archive`, sin `.env` ni `subidas`, con `node_modules` copiado físicamente (0 enlaces simbólicos o junctions).
+- La base fue una MariaDB 10.4.32 propia en el puerto 3317, con su propio directorio de datos.
+
+El node.exe del runtime de Codex (24.22.3, firmado por OpenAI), usado en las fases 8.1 a 8.4A.1, **no coincide** con el SHA-256 oficial, así que no se usó.
+
+## 7. Comprobaciones localizadas de la vista (complemento)
+
+Se probaron con el controlador fusionado ejecutado con Node 24 desde la copia aislada, una base temporal, una carpeta de subidas temporal, el correo desactivado y datos ficticios. Navegador integrado de Claude a **375 × 812 px**. Se usó **axe-core 4.14.1**, descargado de npm con autorización de Juan e integridad sha512 verificada por npm, inyectado solo en la copia.
+
+| Estado | Resultado | axe |
+| --- | --- | --- |
+| Pasarela con un pedido de 0,00 € | Sin desbordamiento. El aviso está en `role="status"`, los botones de pago están deshabilitados y el foco va al título | 0 violaciones |
+| Enlace «escríbenos desde Contacto» con el teclado | Un Tab desde el título llega al enlace, con foco visible (contorno sólido de 3 px). Intro abre Contacto con el foco en su título, y el pedido nº 4 sigue guardado en la pestaña | — |
+| Aviso de pedido cancelado (carrito) | Pedido cancelado en la base con la pasarela abierta; al pulsar el pago, el aviso aparece en `role="status"` y el foco va al título | 0 violaciones |
+| Fechas de socorrismo fuera de plazo | Mensajes junto a cada fecha, `aria-invalid` y foco en el primer campo inválido | 0 violaciones |
+| Panel: listado con solicitudes sin pagar | «pendiente · sin pagar» y un botón «Ver» con nombre accesible propio | 0 violaciones |
+| Panel: detalle de una solicitud sin pagar | Aviso del motivo y del plazo, solo «Rechazar» y sin desbordamiento | 0 violaciones |
+| Panel: confirmación de cita | `min` = ahora y `max` = 12/12/2027 23:59. Una hora pasada o el 13/12/2027 dan error junto al campo (`aria-live`), `aria-invalid` y foco. El 15/12/2026 confirma | 0 violaciones con error |
+| Panel: ofertas | 100 % e importe igual a la reserva dan error junto al campo y foco, sin ningún POST ni PUT. Un 15 % se guarda. La oferta antigua del 100 % sale señalada | 0 violaciones (listado y error) |
+| **HTTP 403 por origen** | Respuesta real del servidor (`curl` con `Sec-Fetch-Site: cross-site` o un `Origin` ajeno → 403 «Petición rechazada…») **inyectada** en la página, porque el navegador no permite forjar esas cabeceras en la propia web. En Contacto, el mensaje sale en `role="status"`, se conservan los datos y el reintento envía el mensaje. En el panel vuelve el acceso, con el mensaje y el foco en «Usuario» | 0 violaciones |
+| **HTTP 429 real** | Cuarta valoración en la hora: «Has enviado demasiados mensajes…», con el comentario conservado. Sexto intento de acceso fallido al panel: «Demasiados intentos. Espera 15 minutos.», con el usuario conservado y el foco en el campo. Al añadir al carrito (429 inyectado): mensaje, datos conservados y foco en el botón | 0 violaciones |
+
+**Corrección (commit `7808d43`).** En los formularios del visitante, al pulsar el botón y recibir un error del servidor sin campo asociado (403 o 429), el foco caía en `<body>`. Ocurría porque el botón se desactiva durante el envío. Ahora vuelve al botón, igual que en `panel.js`. Se comprobó con pulsaciones reales en Contacto, Valoración y Añadir al carrito, y en el envío correcto el foco sigue yendo al título del carrito. Archivos: `vista/visitante.js` y `vista/vista.js`.
+
+No hubo excepciones de JavaScript en la consola.
+
+**No se ha hecho:**
+- lector de pantalla real (los avisos usan `role="status"` o `aria-live`, pero no se han escuchado);
+- zoom al 200 %;
+- un 403 «natural» desde otra web contra la vista;
+- la auditoría completa de accesibilidad, que no se ha repetido.
+
+Al terminar se cerraron el servidor y la MariaDB y se borraron la base, el usuario de prueba, la copia, Node, axe y la carpeta de subidas de esta ejecución. No se tocaron ni la base `monfergra` ni `controlador/subidas`.
+
+## 8. Primera pasada de navegador (servidor con Node 22.20.0)
+
+Se probó contra el controlador fusionado con un usuario de base limitado y solo datos ficticios:
 
 - Visitante: solicitudes, validaciones del servidor, carrito, condiciones, pedidos de 0,00 €, 0,00 € tras un rechazo, cancelación, pago rechazado y aceptado, justificante PDF, contacto, 429 y sesión caducada.
 - Panel: listados, solicitudes sin pagar, rechazo, límites de la cita, ofertas y 401.
 - Demostración del panel: confirmación y oferta del 100 %.
 - La base final quedó coherente: los pedidos 4, 6, 7 y 9 tienen 0 pagos y 0 documentos, y el 8 tiene un pago rechazado y uno aceptado de 50 € y un justificante. En la consola no hubo excepciones de JavaScript. Solo aparecieron las respuestas HTTP provocadas a propósito: 400, 401, 404, 409 y 429.
-
-**No se hizo:** axe/Lighthouse, lector de pantalla, la prueba a 375 px de los nuevos avisos ni el 403 de origen en el navegador.
-
-Se cerraron el servidor y la MariaDB temporales y se borraron la base, el usuario de prueba y las carpetas de subidas de esta sesión.

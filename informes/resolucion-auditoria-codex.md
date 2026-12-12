@@ -10,6 +10,7 @@ Auditoría de origen: [`auditoria-codex-final.md`](auditoria-codex-final.md) (HE
 | 8.3 | A-03, A-08 | **Resueltos** (12/12/2026), commit local «Vista: mejora la exactitud de los históricos y el acceso a documentos» |
 | 8.4A.1 | R-01 (P1) y C1/R-02 (P1, dependencia) de la [reauditoría](reauditoria-codex-final.md) | **R-01 resuelto** (12/12/2026). **C1 integrado en la vista, no cerrado**: quedan dos problemas del controlador para Marcos (C1-a y C1-b) |
 | 8.4A.3 | P1 de la [verificación de importes](verificacion-final-importes.md): pedido válido de 0,00 € bloqueado | **Resuelto en la vista** (12/12/2026) |
+| 9 | Integración con el controlador del 12/12 (`76c848c`) | **Integrado y adaptado** (12/12/2026). Commits locales `067ec17` y `7808d43`. Siguen abiertas C1-a, C1-b, C1-c y M15 (Marcos) |
 | 8.4 | A-04 … A-07, A-10 … A-13 | Pendientes |
 
 ## 8.1 · A-01 · El pago recupera importes antiguos cuando no puede leer el pedido
@@ -496,3 +497,51 @@ Regresiones: **A-01** (45 € en carrito, oferta retirada, 503, recarga y pago d
 - **C1-a y C1-b siguen abiertos**, pendientes de Marcos. Datos de empresa, precios, SMTP y hosting siguen como estaban.
 
 **Estado del P1 de 0,00 €: resuelto en la vista.** No se inicia otra fase.
+
+## 9 · Integración con el controlador del 12/12 (12/12/2026)
+
+Trabajo hecho con ayuda de Claude Code, a petición de Juan. El detalle completo y la matriz de compatibilidad están en [`integracion-controlador-12-12.md`](integracion-controlador-12-12.md).
+
+### Git
+
+| Commit | Contenido |
+| --- | --- |
+| `3a8047a` | Documentación: verificación independiente de pedidos gratuitos (Codex) |
+| `207a044` | Merge de `origin/main` (`76c848c`, Marcos), sin conflictos. `controlador/` y `modelo/` son idénticos a `origin/main` |
+| `067ec17` | Vista: adapta el frontend al controlador actualizado del 12 de diciembre |
+| `7808d43` | Vista: conserva el foco tras errores del servidor sin campo asociado |
+
+La rama de respaldo `respaldo-vista-pre-12-12` (`3a8047a`) conserva la vista anterior a la fusión. No se ha hecho push y no se ha fusionado nada hacia `main`.
+
+### Adaptaciones
+
+- Pedidos de 0,00 €: se muestran, pero no se cobran, y se conserva la referencia.
+- 409 del pago: la vista vuelve a consultar el pedido.
+- Aviso propio para los pedidos cancelados a los 7 días.
+- Solicitudes de pedidos sin pagar: se marcan y no se ofrecen para confirmar.
+- Límites de fecha alineados con el servidor.
+- Formulario de ofertas: no deja crear descuentos que dejen la reserva en 0 €.
+- Casilla de condiciones: se envía su valor real.
+- Foco tras los errores 403 y 429.
+
+La aceptación de las reservas gratuitas sigue pendiente de Marcos y del cliente, y no se ha cambiado.
+
+### Comprobado
+
+- `pruebas/todas.js` con **Node 24.22.3 oficial** (SHA-256 verificado): **464/464, salida 0**. Pasan las 5 de PDF y M15.
+- Con Node 22.20.0 salen 463 comprobaciones con 6 fallos (5 de PDF y M15) o 464 con 5 fallos. La diferencia es que M15 aborta, y entonces sus dos comprobaciones se sustituyen por una sola.
+- Navegador a 375 px:
+  - pedido de 0,00 € y enlace a Contacto con el teclado;
+  - pedido cancelado y fechas;
+  - panel: solicitudes sin pagar, cita y ofertas;
+  - 403 por origen: respuesta real del servidor inyectada en la página;
+  - 429 real.
+- axe-core 4.14.1 en los estados modificados: **0 violaciones**.
+
+### Pendiente
+
+- **Marcos:** C1-a (se cobra un importe distinto del autorizado), C1-b (rechazo de solicitudes de pedidos pagados, que cambia el total y el justificante regenerado), C1-c (ofertas del 100 % anteriores y descuentos que redondean a 0,00 €) y M15 intermitente con Node 22. Las reproducciones están en la sección 5 del informe de integración.
+- **Cliente:** aceptación de las reservas gratuitas y texto de las condiciones.
+- Sin probar: lector de pantalla y zoom al 200 %.
+
+No se inicia la 8.4B.
