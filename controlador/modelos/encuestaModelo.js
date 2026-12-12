@@ -1,7 +1,8 @@
 // MODELO de encuesta. Único sitio con SQL de esta entidad.
 //   crear({ servicio_id, puntuacion, comentario, nombre_mostrado }) -> id   (publicada = false)
 //   resumen()            -> { total, media, por_servicio: [{ servicio_id, servicio, total, media }] }
-//        DECISIÓN A CONFIRMAR CON EL EQUIPO: la media cuenta TODAS las valoraciones, publicadas o no.
+//        Solo cuentan las valoraciones PUBLICADAS (decisión del equipo, 12/12): las que el administrador no ha
+//        revisado no mueven la nota que ve el público.
 //   listarPublicadas(n)  -> [{ id, servicio, puntuacion, comentario, nombre_mostrado, fecha }]  (solo publicada = 1, con comentario)
 //   listarAdmin(publicada|null) -> todas las filas con su servicio, más nuevas primero
 //   cambiarPublicada(id, valor) -> fila | null
@@ -14,10 +15,11 @@ async function crear({ servicio_id, puntuacion, comentario, nombre_mostrado }) {
   return r.insertId;
 }
 async function resumen() {
-  const [g] = await bd.query('SELECT COUNT(*) AS total, AVG(puntuacion) AS media FROM encuesta');
+  const [g] = await bd.query('SELECT COUNT(*) AS total, AVG(puntuacion) AS media FROM encuesta WHERE publicada = 1');
   const [s] = await bd.query(
     `SELECT sv.id AS servicio_id, sv.nombre AS servicio, COUNT(e.id) AS total, AVG(e.puntuacion) AS media
-     FROM servicio sv LEFT JOIN encuesta e ON e.servicio_id = sv.id GROUP BY sv.id, sv.nombre ORDER BY sv.id`);
+     FROM servicio sv LEFT JOIN encuesta e ON e.servicio_id = sv.id AND e.publicada = 1
+     GROUP BY sv.id, sv.nombre ORDER BY sv.id`);
   const r1 = (n) => (n === null ? null : Math.round(Number(n) * 10) / 10);
   return { total: g[0].total, media: r1(g[0].media),
            por_servicio: s.map((x) => ({ ...x, media: r1(x.media) })) };

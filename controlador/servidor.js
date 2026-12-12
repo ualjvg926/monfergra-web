@@ -1,13 +1,23 @@
 // Servidor del controlador de MONFERGRA: sirve la API y la carpeta vista/.
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
+// Hora de España salvo que el .env diga otra (TZ). De ella dependen «hoy», las ofertas vigentes, las fechas de
+// las citas y las de los PDF; sin esto se usaba la del hosting, que suele estar en UTC. La base usa la misma
+// (modelos/conexion.js).
+process.env.TZ ||= 'Europe/Madrid';
 const crypto = require('crypto');
 const express = require('express');
 const session = require('express-session');
 const { fallo } = require('./respuestas');
+const { registrar } = require('./logica/registro');
 
 const PUERTO = process.env.PUERTO || process.env.PORT || 3000; // PORT: lo que da el hosting
 const PRODUCCION = process.env.NODE_ENV === 'production';
+// Un pedido sin pagar se cancela pasados estos días y se borran sus fotos (decisión del 12/12)
+const DIAS_PARA_PAGAR = 7;
+// Hash de la contraseña de la antigua semilla de administrador (bd/semilla_admin_local.sql, ya borrada). Sigue
+// en el historial del repositorio, así que esa contraseña no protege nada: un administrador con ella no vale.
+const HASH_SEMILLA_ANTIGUA = '$2b$10$pGoDhIk1Oan6IwY8v/RGSO/9594lJiUc2pgQkYOCcH.2CsaZbpnqK';
 
 // Lo que el controlador espera encontrar en la base de datos además de las tablas del modelo
 // (cambios posteriores a la primera versión: ver modelo/actualizar_*.sql). Las sesiones se comprueban aparte.
@@ -18,19 +28,40 @@ const ESQUEMA_NECESARIO = [
 ];
 
 // En producción una base desactualizada impide arrancar; en desarrollo solo avisa.
+// Devuelve false si no se puede leer la base (solo en desarrollo: en producción no arranca).
 async function comprobarEsquema() {
   let faltan;
   try { faltan = await require('./modelos/esquemaModelo').faltan(ESQUEMA_NECESARIO); }
   catch (e) {
     const causa = `no se puede leer la base de datos (${e.code || e.message})`;
     if (PRODUCCION) throw new Error(causa);
-    return console.warn(`Aviso: ${causa}.`);
+    console.warn(`Aviso: ${causa}.`);
+    return false;
   }
-  if (!faltan.length) return;
+  if (!faltan.length) return true;
   const lista = faltan.map((f) => `${f.tabla}.${f.columna}`).join(', ');
   const aviso = `la base de datos no está al día (faltan: ${lista}). Importa modelo/actualizar_09-12.sql.`;
   if (PRODUCCION) throw new Error(aviso);
   console.warn(`Aviso: ${aviso}`);
+  return true;
+}
+
+// Un administrador con la contraseña de la antigua semilla impide arrancar en producción; en desarrollo, aviso.
+async function comprobarAdministradores() {
+  const usuarios = await require('./modelos/administradorModelo').usuariosConHash(HASH_SEMILLA_ANTIGUA);
+  if (!usuarios.length) return;
+  const aviso = `el administrador ${usuarios.join(', ')} tiene la contraseña de la antigua semilla, que está en el `
+    + 'historial del repositorio. Cámbiala con npm run crear-admin.';
+  if (PRODUCCION) throw new Error(aviso);
+  console.warn(`Aviso: ${aviso}`);
+}
+
+// Pedidos sin pagar en DIAS_PARA_PAGAR días: se cancelan y se borran sus fotos. Así no se guardan para siempre
+// fotos de casas de quien no llegó a pagar, ni se paga meses después con el importe de entonces.
+async function cancelarSinPagar() {
+  const solicitudes = await require('./modelos/pedidoModelo').cancelarSinPagar(DIAS_PARA_PAGAR);
+  const fotos = require('./almacen/fotos');
+  for (const id of solicitudes) await fotos.borrarDeSolicitud(id);
 }
 
 // Secreto que firma la cookie de sesión. En producción tiene que ser propio y largo.
@@ -54,15 +85,21 @@ async function almacenDeSesiones() {
     console.warn(`Aviso: ${causa}. Las sesiones quedan en memoria y se pierden al reiniciar.`);
     return undefined;
   }
-  setInterval(() => sesiones.borrarCaducadas().catch(console.error), 60 * 60 * 1000).unref();
+  setInterval(() => sesiones.borrarCaducadas().catch(registrar), 60 * 60 * 1000).unref();
   const Almacen = require('./almacen/sesiones');
   return new Almacen();
 }
 
 async function arrancar() {
   const secret = secretoDeSesion();
-  await comprobarEsquema();
+  const hayBase = await comprobarEsquema();
   const store = await almacenDeSesiones();
+  if (hayBase) {
+    await require('./modelos/conexion').prepararZona().catch(registrar);
+    await comprobarAdministradores();
+    await cancelarSinPagar().catch(registrar); // antes de abrir: nadie paga un pedido que ya tocaba cancelar
+  }
+  setInterval(() => cancelarSinPagar().catch(registrar), 60 * 60 * 1000).unref();
   if (require('./logica/pasarela').demoEnProduccion())
     console.warn('Aviso: PASARELA_DEMO=si en producción. Los pagos son SIMULADOS: no se cobra nada y las facturas lo indican.');
   const modoDeCorreo = require('./logica/correo').modo();
@@ -92,6 +129,8 @@ async function arrancar() {
     if (!req.path.startsWith('/obras/imagenes/')) res.set('Cache-Control', 'no-store');
     next();
   });
+  // Contra CSRF: lo que cambia algo solo se acepta si sale de esta misma web (ver middleware/origen.js)
+  app.use('/api', require('./middleware/origen').mismaWeb);
 
   app.use(express.json());
   app.use((req, res, next) => { req.body ??= {}; next(); }); // sin cuerpo: objeto vacío, no un error
@@ -102,6 +141,7 @@ async function arrancar() {
     saveUninitialized: false,
     cookie: { httpOnly: true, sameSite: 'lax', secure: 'auto' } // Secure cuando se entra por HTTPS
   }));
+  app.use('/api', require('./middleware/caducidad').caducidadMaxima);
 
   // Comprobación rápida de que la API responde
   app.get('/api/salud', (req, res) => res.json({ ok: true, data: { estado: 'activo' } }));
@@ -121,7 +161,7 @@ async function arrancar() {
     if (err.type === 'entity.too.large') return fallo(res, 'Los datos enviados son demasiado grandes.', 413);
     const estado = err.status || err.statusCode;
     if (estado >= 400 && estado < 500) return fallo(res, 'Petición no válida.', estado);
-    console.error(err);
+    registrar(err);
     fallo(res, 'Error interno del servidor');
   });
 

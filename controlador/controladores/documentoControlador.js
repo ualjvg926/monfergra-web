@@ -1,4 +1,4 @@
-// Documentos PDF: la factura (justificante de pago) se emite al aceptarse el pago y la confirmación de cita
+// Documentos PDF: el justificante de pago (tipo «factura» en la base) se emite al aceptarse el pago y la confirmación de cita
 // al confirmarla el administrador. Cada documento se genera UNA vez, se guarda en subidas/documentos/ con su
 // número (FAC-2026-000007, PRE-2026-000012) y se envía por correo al cliente si el correo está configurado.
 // Los PDF solo salen por las rutas de este controlador, que comprueban de quién es cada documento.
@@ -10,6 +10,7 @@ const maqueta = require('../logica/documentos');
 const correo = require('../logica/correo');
 const { pedidoPropio } = require('./pedidoControlador');
 const { entero } = require('../validadores/comun');
+const { registrar } = require('../logica/registro');
 const { exito, fallo } = require('../respuestas');
 
 // Documentos que se están emitiendo ahora mismo (clave -> promesa): dos peticiones a la vez no crean dos
@@ -22,8 +23,19 @@ function una(clave, trabajo) {
 // Crea el documento en la base y su PDF en disco. Si el PDF no se puede guardar, no queda fila huérfana.
 async function emitir({ tipo, origen, emitidoPor, maquetar }) {
   let documento = await documentos.buscarPorOrigen(tipo, origen);
-  const creado = !documento;
-  if (creado) documento = await documentos.crear({ tipo, ...origen, emitidoPor });
+  let creado = !documento;
+  if (creado) {
+    try { documento = await documentos.crear({ tipo, ...origen, emitidoPor }); }
+    catch (e) {
+      // Con la clave única (tipo, pedido) y (tipo, solicitud) que pide la revisión, si otro proceso se ha
+      // adelantado la base rechaza el segundo documento: se usa el suyo y no se envían correos repetidos.
+      // («una» solo evita los dobles dentro de este proceso.)
+      const suyo = e.code === 'ER_DUP_ENTRY' && await documentos.buscarPorOrigen(tipo, origen);
+      if (!suyo) throw e;
+      documento = suyo;
+      creado = false;
+    }
+  }
   if (!creado && await almacen.existe(documento.ruta_pdf)) return { documento, creado, buffer: null };
   const buffer = maquetar(documento);
   try { await almacen.guardar(documento.ruta_pdf, buffer); }
@@ -34,7 +46,7 @@ async function emitir({ tipo, origen, emitidoPor, maquetar }) {
 const euros = maqueta.euros;
 const FIRMA = '\nUn saludo,\nMONFERGRA S.L.\n';
 
-// ---------- Factura (pedido pagado) ----------
+// ---------- Justificante de pago (pedido pagado; tipo «factura» en la base) ----------
 // Devuelve null si el pedido no tiene un pago aceptado.
 function emitirFactura(pedidoId) {
   return una(`factura:${pedidoId}`, async () => {
@@ -125,7 +137,7 @@ const servir = (res, documento) => almacen.enviar(res, documento.ruta_pdf, `${do
 
 async function servirFactura(res, pedidoId) {
   const r = await emitirFactura(pedidoId); // si falta (pago aceptado sin documento), se emite ahora
-  if (!r) return fallo(res, 'Este pedido todavía no tiene factura: no hay un pago aceptado.', 409);
+  if (!r) return fallo(res, 'Este pedido todavía no tiene justificante de pago: no hay un pago aceptado.', 409);
   if (!await servir(res, r.documento)) fallo(res, 'Documento no encontrado', 404);
 }
 
@@ -135,7 +147,7 @@ exports.facturaDePedido = async (req, res) => {
     const pedido = await pedidoPropio(req, entero(req.params.id));
     if (!pedido) return fallo(res, 'Pedido no encontrado', 404);
     await servirFactura(res, pedido.id);
-  } catch (e) { console.error(e); fallo(res, 'No se pudo leer el documento'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo leer el documento'); }
 };
 
 // GET /api/admin/pedidos/:id/factura
@@ -144,7 +156,7 @@ exports.adminFactura = async (req, res) => {
     const id = entero(req.params.id);
     if (!id || !await pedidos.buscarPorId(id)) return fallo(res, 'Pedido no encontrado', 404);
     await servirFactura(res, id);
-  } catch (e) { console.error(e); fallo(res, 'No se pudo leer el documento'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo leer el documento'); }
 };
 
 // GET /api/admin/solicitudes/:id/documento   (confirmación de cita de una solicitud confirmada)
@@ -155,7 +167,7 @@ exports.adminCita = async (req, res) => {
     const r = await emitirCita(id);
     if (!r) return fallo(res, 'La solicitud todavía no está confirmada.', 409);
     if (!await servir(res, r.documento)) fallo(res, 'Documento no encontrado', 404);
-  } catch (e) { console.error(e); fallo(res, 'No se pudo leer el documento'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo leer el documento'); }
 };
 
 // ---------- Mi área (cliente) ----------
@@ -168,7 +180,7 @@ const publico = (d) => ({
 exports.misDocumentos = async (req, res) => {
   try {
     exito(res, (await documentos.delVisitante(req.session.usuario.visitante_id)).map(publico));
-  } catch (e) { console.error(e); fallo(res, 'No se pudieron leer los documentos'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudieron leer los documentos'); }
 };
 
 // GET /api/mi/documentos/:id/pdf
@@ -177,7 +189,7 @@ exports.miDocumento = async (req, res) => {
     const id = entero(req.params.id);
     const documento = id && await documentos.deVisitante(id, req.session.usuario.visitante_id);
     if (!documento || !await servir(res, documento)) fallo(res, 'Documento no encontrado', 404);
-  } catch (e) { console.error(e); fallo(res, 'No se pudo leer el documento'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo leer el documento'); }
 };
 
 exports.alPagar = alPagar;

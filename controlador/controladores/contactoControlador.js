@@ -1,6 +1,7 @@
 const contactos = require('../modelos/contactoModelo');
 const { avisarEquipo } = require('../logica/correo');
 const { validar } = require('../validadores/contacto');
+const { registrar } = require('../logica/registro');
 const { exito, fallo, invalido } = require('../respuestas');
 const ESTADOS = ['pendiente', 'respondido'];
 
@@ -21,7 +22,7 @@ ${datos.mensaje}
 `
     });
     exito(res, { id }, 201);
-  } catch (e) { console.error(e); fallo(res, 'No se pudo enviar el mensaje'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo enviar el mensaje'); }
 };
 
 // GET /api/admin/contactos?estado=pendiente
@@ -30,7 +31,7 @@ exports.adminListar = async (req, res) => {
     const estado = req.query.estado || 'pendiente';
     if (!ESTADOS.includes(estado)) return invalido(res, { estado: 'Estado no válido.' });
     exito(res, await contactos.listarPorEstado(estado));
-  } catch (e) { console.error(e); fallo(res, 'No se pudieron leer los mensajes'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudieron leer los mensajes'); }
 };
 
 // PATCH /api/admin/contactos/:id/respondido
@@ -43,5 +44,5 @@ exports.adminRespondido = async (req, res) => {
     const r = await contactos.marcarRespondido(id, req.session.usuario.id);
     if (!r) return fallo(res, 'El mensaje ya estaba respondido', 409);
     exito(res, r);
-  } catch (e) { console.error(e); fallo(res, 'No se pudo actualizar el mensaje'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo actualizar el mensaje'); }
 };

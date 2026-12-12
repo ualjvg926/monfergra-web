@@ -7,6 +7,7 @@ const { pedidoPropio } = require('./pedidoControlador');
 const documentos = require('./documentoControlador');
 const { simulada } = require('../logica/pasarela');
 const { entero } = require('../validadores/comun');
+const { registrar } = require('../logica/registro');
 const { exito, fallo, invalido } = require('../respuestas');
 
 // Simulación de cobro: acepta salvo que se pida expresamente 'rechazado'
@@ -34,12 +35,14 @@ exports.crear = async (req, res) => {
     if (!pago) return fallo(res, 'Este pedido ya no admite pagos', 409);
     if (pago === pagos.SIN_IMPORTE)
       return fallo(res, 'No queda nada que pagar: todas las solicitudes del pedido están rechazadas', 409);
+    if (pago === pagos.IMPORTE_CERO)
+      return fallo(res, 'El total del pedido es 0,00 € y no se puede cobrar. Escríbenos y lo revisamos.', 409);
     if (pago.estado !== 'aceptado') return exito(res, pago, 201);
     // Pago aceptado: factura en PDF y correo al cliente. Si eso falla, el pago ya está hecho y no se deshace;
     // la factura se emite entonces al pedirla (GET /api/pedidos/:id/factura).
-    await documentos.alPagar(pedidoId).catch(console.error);
+    await documentos.alPagar(pedidoId).catch(registrar);
     exito(res, { ...pago, factura_url: `/api/pedidos/${pedidoId}/factura` }, 201);
-  } catch (e) { console.error(e); fallo(res, 'No se pudo procesar el pago'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo procesar el pago'); }
 };
 
 // GET /api/pagos/:id   (solo quien hizo el pedido: su sesión o su cuenta de cliente)
@@ -49,5 +52,5 @@ exports.ver = async (req, res) => {
     const pago = id && await pagos.buscarPorId(id);
     if (!pago || !await pedidoPropio(req, pago.pedido_id)) return fallo(res, 'Pago no encontrado', 404);
     exito(res, pago);
-  } catch (e) { console.error(e); fallo(res, 'No se pudo leer el pago'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo leer el pago'); }
 };

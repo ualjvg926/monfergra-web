@@ -1,6 +1,10 @@
 // Utilidades de las pruebas: base temporal, servidor aparte y cliente HTTP con cookies.
 // Solo crean y borran bases que empiezan por `monfergra_pruebas_`; nunca tocan `monfergra`
 // ni controlador/subidas.
+
+// Las fechas de las pruebas («hoy», «dentro de 200 días») se calculan en la misma zona que usa el servidor
+process.env.TZ ||= 'Europe/Madrid';
+
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -38,6 +42,16 @@ const seccion = (nombre) => console.log(`\n== ${nombre}`);
 const igual = util.isDeepStrictEqual;
 const contar = (lista) => lista.reduce((c, x) => ({ ...c, [x]: (c[x] || 0) + 1 }), {});
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+// Espera a que se cumpla una condición (puede ser asíncrona), mirando cada 25 ms. Devuelve false si en maxMs
+// no se ha cumplido. Sustituye a las esperas fijas, que fallan en un equipo lento y alargan las pruebas en uno rápido.
+async function hasta(condicion, maxMs = 5000) {
+  const fin = Date.now() + maxMs;
+  for (;;) {
+    if (await condicion()) return true;
+    if (Date.now() >= fin) return false;
+    await dormir(25);
+  }
+}
 
 // ---------- base de datos temporal ----------
 const nombreDeBase = (cual) => `monfergra_pruebas_${cual}_${process.pid}`;
@@ -280,7 +294,7 @@ const contenido = (carpeta) =>
   (fs.existsSync(carpeta) ? fs.readdirSync(carpeta, { recursive: true }).sort() : []);
 
 module.exports = {
-  CONTROLADOR, RAIZ, PUERTO, resultado, ok, seccion, igual, contar, dormir, nombreDeBase, conectar,
+  CONTROLADOR, RAIZ, PUERTO, resultado, ok, seccion, igual, contar, dormir, hasta, nombreDeBase, conectar,
   comprobarBaseDeDatos, guion, crearBase, borrarBase, claveDeAdmin, carpetaDeSubidas, borrarSubidas,
   prepararUsuarioDeLaApp, quitarUsuarioDeLaApp, usuarioDeLaApp,
   entorno, Servidor, Cliente, png, formulario, contenido

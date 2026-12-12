@@ -1,5 +1,5 @@
 // Validación de la encuesta. Campos = columnas de encuesta del DBML.
-// Vista (Juan): nota -> puntuacion, comentario -> comentario. Falta que pregunte el servicio (servicio_id).
+// Vista (Juan): nota -> puntuacion, comentario -> comentario.
 const { validarCampos, texto, entero } = require('./comun');
 const REGLAS = {
   comentario:      { obligatorio: false, max: 2000, mensaje: 'Escribe el comentario.' },

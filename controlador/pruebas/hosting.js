@@ -15,7 +15,7 @@ const SERVICIOS_SQL = path.join(a.CONTROLADOR, 'bd', 'servicios_produccion.sql')
 const IMPORTES = { OBRAS_Y_MANTENIMIENTO: '65.00', PISCINAS: '70.00', SOCORRISMO: '80.00' };
 const sinFinDeLinea = (t) => t.replace(/\r\n/g, '\n');
 const FACTURA = { titular: 'Ana', domicilio: 'C/ Sol', emailfactura: 'a@b.es' };
-const CONTACTO = { nombre: 'Eva', contacto: 'e@b.es', mensaje: 'Hola' };
+const CONTACTO = { nombre: 'Eva', contacto: 'e@b.es', mensaje: 'Hola', privacidad: true };
 const REGISTRO = { nombre: 'Ana López', correo: 'ana@ejemplo.es', telefono: '600111222', contrasena: 'clave-segura-1', privacidad: true };
 
 let duenio; // conexión del dueño de la base (en un hosting, quien importa los archivos)

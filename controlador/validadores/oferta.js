@@ -21,12 +21,14 @@ function validar(entrada = {}) {
   if (!['porcentaje', 'importe'].includes(datos.tipo_descuento)) errores.tipo_descuento = 'Elige porcentaje o importe.';
   const v = texto(entrada.valor).trim().replace(',', '.');
   if (!/^\d{1,6}(\.\d{1,2})?$/.test(v) || Number(v) <= 0) errores.valor = 'Escribe un descuento mayor que 0.';
-  else if (datos.tipo_descuento === 'porcentaje' && Number(v) > 100) errores.valor = 'Un porcentaje no puede superar 100.';
+  // Una reserva no puede salir gratis: una pasarela real no cobra 0 € (pregunta para el cliente, ver README)
+  else if (datos.tipo_descuento === 'porcentaje' && Number(v) >= 100) errores.valor = 'El porcentaje tiene que ser menor que 100: la reserva no puede salir gratis.';
   else datos.valor = Number(v);
   const orden = entrada.orden === undefined || entrada.orden === '' ? 1 : Number(texto(entrada.orden));
   if (!Number.isInteger(orden) || orden < 1 || orden > 99) errores.orden = 'La posición debe ser un número del 1 al 99.';
   else datos.orden = orden;
   if (entrada.activa !== undefined && typeof entrada.activa !== 'boolean') errores.activa = 'Indica true o false.';
+  // Sin «activa»: una oferta nueva nace activa; al editar se conserva la que tenía (ver ofertaControlador)
   datos.activa = entrada.activa === undefined ? true : entrada.activa;
   return { datos, errores };
 }

@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const fs = require('fs/promises');
 const path = require('path');
 const smtp = require('./smtp');
+const { registrar } = require('./registro');
 const { RAIZ } = require('../almacen/fotos');
 
 const modo = () => {
@@ -49,10 +50,18 @@ function asuntoCodificado(asunto) {
 
 const nombreDeArchivo = (n) => String(n).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'adjunto';
 
+// Nombre del remitente («Señalización, S.L.»): con tildes va codificado como el asunto; si solo lleva letras
+// sencillas pero tiene comas, puntos u otros signos, entre comillas (si no, el correo lo partiría en dos).
+function nombreCodificado(nombre) {
+  const limpio = sinSaltos(nombre).replace(/["\\]/g, '');
+  if (!/^[\x20-\x7e]*$/.test(limpio)) return asuntoCodificado(limpio);
+  return /^[A-Za-z0-9 !#$%&'*+\/=?^_`{|}~-]*$/.test(limpio) ? limpio : `"${limpio}"`;
+}
+
 function construir({ de, nombre, para, asunto, texto, adjuntos = [] }) {
   const dominio = de.split('@')[1];
   const cabeceras = [
-    `From: ${sinSaltos(nombre).replace(/[^\x20-\x7e]/g, '')} <${de}>`,
+    `From: ${nombreCodificado(nombre)} <${de}>`,
     `To: ${para.join(', ')}`,
     `Subject: ${asuntoCodificado(asunto)}`,
     `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
@@ -85,6 +94,13 @@ function construir({ de, nombre, para, asunto, texto, adjuntos = [] }) {
 }
 
 // ---------- Entrega ----------
+function noEnviado(modoElegido, motivo) {
+  console.error(`No se envía un correo (${modoElegido}): ${motivo}.`);
+  return { enviado: false, modo: modoElegido, motivo };
+}
+// La respuesta de un servidor SMTP puede repetir la dirección rechazada: en el registro sale tapada
+const sinDirecciones = (texto) => String(texto).replace(/[^\s<>"'(),;:]+@[^\s<>"'(),;:]+/g, '…@…');
+
 async function enviar({ para, asunto, texto, adjuntos = [] }) {
   const elegido = modo();
   try {
@@ -92,9 +108,10 @@ async function enviar({ para, asunto, texto, adjuntos = [] }) {
     const destinatarios = (Array.isArray(para) ? para : [para]).map((p) => String(p || '').trim()).filter(Boolean);
     if (!destinatarios.length) return { enviado: false, modo: elegido, motivo: 'no hay destinatario' };
     const malos = destinatarios.filter((p) => !smtp.direccionSegura(p));
-    if (malos.length) return { enviado: false, modo: elegido, motivo: 'dirección de correo no válida' };
+    // Estos dos casos también quedan en el registro (sin la dirección ni el asunto: pueden llevar datos personales)
+    if (malos.length) return noEnviado(elegido, 'dirección de correo no válida');
     const de = remitente();
-    if (!de || !smtp.direccionSegura(de)) return { enviado: false, modo: elegido, motivo: 'falta CORREO_DE' };
+    if (!de || !smtp.direccionSegura(de)) return noEnviado(elegido, 'falta CORREO_DE o no es válido');
 
     const mensaje = construir({ de, nombre: process.env.CORREO_DE_NOMBRE || 'MONFERGRA', para: destinatarios, asunto, texto, adjuntos });
     if (elegido === 'archivo') {
@@ -115,15 +132,14 @@ async function enviar({ para, asunto, texto, adjuntos = [] }) {
     });
     return { enviado: true, modo: elegido };
   } catch (e) {
-    console.error(`No se pudo enviar el correo (${elegido}): ${e.message}`);
+    console.error(`No se pudo enviar el correo (${elegido}): ${sinDirecciones(e.message)}`);
     return { enviado: false, modo: elegido, motivo: e.message };
   }
 }
 
 // Aviso interno (contacto nuevo, pago nuevo): solo si hay CORREO_AVISOS. No espera ni lanza.
+// Un correo por dirección: si el servidor rechaza una, las demás lo reciben igual.
 function avisarEquipo({ asunto, texto }) {
-  const para = avisos();
-  if (!para.length) return;
-  enviar({ para, asunto, texto }).catch(console.error);
+  for (const para of avisos()) enviar({ para, asunto, texto }).catch(registrar);
 }
 module.exports = { enviar, avisarEquipo, construir, modo, remitente, avisos };

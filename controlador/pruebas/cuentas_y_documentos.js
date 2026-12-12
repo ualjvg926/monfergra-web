@@ -21,7 +21,9 @@ function enDias(dias) {
   return `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}`;
 }
 const aES = (iso) => iso.split('-').reverse().join('/');
-const HOY = (() => { const f = new Date(); const d = (x) => String(x).padStart(2, '0'); return `${d(f.getDate())}/${d(f.getMonth() + 1)}/${f.getFullYear()}`; })();
+// Fecha de hoy como la escribe el PDF. Se calcula antes y después de cada paso: si la medianoche cae en medio,
+// valen las dos.
+const hoy = () => { const f = new Date(); const d = (x) => String(x).padStart(2, '0'); return `${d(f.getDate())}/${d(f.getMonth() + 1)}/${f.getFullYear()}`; };
 
 const LINEA = { nombre: 'Ana', telefono: '600123456', correo: 'a@b.es', privacidad: true,
   servicio_id: 2, localidad: 'Roquetas', descripcion: 'x' };
@@ -216,7 +218,9 @@ async function documentosYCorreo() {
   let [e, r] = await pagar(v, pid, 'rechazado');
   ok('un pago rechazado no emite factura, ni da su URL, ni envía correo', e === 201 && r.data.estado === 'rechazado' && !('factura_url' in r.data)
     && await facturas() === 0 && correos().length === 0, r);
+  const antesDelPago = hoy();
   [e, r] = await pagar(v, pid);
+  const fechas = [antesDelPago, hoy()];
   ok('el pago aceptado devuelve la URL de la factura', e === 201 && r.data.factura_url === `/api/pedidos/${pid}/factura`, r);
   const [ef, pdf] = await v.pedir('GET', r.data.factura_url, undefined, { rutaCompleta: true });
   ok('la factura se descarga como PDF',
@@ -228,7 +232,11 @@ async function documentosYCorreo() {
   ok('el PDF está bien formado (tabla xref y cierre)', estructuraValida(pdf));
   const texto = textoDelPdf(pdf);
   ok('lleva número, fecha, operación, titular, domicilio, NIF y correo',
-    [doc.numero, HOY, 'Comunidad Mar', 'C/ Mar 1, Roquetas de Mar', 'H04123456', 'admin@comunidad.es', `pedido nº ${pid}`].every((t) => texto.includes(t)), texto);
+    [doc.numero, 'Comunidad Mar', 'C/ Mar 1, Roquetas de Mar', 'H04123456', 'admin@comunidad.es', `Pedido nº ${pid}`].every((t) => texto.includes(t))
+    && fechas.some((f) => texto.includes(f)), texto);
+  ok('se titula «Justificante de pago», no «Factura» (no lleva los datos fiscales de una factura)',
+    texto.includes(`Justificante de pago ${doc.numero}`) && !/factura/i.test(texto)
+    && pdf.toString('latin1').includes(`/Title <feff${Buffer.from(`Justificante de pago ${doc.numero}`, 'utf16le').swap16().toString('hex')}>`), texto);
   ok('detalla cada solicitud con su importe en euros y el total',
     texto.includes('Reserva de visita técnica') && texto.includes('Roquetas de Mar') && texto.includes('Reserva de socorrista')
     && texto.includes('C/ Mar 3, Aguadulce') && texto.includes('Total: 100,00 €'), texto);
@@ -306,14 +314,14 @@ async function documentosYCorreo() {
     && await adm.estado('PATCH', `/admin/solicitudes/${rechazable.id}/confirmar`, { fecha_hora: `${cita}T10:30` }) === 409
     && await adm.estado('PATCH', `/admin/solicitudes/${rechazable.id}/completar`) === 409);
   ok('solo se completa lo confirmado', await adm.estado('PATCH', `/admin/solicitudes/${completable.id}/completar`) === 409);
-  await adm.pedir('PATCH', `/admin/solicitudes/${completable.id}/confirmar`, {});
-  ok('completar una solicitud confirmada', (await adm.pedir('PATCH', `/admin/solicitudes/${completable.id}/completar`))[1].data?.estado === 'completada');
-  ok('una completada ya no se rechaza ni se vuelve a completar', await adm.estado('PATCH', `/admin/solicitudes/${completable.id}/rechazar`) === 409
-    && await adm.estado('PATCH', `/admin/solicitudes/${completable.id}/completar`) === 409);
-  ok('su documento de cita sigue disponible', await adm.estado('GET', `/admin/solicitudes/${completable.id}/documento`) === 200);
-  ok('solicitud que no existe: 404', await adm.estado('PATCH', '/admin/solicitudes/99999/rechazar') === 404
-    && await adm.estado('PATCH', '/admin/solicitudes/abc/completar') === 404);
-  ok('solo el administrador cambia estados', await v.estado('PATCH', `/admin/solicitudes/${rechazable.id}/rechazar`) === 401);
+
+  // Un pedido sin pagar sale en pendientes, marcado, pero no se confirma (C2)
+  ok('el panel enseña que su pedido no está pagado', (await pendientes(adm)).find((f) => f.id === completable.id)?.pedido_estado === 'pendiente_pago');
+  const correosAntes = correos().length;
+  [e, r] = await adm.pedir('PATCH', `/admin/solicitudes/${completable.id}/confirmar`, {});
+  ok('confirmar una solicitud de un pedido sin pagar: 409, sigue pendiente y sin documento ni correo', e === 409 && /no está pagado/.test(r.error)
+    && (await filas('SELECT estado FROM solicitud WHERE id = ?', [completable.id]))[0].estado === 'pendiente'
+    && await n('SELECT COUNT(*) FROM documento WHERE solicitud_id = ?', [completable.id]) === 0 && correos().length === correosAntes, r);
 
   // Pagar después de un rechazo: solo se cobra y se justifica lo no rechazado
   const conceptoDe = (s) => (s.tipo_solicitud === 'presupuesto' ? 'Reserva de visita técnica' : 'Reserva de socorrista');
@@ -325,6 +333,16 @@ async function documentosYCorreo() {
   ok('el justificante no lista la rechazada y su total es lo cobrado',
     textoP2.includes(conceptoDe(completable)) && !textoP2.includes(conceptoDe(rechazable))
     && textoP2.includes(`Total: ${Number(queda).toFixed(2).replace('.', ',')} €`), textoP2);
+
+  // Ya pagado: se confirma y se completa
+  ok('pagado el pedido, ya se confirma', (await adm.pedir('PATCH', `/admin/solicitudes/${completable.id}/confirmar`, {}))[1].data?.estado === 'confirmada');
+  ok('completar una solicitud confirmada', (await adm.pedir('PATCH', `/admin/solicitudes/${completable.id}/completar`))[1].data?.estado === 'completada');
+  ok('una completada ya no se rechaza ni se vuelve a completar', await adm.estado('PATCH', `/admin/solicitudes/${completable.id}/rechazar`) === 409
+    && await adm.estado('PATCH', `/admin/solicitudes/${completable.id}/completar`) === 409);
+  ok('su documento de cita sigue disponible', await adm.estado('GET', `/admin/solicitudes/${completable.id}/documento`) === 200);
+  ok('solicitud que no existe: 404', await adm.estado('PATCH', '/admin/solicitudes/99999/rechazar') === 404
+    && await adm.estado('PATCH', '/admin/solicitudes/abc/completar') === 404);
+  ok('solo el administrador cambia estados', await v.estado('PATCH', `/admin/solicitudes/${rechazable.id}/rechazar`) === 401);
   const p3 = (await pedidoDe(v)).pedido_id;
   const [sola] = (await pendientes(adm)).filter((f) => f.pedido_id === p3);
   await adm.pedir('PATCH', `/admin/solicitudes/${sola.id}/rechazar`);
@@ -333,11 +351,21 @@ async function documentosYCorreo() {
     e === 409 && /nada que pagar/.test(r.error) && await n('SELECT COUNT(*) FROM pago WHERE pedido_id = ?', [p3]) === 0
     && (await v.pedir('GET', `/pedidos/${p3}`))[1].data?.total === '0.00', r);
 
+  // Pedido cancelado (sin pagar a tiempo): sus solicitudes ya no salen ni se tocan
+  const p4 = (await pedidoDe(v)).pedido_id;
+  const [deP4] = (await pendientes(adm)).filter((f) => f.pedido_id === p4);
+  await filas("UPDATE pedido SET estado = 'cancelado' WHERE id = ?", [p4]);
+  ok('las solicitudes de un pedido cancelado no salen en el panel', !(await pendientes(adm)).some((f) => f.pedido_id === p4));
+  ok('ni se confirman ni se rechazan: 409', await adm.estado('PATCH', `/admin/solicitudes/${deP4.id}/confirmar`, {}) === 409
+    && await adm.estado('PATCH', `/admin/solicitudes/${deP4.id}/rechazar`) === 409
+    && (await filas('SELECT estado FROM solicitud WHERE id = ?', [deP4.id]))[0].estado === 'pendiente');
+
   // Contacto: aviso interno
   const antes = correos().length;
-  ok('el formulario de contacto avisa al equipo', await nuevo().estado('POST', '/contacto', { nombre: 'Eva', contacto: 'e@b.es', mensaje: 'Hola' }) === 201);
-  await a.dormir(300);
-  const contacto = correos().slice(antes).find((c) => c.para === 'equipo@monfergra.test');
+  ok('el formulario de contacto avisa al equipo', await nuevo().estado('POST', '/contacto', { nombre: 'Eva', contacto: 'e@b.es', mensaje: 'Hola', privacidad: true }) === 201);
+  const delEquipo = () => correos().slice(antes).find((c) => c.para === 'equipo@monfergra.test');
+  await a.hasta(delEquipo);
+  const contacto = delEquipo();
   ok('con el mensaje y el contacto', contacto?.asunto === 'Mensaje nuevo de Eva' && contacto.texto.includes('e@b.es') && contacto.texto.includes('Hola'), contacto);
 
   // Suma del histórico de pagos
@@ -439,7 +467,7 @@ async function enviosPorSmtp() {
   const v = nuevo();
   const pid = (await pedidoDe(v, [LINEA], { ...FACTURA, emailfactura: 'cliente@ejemplo.es' })).pedido_id;
   const [e] = await pagar(v, pid);
-  await a.dormir(500);
+  await a.hasta(() => falso.recibido.mensajes.length > 0);
   ok('el pago envía el correo por SMTP al correo de facturación', e === 201 && falso.recibido.comandos.includes('RCPT TO:<cliente@ejemplo.es>')
     && falso.recibido.mensajes.length === 1 && falso.recibido.mensajes[0].includes('filename="FAC-'), falso.recibido.comandos);
   await falso.cerrar();
@@ -484,7 +512,7 @@ async function herramientaProbarCorreo() {
     && falso.recibido.mensajes.length === 1, r);
   const eml = falso.recibido.mensajes.length ? leerEml(falso.recibido.mensajes[0]) : { adjuntos: [] };
   const [factura, cita] = eml.adjuntos;
-  ok('lleva dos PDF de ejemplo bien formados: factura y cita', igual(eml.adjuntos.map((x) => x.nombre), ['prueba-factura.pdf', 'prueba-cita.pdf'])
+  ok('lleva dos PDF de ejemplo bien formados: justificante y cita', igual(eml.adjuntos.map((x) => x.nombre), ['prueba-justificante.pdf', 'prueba-cita.pdf'])
     && eml.adjuntos.every((x) => x.contenido.subarray(0, 5).toString() === '%PDF-' && estructuraValida(x.contenido)), eml.adjuntos.map((x) => x.nombre));
   const texto = factura ? textoDelPdf(factura.contenido) : '';
   ok('la factura de ejemplo lleva los datos de la empresa del .env y avisa de que es de prueba',
@@ -697,7 +725,7 @@ async function cuentasDeCliente() {
     && (await otraVez.pedir('POST', '/chat/mensajes', { contenido: 'Otro mensaje' }))[1].data.mensajes.length === 2
     && await n('SELECT COUNT(*) FROM conversacion WHERE cliente_id = ?', [anaFila.id]) === 1);
   ok('el administrador ve a la clienta por su nombre', (await adm.pedir('GET', '/admin/chats'))[1].data.chats.some((x) => x.nombre === 'Ana López Gil'));
-  ok('el formulario de contacto de un cliente queda en su cuenta', await ana.estado('POST', '/contacto', { nombre: 'Ana', contacto: 'ana@ejemplo.es', mensaje: 'Una duda' }) === 201
+  ok('el formulario de contacto de un cliente queda en su cuenta', await ana.estado('POST', '/contacto', { nombre: 'Ana', contacto: 'ana@ejemplo.es', mensaje: 'Una duda', privacidad: true }) === 201
     && await n('SELECT COUNT(*) FROM mensaje_contacto WHERE cliente_id IS NOT NULL') === 1);
   ok('salir cierra la sesión', await ana.estado('POST', '/auth/logout') === 200 && await ana.estado('GET', '/mi/datos') === 401);
 

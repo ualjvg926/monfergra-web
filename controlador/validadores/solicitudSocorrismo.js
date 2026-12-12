@@ -1,7 +1,8 @@
 // REGLAS DE VALIDACIÓN de la solicitud de socorrismo.
 // Campos que envía la vista: nombre, telefono, correo, direccion_piscina, fecha_inicio,
 // fecha_fin, horario, observaciones (opcional), privacidad.
-const { validarCampos, privacidadAceptada, MENSAJE_PRIVACIDAD, fechaReal, hoy, CONTACTO } = require('./comun');
+const { validarCampos, privacidadAceptada, MENSAJE_PRIVACIDAD, fechaReal, hoy, dentroDeUnAnio, MENSAJE_UN_ANIO,
+  CONTACTO } = require('./comun');
 
 const REGLAS = {
   ...CONTACTO,
@@ -19,10 +20,12 @@ function validar(entrada = {}) {
   if (!errores.fecha_inicio) {
     if (!ini) errores.fecha_inicio = 'La fecha de inicio no es válida.';
     else if (ini < hoy()) errores.fecha_inicio = 'La fecha de inicio no puede ser anterior a hoy.';
+    else if (ini > dentroDeUnAnio()) errores.fecha_inicio = `La fecha de inicio ${MENSAJE_UN_ANIO}`;
   }
   if (!errores.fecha_fin) {
     if (!fin) errores.fecha_fin = 'La fecha final no es válida.';
     else if (ini && fin < ini) errores.fecha_fin = 'La fecha final debe ser igual o posterior al inicio.';
+    else if (fin > dentroDeUnAnio()) errores.fecha_fin = `La fecha final ${MENSAJE_UN_ANIO}`;
   }
   if (!privacidadAceptada(entrada.privacidad)) errores.privacidad = MENSAJE_PRIVACIDAD;
   return { datos, errores };

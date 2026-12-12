@@ -11,6 +11,7 @@
 //   marcarLeidos(conversacionId)              -> marca como leídos los mensajes del visitante
 //   contarSinLeer()                           -> nº de conversaciones con mensajes sin leer
 const bd = require('./conexion');
+const { parecido } = require('./buscar');
 
 const BASE = `
   SELECT conv.id,
@@ -52,8 +53,9 @@ async function buscarConversacion(id) {
 }
 
 async function listarConversaciones(texto) {
-  const filtro = texto ? ' WHERE COALESCE(cl.nombre, conv.nombre_visitante, \'\') LIKE ? OR cl.telefono LIKE ?' : '';
-  const params = texto ? [`%${texto}%`, `%${texto}%`] : [];
+  const filtro = texto
+    ? " WHERE COALESCE(cl.nombre, conv.nombre_visitante, '') LIKE ? ESCAPE '!' OR cl.telefono LIKE ? ESCAPE '!'" : '';
+  const params = texto ? [parecido(texto), parecido(texto)] : [];
   const [f] = await bd.query(`${BASE}${filtro} ORDER BY ultima_fecha DESC, conv.id DESC`, params);
   return f;
 }

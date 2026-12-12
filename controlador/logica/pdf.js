@@ -157,14 +157,16 @@ class Maquetador {
         if (anchoTexto(prueba, tam, negrita) <= ancho) { actual = prueba; continue; }
         if (actual) salida.push(actual);
         actual = '';
-        let resto = palabra;
-        while (anchoTexto(resto, tam, negrita) > ancho) {
-          let n = resto.length;
-          while (n > 1 && anchoTexto(resto.slice(0, n), tam, negrita) > ancho) n -= 1;
-          salida.push(resto.slice(0, n));
-          resto = resto.slice(n);
+        // La palabra no cabe en una línea: se corta en trozos sumando el ancho letra a letra, en una sola pasada
+        // (antes se probaba trozo a trozo y una palabra de miles de letras paraba el servidor casi un segundo)
+        let trozo = '', unidades = 0; // ancho del trozo en milésimas del tamaño de letra, como anchoTexto
+        for (const letra of palabra) {
+          const u = anchoTexto(letra, 1000, negrita);
+          if (trozo && ((unidades + u) * tam) / 1000 > ancho) { salida.push(trozo); trozo = ''; unidades = 0; }
+          trozo += letra;
+          unidades += u;
         }
-        actual = resto;
+        actual = trozo;
       }
       salida.push(actual);
     }

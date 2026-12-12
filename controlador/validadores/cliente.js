@@ -1,6 +1,7 @@
 // Validación de las cuentas de cliente: registro, datos personales y cambio de contraseña.
 // La vista pinta cada mensaje junto a su campo (campos = nombres de los campos del formulario).
-const { texto, validarCampos, privacidadAceptada, MENSAJE_PRIVACIDAD, PATRON_TELEFONO } = require('./comun');
+const { texto, validarCampos, privacidadAceptada, MENSAJE_PRIVACIDAD, PATRON_TELEFONO, PATRON_CORREO,
+  MENSAJE_CORREO } = require('./comun');
 
 const REGLA_NOMBRE = { obligatorio: true, max: 100, mensaje: 'Escribe tu nombre.' };
 const REGLA_TELEFONO = { obligatorio: false, max: 20, patron: PATRON_TELEFONO,
@@ -19,8 +20,7 @@ function errorDeContrasena(c) {
 function validarRegistro(entrada = {}) {
   const { datos, errores } = validarCampos({
     nombre: REGLA_NOMBRE,
-    correo: { obligatorio: true, max: 150, patron: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-              mensaje: 'Escribe un correo válido, por ejemplo nombre@dominio.es.' },
+    correo: { obligatorio: true, max: 150, patron: PATRON_CORREO, mensaje: MENSAJE_CORREO },
     telefono: REGLA_TELEFONO
   }, entrada);
   datos.correo = datos.correo.toLowerCase();

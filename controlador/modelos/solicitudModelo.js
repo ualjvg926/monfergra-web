@@ -1,6 +1,7 @@
 // MODELO de solicitud (presupuestos y socorrismo). Único sitio con SQL de esta entidad.
 // Si Jose cambia el modelo, solo se sustituye el cuerpo de estas funciones:
 //   listarPorEstado(estado) -> [ fila ]      (ver CONSULTA; cada fila lleva fotos: [{ orden }])
+//                                            (sin las de pedidos cancelados; con pedido_estado para marcar las no pagadas)
 //   buscarPorId(id)         -> fila | null
 //   rutaFoto(solicitudId, orden) -> ruta guardada en foto_solicitud | null
 //   confirmar(id, adminId, fechaHora) -> fila actualizada | null   (solo si estaba 'pendiente')
@@ -9,6 +10,7 @@
 //   El nombre, correo y teléfono de contacto son los de cada solicitud (solicitud.contacto_*); si faltan
 //   (solicitudes antiguas), los del visitante que hizo el pedido.
 const bd = require('./conexion');
+const { parecido } = require('./buscar');
 
 const CONSULTA = `
   SELECT s.id, s.estado, s.importe, s.fecha_solicitud, s.fecha_confirmacion, s.confirmada_por,
@@ -27,12 +29,12 @@ const CONSULTA = `
   LEFT JOIN solicitud_socorrismo ss ON ss.solicitud_id = s.id`;
 
 // Condición de texto: nº de solicitud, nombre, correo o teléfono (de contacto o de facturación), localidad
-const TEXTO = `(s.id = ? OR COALESCE(s.contacto_nombre, v.nombre) LIKE ? OR v.nombre LIKE ?
-  OR COALESCE(s.contacto_correo, v.correo) LIKE ? OR v.correo LIKE ?
-  OR COALESCE(s.contacto_telefono, v.telefono) LIKE ? OR sp.localidad LIKE ?)`;
+const TEXTO = `(s.id = ? OR COALESCE(s.contacto_nombre, v.nombre) LIKE ? ESCAPE '!' OR v.nombre LIKE ? ESCAPE '!'
+  OR COALESCE(s.contacto_correo, v.correo) LIKE ? ESCAPE '!' OR v.correo LIKE ? ESCAPE '!'
+  OR COALESCE(s.contacto_telefono, v.telefono) LIKE ? ESCAPE '!' OR sp.localidad LIKE ? ESCAPE '!')`;
 // El texto solo se compara con el nº de solicitud si es un entero (no '1e400' ni 'Infinity')
 const numero = (t) => (Number.isSafeInteger(Number(t)) ? Number(t) : 0);
-const paramsTexto = (t) => [numero(t), ...Array(6).fill(`%${t}%`)];
+const paramsTexto = (t) => [numero(t), ...Array(6).fill(parecido(t))]; // «%» y «_», tal cual (modelos/buscar.js)
 
 async function conFotos(filas) {
   if (!filas.length) return filas;
@@ -43,7 +45,8 @@ async function conFotos(filas) {
 }
 
 async function listarPorEstado(estado, texto) {
-  const where = texto ? `s.estado = ? AND ${TEXTO}` : 's.estado = ?';
+  const base = "p.estado <> 'cancelado' AND s.estado = ?";
+  const where = texto ? `${base} AND ${TEXTO}` : base;
   const params = texto ? [estado, ...paramsTexto(texto)] : [estado];
   const [filas] = await bd.query(`${CONSULTA} WHERE ${where} ORDER BY s.fecha_solicitud, s.id`, params);
   return conFotos(filas);

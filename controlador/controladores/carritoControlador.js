@@ -13,6 +13,8 @@ const ofertas = require('../modelos/ofertaModelo');
 const { aplicarMejorOferta } = require('../logica/importes');
 const { recibirFotos } = require('../middleware/subida');
 const { entero } = require('../validadores/comun');
+const { enCola, recargar, guardar } = require('../logica/colaDeSesion');
+const { registrar } = require('../logica/registro');
 const { exito, fallo, invalido } = require('../respuestas');
 
 const MAX_FOTOS = 5, MAX_LINEAS = 20;
@@ -53,17 +55,31 @@ exports.anadir = async (req, res) => {
       ...datos,
       fotos: []
     };
-    (req.session.carrito ||= []).push(linea);
-    exito(res, publica(linea), 201);
-  } catch (e) { console.error(e); fallo(res, 'No se pudo añadir al carrito'); }
+    // En la cola de la sesión, sobre el carrito tal como está ahora (ver logica/colaDeSesion.js)
+    await enCola(req.sessionID, async () => {
+      await recargar(req);
+      if (lineasDe(req).length >= MAX_LINEAS)
+        return fallo(res, `El carrito admite como máximo ${MAX_LINEAS} solicitudes.`, 409);
+      (req.session.carrito ||= []).push(linea);
+      await guardar(req);
+      exito(res, publica(linea), 201);
+    });
+  } catch (e) { registrar(e); fallo(res, 'No se pudo añadir al carrito'); }
 };
 
 exports.quitar = async (req, res) => {
-  const quitada = lineasDe(req).find((l) => l.id === req.params.id);
-  if (!quitada) return fallo(res, 'La solicitud no está en el carrito', 404);
-  await fotos.borrarLinea(quitada.id).catch(console.error);
-  req.session.carrito = lineasDe(req).filter((l) => l.id !== quitada.id);
-  exito(res, { total_lineas: req.session.carrito.length });
+  if (!lineasDe(req).some((l) => l.id === req.params.id)) return fallo(res, 'La solicitud no está en el carrito', 404);
+  try {
+    await enCola(req.sessionID, async () => {
+      await recargar(req);
+      const quitada = lineasDe(req).find((l) => l.id === req.params.id);
+      if (!quitada) return fallo(res, 'La solicitud no está en el carrito', 404);
+      req.session.carrito = lineasDe(req).filter((l) => l.id !== quitada.id);
+      await guardar(req);
+      await fotos.borrarLinea(quitada.id).catch(registrar); // ya fuera del carrito: sus fotos sobran
+      exito(res, { total_lineas: req.session.carrito.length });
+    });
+  } catch (e) { registrar(e); fallo(res, 'No se pudo quitar la solicitud'); }
 };
 
 // POST /api/carrito/:id/fotos   multipart, campo 'fotos' (1 a 5 imágenes JPG, PNG o WebP, 5 MB cada una)
@@ -82,12 +98,22 @@ exports.subirFotos = (req, res) => {
         return invalido(res, { fotos: `Puedes adjuntar como máximo ${MAX_FOTOS} fotos.` });
       if (nuevas.some((f) => !fotos.tipoReal(f.buffer)))
         return invalido(res, { fotos: 'Solo se admiten imágenes JPG, PNG o WebP.' });
-      for (const f of nuevas) {
-        const orden = linea.fotos.length + 1;
-        const { archivo } = await fotos.guardar(linea.id, f.buffer, orden);
-        linea.fotos.push({ orden, archivo });
-      }
-      exito(res, { id: linea.id, total_fotos: linea.fotos.length }, 201);
-    } catch (e) { console.error(e); fallo(res, 'No se pudieron guardar las fotos'); }
+      // Las fotos se apuntan en la cola de la sesión: dos subidas a la vez desde el mismo navegador leían el
+      // mismo carrito y la última en guardarse borraba las fotos de la otra. Ahora cada una relee el carrito.
+      await enCola(req.sessionID, async () => {
+        await recargar(req);
+        const actual = lineasDe(req).find((l) => l.id === req.params.id);
+        if (!actual) return fallo(res, 'La solicitud no está en el carrito', 404);
+        if (actual.fotos.length + nuevas.length > MAX_FOTOS)
+          return invalido(res, { fotos: `Puedes adjuntar como máximo ${MAX_FOTOS} fotos.` });
+        for (const f of nuevas) {
+          const orden = actual.fotos.length + 1;
+          const { archivo } = await fotos.guardar(actual.id, f.buffer, orden);
+          actual.fotos.push({ orden, archivo });
+        }
+        await guardar(req);
+        exito(res, { id: actual.id, total_fotos: actual.fotos.length }, 201);
+      });
+    } catch (e) { registrar(e); fallo(res, 'No se pudieron guardar las fotos'); }
   });
 };

@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const chat = require('../modelos/chatModelo');
 const { validar } = require('../validadores/mensajeChat');
+const { registrar } = require('../logica/registro');
 const { exito, fallo, invalido } = require('../respuestas');
 
 const idValido = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
@@ -28,7 +29,7 @@ exports.misMensajes = async (req, res) => {
   try {
     const conv = await conversacionDe(req);
     exito(res, { mensajes: conv ? await chat.listarMensajes(conv.id) : [] });
-  } catch (e) { console.error(e); fallo(res, 'No se pudo leer el chat'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo leer el chat'); }
 };
 
 // POST /api/chat/mensajes   { contenido, nombre (solo el primero; un cliente no lo necesita) }
@@ -46,7 +47,7 @@ exports.enviarVisitante = async (req, res) => {
     }
     await chat.anadirMensaje({ conversacionId: conv.id, emisor: 'visitante', contenido: datos.contenido });
     exito(res, { mensajes: await chat.listarMensajes(conv.id) }, 201);
-  } catch (e) { console.error(e); fallo(res, 'No se pudo enviar el mensaje'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo enviar el mensaje'); }
 };
 
 // ---------- Administrador ----------
@@ -55,7 +56,7 @@ exports.listar = async (req, res) => {
   try {
     const q = String(req.query.q ?? '').trim().slice(0, 100);
     exito(res, { chats: await chat.listarConversaciones(q), sin_leer: await chat.contarSinLeer() });
-  } catch (e) { console.error(e); fallo(res, 'No se pudieron leer los chats'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudieron leer los chats'); }
 };
 
 // GET /api/admin/chats/:id/mensajes   (marca como leídos los del visitante)
@@ -66,7 +67,7 @@ exports.mensajes = async (req, res) => {
     if (!conv) return fallo(res, 'Chat no encontrado', 404);
     await chat.marcarLeidos(id);
     exito(res, { chat: { ...conv, sin_leer: 0 }, mensajes: await chat.listarMensajes(id) });
-  } catch (e) { console.error(e); fallo(res, 'No se pudo leer el chat'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo leer el chat'); }
 };
 
 // POST /api/admin/chats/:id/mensajes   { contenido }
@@ -80,5 +81,5 @@ exports.responder = async (req, res) => {
     await chat.anadirMensaje({ conversacionId: id, emisor: 'administrador',
       administradorId: req.session.usuario.id, contenido: datos.contenido });
     exito(res, { mensajes: await chat.listarMensajes(id) }, 201);
-  } catch (e) { console.error(e); fallo(res, 'No se pudo enviar la respuesta'); }
+  } catch (e) { registrar(e); fallo(res, 'No se pudo enviar la respuesta'); }
 };
