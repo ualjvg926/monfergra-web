@@ -52,5 +52,5 @@ Las pruebas del servidor de mi lista están cubiertas por `npm test` (`controlad
 - [x] Confirmar dos veces la misma solicitud devuelve 409 (cubierto por `npm test`).
 - [x] Seis intentos de acceso fallidos devuelven 429 (cubierto por `npm test`).
 - [x] `.env` ignorado por Git (`git check-ignore`, comprobado el 2/12).
-- [ ] `npm test` en mi equipo (Windows, Node 26, MariaDB 10.4).
+- [x] `npm test` en mi equipo (13/12, Windows, Node 26.13.1, MariaDB 10.4.32): **463 comprobaciones superadas y 1 fallo**. El fallo es «facturaConDosProcesos», la prueba que arranca un segundo servidor en el puerto 3112 para generar la misma factura desde dos procesos: la conexión se cortó (`TypeError: terminated`). El propio README de las pruebas avisa de que las comprobaciones simultáneas dependen de los tiempos del equipo, y el resto de pruebas de seguridad (401, 403, 409, 429, pago en producción, envíos desde otra web) pasan. Comunicado a Marcos.
 - [ ] En el hosting: HTTPS, cookie `Secure`, cabeceras, pago 501 o demostración, copia de seguridad restaurada.
