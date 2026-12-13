@@ -9,7 +9,8 @@
     "crear-admin": "node herramientas/crear_admin.js",
     "sql-hosting": "node herramientas/sql_hosting.js",
     "probar-correo": "node herramientas/probar_correo.js",
-    "test": "node pruebas/todas.js"
+    "test": "node pruebas/todas.js",
+    "mutaciones": "node pruebas/mutaciones.js"
   },
   "license": "UNLICENSED",
   "private": true,

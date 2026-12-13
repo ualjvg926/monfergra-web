@@ -1,4 +1,6 @@
-# Textos legales: borrador de Marcos (09/12/2026)
+# Textos legales: borrador de Marcos (09/12/2026, puesto al día el 13/12)
+
+**Cambios del 12/12.** Lo que hace ahora el servidor y cambia el texto: las fotos se guardan sin sus metadatos (ni posición GPS, ni fecha, ni cámara); un pedido sin pagar se cancela a los 7 días y se borran sus fotos; el contacto exige aceptar la privacidad, como ya hacían el registro, los presupuestos y el socorrismo; el PDF se titula «Justificante de pago», y el freno de accesos guarda en memoria, además de la IP, la cuenta o el correo con que se intenta entrar. Ya están en `privacidad.html` y en las secciones 4 a 6.
 
 **Para qué sirve.** Cierra la tarea «Cookies y Política de Privacidad» de la hoja de evaluación. Hoy los cuatro formularios piden «Acepto la política de privacidad», pero esa política no existe ni hay enlace a ella, y tampoco hay información sobre cookies.
 
@@ -86,16 +88,18 @@ El atributo `hidden` ya funciona con `display: flex` porque `estilo.css` tiene `
 |---|---|---|
 | Nombre, correo, teléfono, NIF y dirección de facturación | Tabla `visitante` | Administrador |
 | Contacto de cada solicitud | `solicitud` (`contacto_*`) | Administrador; el cliente en Mi área |
-| Localidad, descripción y fotos del presupuesto | `solicitud_presupuesto`, `foto_solicitud` | Administrador (las fotos, solo él) |
+| Localidad, descripción y fotos del presupuesto | `solicitud_presupuesto`, `foto_solicitud` (las fotos, sin metadatos: ni GPS, ni fecha, ni cámara) | Administrador (las fotos, solo él) |
 | Dirección de la piscina, fechas, horario | `solicitud_socorrismo` | Administrador |
 | Importe, estado y número de operación del pago (nunca la tarjeta) | `pago` | Administrador |
-| Factura y cita en PDF | `documento` y `controlador/subidas/documentos/` | Quien hizo el pedido y el administrador |
+| Justificante de pago y cita en PDF | `documento` y `controlador/subidas/documentos/` | Quien hizo el pedido y el administrador |
+| Pedido sin pagar | Se cancela a los 7 días y se borran sus fotos (el servidor lo mira al arrancar y cada hora) | Administrador, hasta que se cancela |
+| Aceptación de la privacidad y de las condiciones | El servidor la exige, pero aún no guarda cuándo se aceptó: falta la columna en el modelo (se ha pedido a Jose) | — |
 | Mensajes de contacto | `mensaje_contacto` | Administrador |
 | Opiniones | `encuesta` | El público, solo si el administrador la publica (puntuación, comentario y nombre mostrado) |
 | Chat | `conversacion`, `mensaje_chat` | Administrador |
 | Cuentas de cliente (la contraseña, con bcrypt) | `cliente` | El propio cliente; la contraseña, nadie |
 | Sesión | `sesion` (se borran las caducadas al arrancar) | Nadie: es técnica |
-| Dirección IP | Solo en la memoria del servidor, para limitar intentos (como máximo una hora). No se guarda en la base | Nadie |
+| Dirección IP, y la cuenta o el correo con que se intenta entrar | Solo en la memoria del servidor, para limitar intentos (como máximo una hora). No se guarda en la base | Nadie |
 
 **Cookies reales.** Solo `connect.sid` (técnica, propia, `HttpOnly`, `SameSite=Lax`, `Secure` si hay HTTPS, se borra al cerrar el navegador) y, en el almacenamiento de sesión, `monfergra-pedido`. En las herramientas del navegador, pestaña Aplicación, se ven esas dos y nada más. Si la demostración se publica en github.io (modo demostración), se guardan además datos ficticios con claves `monfergra-demo-*`: habría que añadir esa fila a la tabla de cookies.
 
@@ -107,12 +111,14 @@ La confirmación del pedido pide «Acepto las condiciones de la reserva», pero 
 - **Cuándo se confirma:** MONFERGRA revisa la solicitud y, si la acepta, confirma el día y la hora por correo, con el PDF de confirmación.
 - **Si MONFERGRA rechaza la solicitud:** hoy el sistema avisa por correo pero **no devuelve el dinero**. *Falta decidir* si se devuelve y cómo, sobre todo cuando haya pasarela real.
 - **Cambios y cancelaciones:** *falta* plazo y condiciones.
-- **Justificante:** el PDF es un justificante de pago, no una factura con el IVA desglosado. *Falta confirmar* con el cliente si debe valer como factura.
+- **Justificante:** el PDF es un justificante de pago, no una factura con el IVA desglosado (desde el 12/12 se titula «Justificante de pago»). *Falta confirmar* con el cliente si debe valer como factura.
+- **Plazo para pagar:** un pedido que no se paga en 7 días se cancela y se borran sus fotos (decidido el 12/12).
+- **Fechas:** las reservas de socorrismo y las citas se admiten como mucho a un año vista.
 - **Pago de demostración:** mientras la pasarela sea simulada, no se cobra nada y el PDF lo dice.
 
 ## 6. Avisos honestos
 
-- **No hay borrado automático ni pantalla de baja.** Los derechos (acceso, rectificación, supresión) se atienden a mano, con consultas a la base. El texto promete contestar en un mes; hay que decidir quién lo hace.
+- **El único borrado automático es el de los pedidos sin pagar** (a los 7 días, con sus fotos). No hay pantalla de baja: los derechos (acceso, rectificación, supresión) se atienden a mano, con consultas a la base. El texto promete contestar en un mes; hay que decidir quién lo hace.
 - El texto menciona el chat y la cuenta de cliente porque el servidor ya los admite, pero la vista aún no tiene esas pantallas. Si no entran en la entrega, quitar esa fila de la tabla de datos.
-- Los plazos de conservación son una propuesta (las facturas, hasta seis años por las normas mercantiles y fiscales) y no están programados en ningún sitio.
+- Los plazos de conservación son una propuesta (las facturas, hasta seis años por las normas mercantiles y fiscales) y, salvo el de los pedidos sin pagar, no están programados en ningún sitio.
 - «La web se publica con HTTPS» y «los datos se tratan dentro de la Unión Europea» son afirmaciones que solo valen si se cumplen en el hosting real. Están marcadas para confirmar con Hiba.
