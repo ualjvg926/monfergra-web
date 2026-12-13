@@ -1,9 +1,11 @@
-// Batería de los arreglos de la revisión del 12/12. Cada sección dice entre paréntesis el hallazgo que comprueba:
+// Batería de los arreglos del 12/12 (de la revisión del 10/12). Cada sección dice entre paréntesis el hallazgo que comprueba:
 // topes de acceso, pedidos, pagos y fotos; sesiones; privacidad y condiciones; valoraciones; fechas; ofertas e
 // importes; chat; pedidos sin pagar; fotos sin metadatos; envíos desde otras webs; facturas con dos procesos;
 // administrador antiguo; buscadores; registros de errores; zona horaria; correo, PDF y .env.ejemplo.
 // Usa una base temporal, una carpeta de subidas temporal y, solo en M15, un segundo servidor en el puerto
 // siguiente al de las pruebas (3112).
+// PRUEBAS_PARTES=accesoDeClientes,fechasDeCitas pasa solo esas partes (lo usa pruebas/mutaciones.js); las
+// cuentas de prueba, que necesitan todas, se crean siempre.
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -718,10 +720,14 @@ module.exports = async function bateriaDeArreglos() {
   await a.crearBase(BD);
   try {
     consultas = await a.conectar({ database: BD });
-    for (const parte of [cuentasDePrueba, accesoDeClientes, cambioDeContrasena, caducidadDeSesiones, sesionesPagosYConfirmaciones,
+    const todas = [cuentasDePrueba, accesoDeClientes, cambioDeContrasena, caducidadDeSesiones, sesionesPagosYConfirmaciones,
       pedidosYPagos, subidaDeFotos, privacidadYCondiciones, valoraciones, fechasDeCitas, ofertasEImportes, chatAlEntrar,
       variasPeticionesALaVez, pedidosSinPagar, fotosSinMetadatos, peticionesDeOtrasWebs, facturaConDosProcesos,
-      administradorAntiguo, buscadores, registrosSinDatos, zonaHoraria, piezasSueltas]) {
+      administradorAntiguo, buscadores, registrosSinDatos, zonaHoraria, piezasSueltas];
+    const pedidas = (process.env.PRUEBAS_PARTES || '').split(',').filter(Boolean);
+    const desconocidas = pedidas.filter((n) => !todas.some((p) => p.name === n));
+    if (desconocidas.length) ok(`PRUEBAS_PARTES solo nombra partes que existen`, false, desconocidas);
+    for (const parte of todas.filter((p) => !pedidas.length || p === cuentasDePrueba || pedidas.includes(p.name))) {
       try { await parte(); } catch (e) { ok(`no se ha podido completar «${parte.name}»`, false, e.stack); }
     }
   } finally {
