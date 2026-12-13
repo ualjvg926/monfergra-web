@@ -56,3 +56,30 @@ Cloné el repositorio en `C:\TecnologiasWeb\monfergra-web`, fuera de OneDrive, p
 - Importar las tablas: falta que Jose suba `monfergra.sql` al repositorio. Después, cargar las semillas de `controlador/bd/` y arrancar `npm run dev`.
 - Prueba conjunta con Marcos de roles y sesiones.
 - Comparativa de servidores web y hosting con Node.js (SP6) y propuesta de despliegue.
+
+## 9 de diciembre de 2026 · Informe de hosting comercial
+
+**Trabajo.** Preparé el informe de hosting comercial que pidió el profesor (SP6). Incluye los tipos de hosting y el elegido para MONFERGRA (gestionado para Node.js), los servicios de un hosting con una comparativa de Hostinger, OVHcloud y DigitalOcean, la recomendación (Hostinger) y los pasos de puesta en marcha. Se lo entregué al profesor en PDF y lo compartí con el equipo.
+
+**Motivo.** El servidor está hecho en Node.js, así que el hosting tiene que admitirlo. Además, el cliente necesita una solución que no le obligue a administrar un servidor.
+
+**Comprobaciones reales.** Precios y características consultados el 9/12 en las webs de los proveedores. Marcos contrastó el informe con el controlador ese mismo día (`informes/marcos-controlador.md`). Encontró un fallo en el paso 3: `monfergra.sql` no se puede importar en un hosting porque crea la base. También vio que faltaban los servicios iniciales.
+
+## 13 de diciembre de 2026 · Revisión final y documentación del despliegue
+
+**Trabajo.**
+- Leí los cambios del 9 al 13/12: controlador de Marcos (sesiones en la base, clientes, PDF, correo, herramientas de hosting, 464 pruebas), vista de Juan e informes de auditoría.
+- Actualicé `revision-seguridad.md`. De los 10 puntos, 6 quedan resueltos en código (1, 3, 4, 5, 7 y 10), el 6 resuelto en código pero pendiente de configurar en el hosting, el 2 parcial y el 8 y el 9 pendientes del hosting. Añadí la lista de los 12 elementos de seguridad de la web, con los mensajes para enseñarlos en la defensa, y 5 puntos nuevos para el despliegue.
+- Pasé el informe de hosting al repositorio (`informe-hosting-comercial.md`, versión 2). El paso 3 ahora usa `modelo/monfergra_hosting.sql` y `controlador/bd/servicios_produccion.sql`.
+- Escribí `despliegue.md`: requisitos del hosting, pasos, variables de producción y listas de comprobación antes y después de publicar.
+- Actualicé `entorno-comun.md`: orden de importación de la base, `npm run crear-admin`, `npm test` y versión de referencia de Node (26 LTS).
+
+**Motivo.** El README, la revisión del 9/12 y el informe de integración marcaban mi documentación como desactualizada y pedían subir el informe de hosting a `sistemas/`.
+
+**Comprobaciones reales.** El estado de cada punto lo contrasté con el código de `main` (`servidor.js`, `middleware/`, `.env.ejemplo`) y con los informes. Las pruebas de servidor de mi lista están cubiertas por `npm test`: 464 comprobaciones y 0 fallos según Marcos (13/12), y 347 de 347 en la reauditoría independiente.
+
+**Pendiente.**
+- Pasar `npm test` en mi equipo y anotar el resultado.
+- Despliegue: depende de que el cliente decida quién contrata el hosting, de los importes reales y de una cuenta de correo del dominio. La guía está en `despliegue.md`.
+
+**Ayuda de la herramienta.** Claude leyó el repositorio, contrastó los puntos con el código y redactó los documentos. Yo revisé el resultado, decidí la recomendación de hosting y subí los cambios.
