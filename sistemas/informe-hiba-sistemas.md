@@ -78,8 +78,9 @@ Cloné el repositorio en `C:\TecnologiasWeb\monfergra-web`, fuera de OneDrive, p
 
 **Comprobaciones reales.** El estado de cada punto lo contrasté con el código de `main` (`servidor.js`, `middleware/`, `.env.ejemplo`) y con los informes. Las pruebas de servidor de mi lista están cubiertas por `npm test`: 464 comprobaciones y 0 fallos según Marcos (13/12), y 347 de 347 en la reauditoría independiente.
 
+**Pruebas en mi equipo.** Hice `git pull` (hasta `8c74c1f`), `npm install` (0 vulnerabilidades) y `npm test` con MySQL de XAMPP arrancado. Resultado: **463 comprobaciones superadas y 1 fallo**. El fallo está en «facturaConDosProcesos», la prueba que arranca un segundo servidor para generar la misma factura desde dos procesos: la conexión se cortó (`TypeError: terminated`). Es una prueba de tiempos, de las que el README de las pruebas avisa que dependen del equipo. Todas las pruebas de seguridad de mi lista pasaron. Queda pendiente de revisar con Marcos.
+
 **Pendiente.**
-- Pasar `npm test` en mi equipo y anotar el resultado.
 - Despliegue: depende de que el cliente decida quién contrata el hosting, de los importes reales y de una cuenta de correo del dominio. La guía está en `despliegue.md`.
 
 **Ayuda de la herramienta.** Claude leyó el repositorio, contrastó los puntos con el código y redactó los documentos. Yo revisé el resultado, decidí la recomendación de hosting y subí los cambios.
