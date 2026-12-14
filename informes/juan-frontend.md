@@ -167,3 +167,33 @@ Mi aportación fue encargar la fase y autorizar las descargas; las pruebas y el 
 - Marcos: C1-a, C1-b y C1-c (ofertas del 100 % y redondeo a cero), y M15 con Node 22. Las reproducciones están en el informe.
 - Con el cliente: reservas gratuitas y texto de las condiciones.
 - Lector de pantalla y zoom al 200 %.
+
+## 14 de diciembre de 2026 — Pago con importe confirmado (controlador del 14/12, C1-a)
+Con ayuda de Claude Code, a petición mía. He integrado `origin/main` en `vista-correcciones-finales`, incluido el commit de Marcos `130b3ee` («Revision 14/12»), sin conflictos y sin tocar el controlador. La rama no tenía cambios locales. Motivo: `POST /api/pagos` exige ahora `importe` (el total que el visitante ha visto) y, si el total ha cambiado, responde 409 con el nuevo `importe` sin registrar ningún pago.
+
+Cambios en la vista:
+- `vista/visitante.js`: los dos botones de pago simulado (aprobado y rechazado) envían `importe: pedido.total`.
+- Ante un 409 con `importe` se muestra el mensaje del servidor tal cual y el nuevo total aparece enseguida. Después se vuelve a pedir el detalle del pedido, con las líneas rechazadas fuera y el aviso «MONFERGRA ha rechazado una solicitud…». La vista no reintenta sola: el pago con el total nuevo solo sale cuando el visitante vuelve a pulsar. El foco pasa al título de la pasarela para no perderse.
+- Los demás 409 (pedido pagado, cancelado, todo rechazado o de 0,00 €) se tratan igual que antes.
+- `vista/carrito-api.js`: el error de `recurso()` incluye el `importe` de la respuesta.
+- Se ha quitado el aviso «el servidor ha registrado X y no los Y», porque el servidor ya no puede cobrar un importe distinto del confirmado.
+- La comprobación del detalle de un pedido pagado cuenta las líneas con `cobrada: true`, igual que el `total` del servidor. Así, una línea rechazada después del pago no hace que la respuesta parezca inválida.
+- Sigue igual: se envía `condiciones` con su valor real (solo se ha actualizado el comentario) y se mantiene el aviso de devolución del panel al rechazar una solicitud pagada (`vista/panel.js`).
+
+Comprobado en el navegador integrado de Claude, con el controlador fusionado, XAMPP y la base local `monfergra` (datos ficticios):
+- **Pago normal:** pedido 22 de 50 €. Un intento rechazado y otro aprobado: los dos `POST /api/pagos` dieron 201 y en la base constan los dos con 50,00 €. Se mostró el justificante.
+- **120 € → 70 €:** pedido 24, con la solicitud 28 de 50 € y la 29 de 70 €.
+  - Para tener una línea de 70 €, Socorrismo se puso a 70,00 € solo mientras se creaba el pedido y después se devolvió a 50,00 €.
+  - Con la pasarela abierta mostrando 120,00 €, yo rechacé la solicitud 28 desde `admin.html`, en otro navegador.
+  - Primera pulsación: el cuerpo del POST fue `{"pedido_id":24,"importe":"120.00","resultado":"aceptado"}` y el servidor respondió 409 «El importe del pedido ha cambiado: ahora es 70,00 €…». La pasarela mostró «Total a pagar: 70,00 €» con solo la solicitud 29.
+  - Durante los 10 s siguientes no salió ningún otro POST, solo `GET /api/pedidos/24`.
+  - Segunda pulsación: el cuerpo fue `{"pedido_id":24,"importe":"70.00","resultado":"aceptado"}` y el servidor dio 201. En la base hay un único pago del pedido 24: 70,00 €, aceptado.
+- Queda un pedido de prueba sin pagar (el 23, de 100 €) de un primer intento en el que el precio de 70 € no llegó a aplicarse. Se cancelará solo a los 7 días.
+
+No probado en esta fase: el botón «Simular pago rechazado» ante el 409 (usa la misma función y el mismo cuerpo), axe, lector de pantalla y 375 px del aviso nuevo.
+
+Mi aportación fue encargar la fase y rechazar la solicitud desde el panel durante la prueba. El análisis, el código y el resto de pruebas los hizo la herramienta.
+
+**Pendiente.**
+- **Histórico de cliente / «Mi área» (fase 2):** en esta rama no hay pantallas de cliente ni un histórico donde aparezcan sus solicitudes, así que no se ha añadido «Rechazada · cobrada. La devolución se gestiona aparte» para `estado === 'rechazada' && cobrada === true`. Hay que añadirlo cuando se haga «Mi área» (`GET /api/mi/pedidos` ya trae `cobrada`).
+- **Devoluciones:** siguen fuera de la web, con la pasarela real o a mano.

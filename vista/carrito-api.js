@@ -15,7 +15,7 @@ async function recurso(ruta, metodo = 'GET', cuerpo) {
     });
   } catch { throw new Error('No se pudo conectar con el servidor. Inténtalo de nuevo.'); }
   const json = await respuesta.json().catch(() => ({ ok: false, error: 'No se pudo completar la operación.' }));
-  if (!json.ok) throw Object.assign(new Error(json.error), { campos: json.campos, codigo: respuesta.status });
+  if (!json.ok) throw Object.assign(new Error(json.error), { campos: json.campos, codigo: respuesta.status, importe: json.importe });
   return json.data;
 }
 

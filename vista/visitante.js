@@ -106,7 +106,7 @@ prepararFormulario('encuesta', async (datos, form) => {
 
 prepararFormulario('facturacion', async (datos, form) => {
   if (await modoServidor) {
-    // Valor real de la casilla (validadores/pedido.js lo admite; hoy no es obligatorio en el servidor)
+    // Valor real de la casilla: el servidor la exige marcada (400 con campos.condiciones)
     datos.condiciones = form.elements.condiciones.checked;
     // Lo que el visitante veía en el carrito, solo para avisarle si el importe confirmado es otro.
     const totalCarrito = requests.length && requests.every(r => r.get('importe'))
@@ -149,8 +149,9 @@ async function cargarDesglose(id) {
       || solicitudes.some(s => !Number.isInteger(s?.id) || !s.servicio || centimos(s.importe) === null || typeof s.estado !== 'string')) {
       throw new Error('El servidor ha devuelto una respuesta inesperada.');
     }
-    // Se cobra solo lo no rechazado (C1): el total del servidor debe coincidir con esas líneas.
-    const cobradas = solicitudes.filter(s => s.estado !== 'rechazada');
+    // El total del servidor debe coincidir con las líneas que cuenta: en un pedido pagado, las cobradas (también una
+    // rechazada después del pago); en los demás, las no rechazadas.
+    const cobradas = solicitudes.filter(s => guardado.estado === 'pagado' ? s.cobrada === true : s.estado !== 'rechazada');
     if (!cuadra(cobradas, guardado.total)) {
       throw new Error('El servidor ha devuelto una respuesta inesperada.');
     }
@@ -274,11 +275,8 @@ async function revisarPedido() {
 
 function mostrarResultado() {
   const ok = resultado.aprobado;
-  const distinto = resultado.servidor && Number(resultado.importe) !== Number(resultado.importeMostrado);
-  seleccion('#resultado-texto').textContent = (ok ? 'Pago correcto (simulado, sin cargo real).' : 'El pago no se ha realizado. Puedes volver a intentarlo.') +
-    (distinto ? ' Atención: el servidor ha registrado ' + euros(resultado.importe) + ' y no los ' + euros(resultado.importeMostrado) +
-      ' que se mostraban, porque el pedido cambió mientras pagabas (por ejemplo, MONFERGRA rechazó una solicitud). ' +
-      (ok ? 'El justificante recoge lo cobrado.' : 'Revisa el desglose actualizado antes de reintentar.') + ' Si tienes dudas, contacta con MONFERGRA.' : '');
+  // Desde el 14/12 el servidor no registra un importe distinto del confirmado (responde 409): no hace falta avisar de diferencias.
+  seleccion('#resultado-texto').textContent = ok ? 'Pago correcto (simulado, sin cargo real).' : 'El pago no se ha realizado. Puedes volver a intentarlo.';
   seleccion('#resultado-datos').replaceChildren(...[
     ['Número de operación', resultado.operacion],
     ['Importe', resultado.importe === null ? 'Pendiente de confirmar' : euros(resultado.importe)],
@@ -336,14 +334,12 @@ async function resolverPago(exito) {
       if (!pedido) return location.replace('#carrito');
       if (!pagable(pedido)) return; // sin el desglose del servidor o con total 0,00 € no se autoriza el pago (ver pintarPago)
       pedidoId = pedido.id;
-      const pago = await recurso('pagos', 'POST', { pedido_id: pedido.id, resultado: exito ? 'aceptado' : 'rechazado' });
+      // importe: el total que el visitante ve y confirma al pulsar. Si el servidor calcula otro, responde 409 sin cobrar.
+      const pago = await recurso('pagos', 'POST', { pedido_id: pedido.id, importe: pedido.total, resultado: exito ? 'aceptado' : 'rechazado' });
       if (ajeno()) return avisarAjeno('El pago del pedido nº ' + pedidoId + ' ha quedado ' + (pago.estado === 'aceptado' ? 'aceptado' : 'rechazado') + '.');
       resultado = { servidor: true, pedidoId: pedido.id, facturaUrl: /^\/api\/pedidos\/\d+\/factura$/.test(pago.factura_url) ? pago.factura_url : null, // solo la ruta propia que devuelve el servidor
-         aprobado: pago.estado === 'aceptado', lineas: lineasPedido(pedido), operacion: pago.numero_operacion, importe: pago.importe, fecha: pago.fecha,
-         importeMostrado: pedido.total };
+         aprobado: pago.estado === 'aceptado', lineas: lineasPedido(pedido), operacion: pago.numero_operacion, importe: pago.importe, fecha: pago.fecha };
       if (resultado.aprobado) guardarPedido(null);
-      // El servidor calcula el importe al pagar (C1): si no es el mostrado, el pedido cambió; antes de reintentar se vuelve a pedir el desglose
-      else if (Number(pago.importe) !== Number(pedido.total)) guardarPedido({ id: pedido.id, total: pedido.total, totalCarrito: pedido.totalCarrito });
     } else {
       if (!requests.length) return;
       resultado = { aprobado: exito, lineas: resumenPedido(), operacion: 'DEMO-' + Date.now(), importe: null, fecha: ahora() };
@@ -363,12 +359,16 @@ async function resolverPago(exito) {
       guardarPedido(null);
       estado.textContent = 'Este pedido ya no admite pagos desde aquí. Contacta con MONFERGRA.';
     } else if (error.codigo === 409) {
-      // 409: el pedido cambió (pagado, cancelado, todo rechazado o total de 0,00 €). Se conserva la referencia y se
-      // vuelve a pedir su estado real: cargarDesglose decide si se retira (con aviso) o se muestra sin dejar pagar.
+      // 409: el pedido cambió. Con «importe», solo cambió el total y no se registró ningún pago: se muestra el nuevo total
+      // mientras llega el desglose, y pagarlo exige otra pulsación (nunca se reintenta solo). Sin «importe» (pagado,
+      // cancelado, todo rechazado o 0,00 €), cargarDesglose decide si se retira (con aviso) o se muestra sin dejar pagar.
       const pedido = leerPedido();
-      if (pedido) guardarPedido({ id: pedido.id, total: pedido.total, totalCarrito: pedido.totalCarrito });
-      estado.textContent = error.message.replace(/\.?$/, '.') + ' Hemos vuelto a consultar el pedido.';
-      if (pedido) cargarDesglose(pedido.id);
+      const nuevoTotal = centimos(error.importe) !== null ? error.importe : null;
+      if (pedido) guardarPedido({ id: pedido.id, total: nuevoTotal ?? pedido.total, totalCarrito: pedido.totalCarrito });
+      if (nuevoTotal === null) estado.textContent = error.message.replace(/\.?$/, '.') + ' Hemos vuelto a consultar el pedido.';
+      if (pedido) cargarDesglose(pedido.id).then(() => {
+        if (document.activeElement === document.body) seleccion('#pago h1').focus(); // los botones se desactivan: el foco no se pierde
+      });
     }
   } finally {
     const pedido = servidor ? leerPedido() : null;
