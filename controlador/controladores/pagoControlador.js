@@ -5,8 +5,9 @@ const crypto = require('crypto');
 const pagos = require('../modelos/pagoModelo');
 const { pedidoPropio } = require('./pedidoControlador');
 const documentos = require('./documentoControlador');
+const { euros } = require('../logica/documentos');
 const { simulada } = require('../logica/pasarela');
-const { entero } = require('../validadores/comun');
+const { entero, texto } = require('../validadores/comun');
 const { registrar } = require('../logica/registro');
 const { exito, fallo, invalido } = require('../respuestas');
 
@@ -18,7 +19,7 @@ function cobrar(resultadoPedido) {
   };
 }
 
-// POST /api/pagos   { pedido_id, resultado? }   resultado: 'aceptado' | 'rechazado' (solo simulado)
+// POST /api/pagos   { pedido_id, importe, resultado? }   resultado: 'aceptado' | 'rechazado' (solo simulado)
 exports.crear = async (req, res) => {
   try {
     if (!simulada()) return fallo(res, 'La pasarela de pago no está configurada', 501);
@@ -29,14 +30,23 @@ exports.crear = async (req, res) => {
     if (resultado !== undefined && !['aceptado', 'rechazado'].includes(resultado))
       return invalido(res, { resultado: 'El resultado debe ser aceptado o rechazado.' });
 
+    const importeConfirmado = texto(req.body.importe);
+    if (req.body.importe == null || (typeof req.body.importe === 'string' && !importeConfirmado.trim()))
+      return invalido(res, { importe: 'Falta el importe que has confirmado.' });
+    if (!/^\d{1,6}(\.\d{1,2})?$/.test(importeConfirmado))
+      return invalido(res, { importe: 'El importe no es válido.' });
+
     const { estado, numeroOperacion } = cobrar(resultado);
     // El importe lo calcula el modelo con las solicitudes no rechazadas, nunca sale de la petición
-    const pago = await pagos.registrar({ pedidoId, numeroOperacion, estado });
+    const pago = await pagos.registrar({ pedidoId, numeroOperacion, estado, importeConfirmado });
     if (!pago) return fallo(res, 'Este pedido ya no admite pagos', 409);
     if (pago === pagos.SIN_IMPORTE)
       return fallo(res, 'No queda nada que pagar: todas las solicitudes del pedido están rechazadas', 409);
     if (pago === pagos.IMPORTE_CERO)
       return fallo(res, 'El total del pedido es 0,00 € y no se puede cobrar. Escríbenos y lo revisamos.', 409);
+    if (pago.cambiado)
+      return fallo(res, `El importe del pedido ha cambiado: ahora es ${euros(pago.importe)}. Revísalo y vuelve a confirmar el pago.`,
+        409, { importe: pago.importe });
     if (pago.estado !== 'aceptado') return exito(res, pago, 201);
     // Pago aceptado: factura en PDF y correo al cliente. Si eso falla, el pago ya está hecho y no se deshace;
     // la factura se emite entonces al pedirla (GET /api/pedidos/:id/factura).

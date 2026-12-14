@@ -29,7 +29,7 @@ const LINEA = { nombre: 'Ana', telefono: '600123456', correo: 'a@b.es', privacid
   servicio_id: 2, localidad: 'Roquetas', descripcion: 'x' };
 const SOCORRO = { nombre: 'Ana', telefono: '+34 600 123 456', correo: 'a@b.es', privacidad: true, servicio_id: 3,
   direccion_piscina: 'C/ Mar', fecha_inicio: enDias(200), fecha_fin: enDias(201), horario: '10-20' };
-const FACTURA = { titular: 'Ana', domicilio: 'C/ Sol', emailfactura: 'a@b.es' };
+const FACTURA = { condiciones: true, titular: 'Ana', domicilio: 'C/ Sol', emailfactura: 'a@b.es' };
 
 // ---------- ayudas ----------
 async function arrancar(extra = {}) {
@@ -62,11 +62,14 @@ async function pedidoDe(cliente, lineas = [LINEA], factura = FACTURA) {
     const [e, r] = await cliente.pedir('POST', '/carrito', l);
     if (e !== 201) throw new Error(`no se añade la línea: ${e} ${JSON.stringify(r)}`);
   }
-  const [e, r] = await cliente.pedir('POST', '/pedidos', factura);
+  const [e, r] = await cliente.pedir('POST', '/pedidos', { condiciones: true, ...factura });
   if (e !== 201) throw new Error(`no se crea el pedido: ${e} ${JSON.stringify(r)}`);
   return r.data;
 }
-const pagar = (cliente, pedidoId, resultado) => cliente.pedir('POST', '/pagos', { pedido_id: pedidoId, resultado });
+async function pagar(cliente, pedidoId, resultado) {
+  const [, pedido] = await cliente.pedir('GET', `/pedidos/${pedidoId}`);
+  return cliente.pedir('POST', '/pagos', { pedido_id: pedidoId, importe: pedido.data.total, resultado });
+}
 const pendientes = async (adm) => (await adm.pedir('GET', '/admin/solicitudes?estado=pendiente'))[1].data;
 
 // Texto de un PDF generado por logica/pdf.js (cadenas hexadecimales en WinAnsi)
@@ -567,7 +570,7 @@ async function documentosLargos() {
     localidad: 'Roquetas de Mar', oferta: i % 2 ? 'Oferta de invierno' : null }));
   const base = { numero: 'FAC-2026-000001', fechaEmision: '2026-12-09 10:00:00', pedido: { id: 7 },
     visitante: { nombre: 'Ñandú Ñ', direccion: 'Calle ' + 'larguísima'.repeat(30), nif: 'X1234567L', correo: 'n@e.es' },
-    solicitudes: lineas, pago: { numero_operacion: 'SIM-0123456789', fecha: '2026-12-09 10:01:02' }, simulado: false };
+    solicitudes: lineas, pago: { importe: '3000.00', numero_operacion: 'SIM-0123456789', fecha: '2026-12-09 10:01:02' }, simulado: false };
   const largo = justificante(base);
   const texto = textoDelPdf(largo);
   ok('60 líneas ocupan varias páginas, con la cabecera de la tabla y el pie en cada una',
@@ -575,12 +578,13 @@ async function documentosLargos() {
   ok('el total suma todas las líneas', texto.includes('Total: 3000,00 €'));
   ok('una palabra interminable se parte en vez de salirse de la página', estructuraValida(largo) && texto.includes('Ñandú Ñ'));
   ok('un pedido que no es simulado no lleva el aviso', !texto.includes('Pago simulado'));
-  const unica = textoDelPdf(justificante({ ...base, solicitudes: lineas.slice(0, 1) }));
-  ok('con una sola línea cabe en una página', paginasDelPdf(justificante({ ...base, solicitudes: lineas.slice(0, 1) })) === 1 && unica.includes('Total: 50,00 €'));
+  const unaLinea = { ...base, pago: { ...base.pago, importe: '50.00' }, solicitudes: lineas.slice(0, 1) };
+  const unica = justificante(unaLinea);
+  ok('con una sola línea cabe en una página', paginasDelPdf(unica) === 1 && textoDelPdf(unica).includes('Total: 50,00 €'));
   const citaVacia = cita({ numero: 'PRE-2026-000001', fechaEmision: '2026-12-09 10:00:00',
     solicitud: { id: 1, servicio: 'Piscinas', tipo_solicitud: 'presupuesto', visitante_nombre: 'A', visitante_correo: 'a@b.es' } });
   ok('una cita con datos que faltan no rompe el PDF', estructuraValida(citaVacia));
-  const raro = justificante({ ...base, solicitudes: [{ ...lineas[0], localidad: '日本語 — “comillas” €' }] });
+  const raro = justificante({ ...unaLinea, solicitudes: [{ ...lineas[0], localidad: '日本語 — “comillas” €' }] });
   ok('los caracteres que no están en WinAnsi salen como «?» y los típicos (— “ ” €) se conservan',
     textoDelPdf(raro).includes('???') && textoDelPdf(raro).includes('— “comillas” €'), textoDelPdf(raro));
 }
@@ -780,7 +784,7 @@ async function arranqueYConfiguracion() {
     const sesion = { ...https, Cookie: v.cabeceras.get('set-cookie').split(';')[0] };
     const [, pedido] = await nuevo().pedir('POST', '/pedidos', FACTURA, { extra: sesion });
     const w = nuevo();
-    const [e, r] = await w.pedir('POST', '/pagos', { pedido_id: pedido.data.pedido_id }, { extra: sesion });
+    const [e, r] = await w.pedir('POST', '/pagos', { pedido_id: pedido.data.pedido_id, importe: pedido.data.total }, { extra: sesion });
     return { s, e, r };
   };
   let p = await probarPago({});

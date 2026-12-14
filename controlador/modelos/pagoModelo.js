@@ -1,6 +1,7 @@
 // MODELO de pago. Único sitio con SQL de pagos. Si Jose cambia el modelo, solo se sustituye
 // el cuerpo de estas funciones manteniendo lo que reciben y devuelven:
-//   registrar({ pedidoId, numeroOperacion, estado }) -> pago | null | SIN_IMPORTE
+//   registrar({ pedidoId, numeroOperacion, estado, importeConfirmado }) -> pago | null | SIN_IMPORTE | IMPORTE_CERO
+//     Si el total difiere del confirmado, devuelve { cambiado: true, importe } sin registrar el pago.
 //     Transacción con el pedido bloqueado. Devuelve null si el pedido NO está 'pendiente_pago'
 //     (ya pagado o cancelado). El importe se calcula aquí, dentro de la transacción: la suma de las
 //     solicitudes del pedido que NO están rechazadas. Si no queda ninguna, devuelve SIN_IMPORTE y no
@@ -17,7 +18,7 @@ const SELECT = `
 
 const SIN_IMPORTE = 'sin_importe', IMPORTE_CERO = 'importe_cero';
 
-async function registrar({ pedidoId, numeroOperacion, estado }) {
+async function registrar({ pedidoId, numeroOperacion, estado, importeConfirmado }) {
   const con = await bd.getConnection();
   try {
     await con.beginTransaction();
@@ -29,6 +30,10 @@ async function registrar({ pedidoId, numeroOperacion, estado }) {
     if (!lineas.length) { await con.rollback(); return SIN_IMPORTE; }
     const importe = sumar(lineas.map((l) => l.importe)); // en céntimos enteros, sin errores de redondeo
     if (Number(importe) <= 0) { await con.rollback(); return IMPORTE_CERO; }
+    if (sumar([importeConfirmado]) !== importe) {
+      await con.rollback();
+      return { cambiado: true, importe };
+    }
     const [r] = await con.query(
       'INSERT INTO pago (pedido_id, numero_operacion, importe, estado) VALUES (?, ?, ?, ?)',
       [pedidoId, numeroOperacion, importe, estado]);

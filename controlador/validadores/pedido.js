@@ -12,10 +12,8 @@ const REGLAS = {
                   mensaje: 'El NIF o CIF no es válido.' }
 };
 
-// Casilla «Acepto las condiciones de la reserva». Hoy la vista no la envía (vista/visitante.js la quita antes
-// de mandar el pedido), así que solo se rechaza si llega sin marcar. Cuando Juan la envíe, poner true:
-// entonces un pedido sin la casilla marcada se rechaza.
-const CONDICIONES_OBLIGATORIAS = false;
+// Sin la casilla de condiciones o sin marcarla, el pedido devuelve 400 con campos.condiciones.
+const CONDICIONES_OBLIGATORIAS = true;
 const MENSAJE_CONDICIONES = 'Debes aceptar las condiciones de la reserva.';
 
 function validar(entrada = {}) {

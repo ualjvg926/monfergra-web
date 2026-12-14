@@ -67,7 +67,8 @@ function justificante({ numero, fechaEmision, pedido, visitante, solicitudes, pa
   m.espacio(12);
   m.tabla([{ titulo: 'Concepto', ancho: m.ancho - 90 }, { titulo: 'Importe', ancho: 90, alinear: 'der' }],
     solicitudes.map((s) => [concepto(s), euros(s.importe)]));
-  const total = solicitudes.reduce((suma, s) => suma + Number(s.importe), 0);
+  // El justificante conserva el importe registrado aunque cambie el estado de las solicitudes.
+  const total = pago.importe;
   m.espacio(6);
   m.parrafo(`Total: ${euros(total)}`, { tam: 13, negrita: true, alinear: 'der' });
   m.espacio(14);

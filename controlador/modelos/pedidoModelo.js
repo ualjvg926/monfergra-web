@@ -10,11 +10,12 @@
 //   buscarPorId(id)              -> PEDIDO | null
 //   listarPorIds(ids)            -> [ PEDIDO ]   más recientes primero
 //   listarDeVisitante(visitanteId) -> [ PEDIDO ]  más recientes primero
-//     PEDIDO = { id, fecha, estado, visitante_id, total, solicitudes: [{ id, servicio, importe, estado }] }
+//     PEDIDO = { id, fecha, estado, visitante_id, total, solicitudes: [{ id, servicio, importe, estado, cobrada }] }
 //   datosParaDocumento(id)       -> { pedido, visitante, solicitudes, pagos } | null  (lo que lleva el justificante)
 //   cancelarSinPagar(dias)       -> [ solicitud_id ]  pedidos 'pendiente_pago' de hace más de `dias` días pasan a
 //     'cancelado' y se borran las filas de sus fotos; devuelve las solicitudes cuyas fotos hay que borrar del disco
 const bd = require('./conexion');
+const { sumar } = require('../logica/importes');
 
 async function crear({ visitante, visitanteId = null, lineas }) {
   const con = await bd.getConnection();
@@ -70,17 +71,25 @@ async function crear({ visitante, visitanteId = null, lineas }) {
   finally { con.release(); }
 }
 
-// Une a cada pedido sus solicitudes y su total (lo que se cobra: sin las solicitudes rechazadas)
+// El rechazo posterior al pago no deshace el cobro. La fecha distingue los dos casos.
+function cobrada(pedido, solicitud) {
+  return pedido.estado === 'pagado' && (solicitud.estado !== 'rechazada' || solicitud.fecha_confirmacion != null);
+}
+
+// Total cobrado en pedidos pagados y total pendiente en los demás.
 async function conSolicitudes(pedidos) {
   if (!pedidos.length) return [];
   const [s] = await bd.query(
-    `SELECT s.pedido_id, s.id, sv.nombre AS servicio, s.importe, s.estado
+    `SELECT s.pedido_id, s.id, sv.nombre AS servicio, s.importe, s.estado, s.fecha_confirmacion
      FROM solicitud s JOIN servicio sv ON sv.id = s.servicio_id WHERE s.pedido_id IN (?) ORDER BY s.id`,
     [pedidos.map((p) => p.id)]);
   return pedidos.map((p) => {
-    const propias = s.filter((x) => x.pedido_id === p.id).map(({ pedido_id, ...resto }) => resto);
-    const cobradas = propias.filter((x) => x.estado !== 'rechazada');
-    return { ...p, total: cobradas.reduce((a, x) => a + Number(x.importe), 0).toFixed(2), solicitudes: propias };
+    const propias = s.filter((x) => x.pedido_id === p.id).map((fila) => {
+      const { pedido_id, fecha_confirmacion, ...linea } = fila;
+      return { ...linea, cobrada: cobrada(p, fila) };
+    });
+    const incluidas = propias.filter((x) => p.estado === 'pagado' ? x.cobrada : x.estado !== 'rechazada');
+    return { ...p, total: sumar(incluidas.map((x) => x.importe)), solicitudes: propias };
   });
 }
 
@@ -109,7 +118,7 @@ async function datosParaDocumento(id) {
   const [v] = await bd.query('SELECT id, nombre, correo, telefono, nif, direccion FROM visitante WHERE id = ?',
     [pedido.visitante_id]);
   const [lineas] = await bd.query(
-    `SELECT s.id, sv.nombre AS servicio, sv.tipo_solicitud, s.importe, s.estado,
+    `SELECT s.id, sv.nombre AS servicio, sv.tipo_solicitud, s.importe, s.estado, s.fecha_confirmacion,
             sp.localidad, ss.direccion_piscina, ss.fecha_inicio, ss.fecha_fin, ss.horario,
             o.titulo AS oferta
      FROM solicitud s
@@ -143,4 +152,4 @@ async function cancelarSinPagar(dias) {
   } catch (e) { await con.rollback(); throw e; }
   finally { con.release(); }
 }
-module.exports = { crear, buscarPorId, listarPorIds, listarDeVisitante, datosParaDocumento, cancelarSinPagar };
+module.exports = { cobrada, crear, buscarPorId, listarPorIds, listarDeVisitante, datosParaDocumento, cancelarSinPagar };

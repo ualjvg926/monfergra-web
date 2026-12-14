@@ -29,8 +29,11 @@ async function validarCompleta(body) {
   if (datos.servicio_id && !errores.servicio_id) {
     const sv = await servicios.buscarPorId(datos.servicio_id);
     if (!sv) errores.servicio_id = 'El servicio elegido no existe.';
-    else if (datos.tipo_descuento === 'importe' && !errores.valor && datos.valor >= Number(sv.importe_fijo))
-      errores.valor = `El descuento tiene que ser menor que el importe de la reserva (${sv.importe_fijo} €): la reserva no puede salir gratis.`;
+    else if (!errores.tipo_descuento && !errores.valor && importeConOferta(sv.importe_fijo, datos) <= 0) {
+      errores.valor = datos.tipo_descuento === 'importe'
+        ? `El descuento tiene que ser menor que el importe de la reserva (${sv.importe_fijo} €): la reserva no puede salir gratis.`
+        : 'Con este descuento la reserva quedaría en 0,00 €: no puede salir gratis.';
+    }
   }
   return { datos, errores };
 }

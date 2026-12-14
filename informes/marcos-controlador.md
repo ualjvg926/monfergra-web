@@ -211,6 +211,23 @@ El 10/12 pedí una segunda revisión, independiente, del controlador (PDF `revis
 
 **Ayuda de la herramienta.** Claude Code arregló el código, escribió las pruebas y el guion de mutaciones, comprobó que las pruebas notan cada arreglo y redactó la documentación y las instrucciones para el equipo. Las decisiones de arriba son mías; los topes y la caducidad de las sesiones los propuso la herramienta y están por revisar con el equipo.
 
+## 13 de diciembre de 2026 · Pagos: importe confirmado y justificantes (C1-a y C1-b)
+
+**Qué detectó Juan.** Si el administrador rechazaba una línea mientras el visitante tenía abierta la pasarela, el servidor podía cobrar 70 € aunque el visitante hubiera confirmado 120 €. Si la rechazaba después del pago, el histórico y el justificante regenerado podían mostrar 70 € aunque se hubieran cobrado 120 €. También detectó descuentos que redondeaban la reserva a cero.
+
+**Decisiones de Marcos.** El visitante debe confirmar el importe. Sigue permitido rechazar una solicitud pagada sin devolución automática y se conserva lo cobrado con las columnas actuales. Los pedidos de 0,00 € siguen sin poder pagarse.
+
+**Trabajo (ampliado el 14/12).**
+1. **C1-a.** El pago exige `importe`. Dentro de la transacción se compara con el total calculado en el servidor. Si cambia, se devuelve 409 con el nuevo importe sin registrar un pago. Juan debe enviarlo desde la vista y pedir otra confirmación cuando cambie.
+2. **C1-b.** El rechazo bloquea el pedido. Solo si ya estaba pagado se guardan la fecha y el administrador en `fecha_confirmacion` y `confirmada_por`. El histórico indica `cobrada` y el PDF usa las líneas cobradas y el importe del pago. Si no cuadran, se registra el aviso. Los rechazos anteriores sin marca no permiten reconstruir por sí solos cuándo se rechazó cada línea. Se adaptaron la herramienta de correo y los ejemplos de PDF.
+3. **C1-c.** Al crear o editar una oferta se comprueba el importe tras redondear. Por ejemplo, el 99,99 % sobre 0,40 € deja cero y se rechaza. El administrador solo puede consultar el catálogo, no cambiar el importe del servicio. Las ofertas antiguas se mantienen.
+4. **I4.** La vista ya envía las condiciones. Si faltan o no están marcadas, el servidor devuelve 400 junto a la casilla.
+5. **Pruebas.** Se adaptaron las cuatro baterías y se añadieron seis mutaciones a las 50 anteriores.
+
+**Comprobaciones reales.**
+- `npm test`: 488 comprobaciones, 0 fallos (antes, 464), en menos de un minuto.
+- `npm run mutaciones`: 56 de 56 cazadas (las 50 anteriores más C1a, C1b1, C1b2, C1b3, C1c e I4c), en unos 4 minutos y medio.
+
 ## Qué no se ha comprobado
 
 - **Integración con la vista.** Comprobada el 9/12 en el navegador con el recorrido de visitante y el panel (ver arriba). Faltan las pantallas de cliente, de rechazar y completar, y el enlace del justificante, que aún no existen en la vista.

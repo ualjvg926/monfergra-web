@@ -22,7 +22,7 @@ const LINEA = { nombre: 'Ana', telefono: '600123456', correo: 'a@b.es', privacid
   servicio_id: 2, localidad: 'Roquetas', descripcion: 'x' };
 const SOCORRO = { nombre: 'Ana', telefono: '+34 600 123 456', correo: 'a@b.es', privacidad: true, servicio_id: 3,
   direccion_piscina: 'C/ Mar', fecha_inicio: enDias(200), fecha_fin: enDias(201), horario: '10-20' };
-const FACTURA = { titular: 'Ana', domicilio: 'C/ Sol', emailfactura: 'a@b.es' };
+const FACTURA = { condiciones: true, titular: 'Ana', domicilio: 'C/ Sol', emailfactura: 'a@b.es' };
 const CONTACTO = { nombre: 'Eva', contacto: 'e@b.es', mensaje: 'Hola', privacidad: true };
 
 // ---------- ayudas ----------
@@ -105,12 +105,12 @@ async function recorridoCompleto() {
   [e, r] = await v.pedir('GET', `/pedidos/${pid}`);
   ok('ver mi pedido', e === 200 && r.data.total === total, r);
   ok('otro visitante no lo ve', await nuevo().estado('GET', `/pedidos/${pid}`) === 404);
-  [e, r] = await v.pedir('POST', '/pagos', { pedido_id: pid, resultado: 'rechazado' });
+  [e, r] = await v.pedir('POST', '/pagos', { pedido_id: pid, importe: total, resultado: 'rechazado' });
   ok('pago rechazado', e === 201 && r.data.estado === 'rechazado', r);
-  [e, r] = await v.pedir('POST', '/pagos', { pedido_id: pid });
+  [e, r] = await v.pedir('POST', '/pagos', { pedido_id: pid, importe: total });
   ok('reintento aceptado con el importe del pedido', e === 201 && r.data.importe === total, r);
   ok('ver mi pago', await v.estado('GET', `/pagos/${r.data.id}`) === 200);
-  ok('pago repetido', await v.estado('POST', '/pagos', { pedido_id: pid }) === 409);
+  ok('pago repetido', await v.estado('POST', '/pagos', { pedido_id: pid, importe: total }) === 409);
   ok('borrar oferta ya usada', await adm.estado('DELETE', `/admin/ofertas/${oid}`) === 409);
 
   ok('contacto', await v.estado('POST', '/contacto', CONTACTO) === 201);
@@ -247,8 +247,8 @@ async function peticionesMalFormadas() {
   const destinos = [
     [nuevo, 'POST', '/auth/admin/login', 'usuario contrasena'],
     [nuevo, 'POST', '/carrito', 'servicio_id nombre telefono correo privacidad localidad descripcion'],
-    [deVisitante, 'POST', '/pedidos', 'titular domicilio emailfactura nif'],
-    [nuevo, 'POST', '/pagos', 'pedido_id resultado'],
+    [deVisitante, 'POST', '/pedidos', 'titular domicilio emailfactura nif condiciones'],
+    [nuevo, 'POST', '/pagos', 'pedido_id importe resultado'],
     [nuevo, 'POST', '/contacto', 'nombre contacto mensaje'],
     [nuevo, 'POST', '/encuestas', 'servicio_id puntuacion comentario nombre_mostrado'],
     [nuevo, 'POST', '/chat/mensajes', 'nombre contenido'],
@@ -419,8 +419,8 @@ async function pedidosYPagos() {
   for (let i = 0; i < 5; i += 1) {
     v = nuevo();
     await v.pedir('POST', '/carrito', LINEA);
-    const pid = (await v.pedir('POST', '/pedidos', FACTURA))[1].data.pedido_id;
-    await aLaVez(3, () => v.estado('POST', '/pagos', { pedido_id: pid }));
+    const { pedido_id: pid, total } = (await v.pedir('POST', '/pedidos', FACTURA))[1].data;
+    await aLaVez(3, () => v.estado('POST', '/pagos', { pedido_id: pid, importe: total }));
     cobros.push(await n("SELECT COUNT(*) FROM pago WHERE pedido_id = ? AND estado = 'aceptado'", [pid]));
   }
   ok('5 veces 3 pagos a la vez: siempre un solo cobro', igual(cobros, Array(5).fill(1)), cobros);
@@ -495,7 +495,7 @@ async function arranqueYProduccion() {
   const conSesion = { ...https, Cookie: v.cabeceras.get('set-cookie').split(';')[0] };
   let [e, r] = await nuevo().pedir('POST', '/pedidos', FACTURA, { extra: conSesion });
   ok('producción: el pedido se crea', e === 201, [e, r]);
-  [e, r] = await nuevo().pedir('POST', '/pagos', { pedido_id: r.data.pedido_id }, { extra: conSesion });
+  [e, r] = await nuevo().pedir('POST', '/pagos', { pedido_id: r.data.pedido_id, importe: r.data.total }, { extra: conSesion });
   ok('producción con PASARELA=simulada: el pago da 501', e === 501, [e, r]);
 }
 
