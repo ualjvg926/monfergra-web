@@ -54,7 +54,7 @@ function pdfsDeEjemplo(destino) {
       numero: 'FAC-PRUEBA', fechaEmision: emision, pedido: { id: 0 }, simulado: true,
       visitante: { nombre: 'Cliente de prueba', direccion: 'Calle de prueba 1, Roquetas de Mar', nif: '', correo: destino },
       solicitudes: [{ id: 0, servicio: 'Piscinas', tipo_solicitud: 'presupuesto', importe: '50.00', localidad: 'Roquetas de Mar' }],
-      pago: { numero_operacion: 'SIM-PRUEBA', fecha: emision } }) },
+      pago: { numero_operacion: 'SIM-PRUEBA', fecha: emision, importe: '50.00' } }) },
     { nombre: 'prueba-cita.pdf', tipo: 'application/pdf', contenido: documentos.cita({
       numero: 'PRE-PRUEBA', fechaEmision: emision,
       solicitud: { id: 0, servicio: 'Piscinas', tipo_solicitud: 'presupuesto', visitante_nombre: 'Cliente de prueba',

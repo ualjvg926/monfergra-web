@@ -74,7 +74,7 @@ exports.rechazar = async (req, res) => {
     const actual = id && await solicitudes.buscarPorId(id);
     if (!actual) return fallo(res, 'Solicitud no encontrada', 404);
     if (actual.pedido_estado === 'cancelado') return fallo(res, PEDIDO_CANCELADO, 409);
-    const resultado = await solicitudes.cambiarEstado(id, 'pendiente', 'rechazada');
+    const resultado = await solicitudes.rechazar(id, req.session.usuario.id);
     if (!resultado) return fallo(res, 'La solicitud ya no está pendiente', 409);
     documentos.alRechazar(resultado);
     exito(res, publica(resultado));

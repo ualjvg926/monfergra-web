@@ -1,6 +1,6 @@
 # Pruebas del controlador
 
-464 comprobaciones automáticas de la API, del correo y los PDF, de las cuentas de cliente, de `npm run crear-admin`, de la instalación en un hosting y de los arreglos de la revisión del 10/12. Conviene pasarlas antes de subir un cambio en `controlador/` o en `modelo/`.
+488 comprobaciones automáticas de la API, del correo y los PDF, de las cuentas de cliente, de `npm run crear-admin`, de la instalación en un hosting y de los arreglos de la revisión del 10/12. Conviene pasarlas antes de subir un cambio en `controlador/` o en `modelo/`.
 
 ## Cómo pasarlas
 
@@ -12,7 +12,7 @@ npm install
 npm test
 ```
 
-En el equipo de Marcos tardan menos de un minuto. Al final debe salir `464 comprobaciones, 0 fallos`. Cada fallo aparece marcado con `MAL`, junto con lo que ha respondido el servidor.
+En el equipo de Marcos tardan menos de un minuto. Al final debe salir `488 comprobaciones, 0 fallos`. Cada fallo aparece marcado con `MAL`, junto con lo que ha respondido el servidor.
 
 Para pasar solo una parte: `npm test -- api`, `npm test -- cuentas`, `npm test -- admin`, `npm test -- hosting` o `npm test -- arreglos`. Dentro de `arreglos`, `$env:PRUEBAS_PARTES = 'fechasDeCitas'; npm test -- arreglos` pasa solo esa parte (los nombres son los de las funciones de `arreglos.js`, separados por comas); después, `Remove-Item Env:PRUEBAS_PARTES`.
 
@@ -47,18 +47,18 @@ Para pasar solo una parte: `npm test -- api`, `npm test -- cuentas`, `npm test -
 | `cuentas_y_documentos.js` | Contacto de cada solicitud y varios pedidos por sesión, facturas y citas en PDF (contenido, permisos, regeneración y descargas simultáneas), correo en archivo y por SMTP (servidor falso, cifrado, fallos), la herramienta `npm run probar-correo` (entrega, PDF de ejemplo, contraseña que no se escribe, consejos ante cada fallo), el aviso de arranque en producción si el correo no está en modo `smtp`, PDF largos y textos difíciles, registro, acceso y «Mi área» de los clientes, rechazar y completar solicitudes, suma del histórico de pagos, base desactualizada, pagos de demostración, `PORT` y cabeceras de seguridad |
 | `crear_admin.js` | Alta del administrador y cambio de contraseña |
 | `hosting.js` | La estructura para hosting (`modelo/monfergra_hosting.sql`, sin nombre de base y al día con sus originales), los servicios (`bd/servicios_produccion.sql`, con sus marcadores de importe), el administrador sin consola (`crear-admin --sql`) y un recorrido completo del servidor en producción contra una base con otro nombre, con el usuario de permisos mínimos y una carpeta de subidas que no existía |
-| `arreglos.js` | Los arreglos del 12/12, con una parte por hallazgo de la revisión: topes de acceso de clientes (por equipo y por cuenta), cambio de contraseña (tope y cierre de las demás sesiones), caducidad de las sesiones, sesión nueva al entrar, pagos y confirmaciones (importe del pedido, una sola confirmación), topes de pedidos y pagos, subidas de fotos (las rechazadas cuentan, dos a la vez), privacidad y condiciones, nota media solo con las valoraciones publicadas, fechas de las citas (pasadas, de hoy y a más de un año), ofertas e importes (100 %, descuentos, redondeo, 0,00 €), chat al entrar, altas simultáneas en el carrito, pedidos sin pagar (marcados, 409 y cancelación a los 7 días con sus fotos), fotos sin metadatos, envíos desde otras webs, factura con dos procesos, administrador con la contraseña de la antigua semilla, buscadores con `%` y `_`, registros sin datos personales, zona horaria, correo, PDF y `.env.ejemplo` |
+| `arreglos.js` | Importe confirmado, justificantes tras rechazos, descuentos que redondean a cero, condiciones obligatorias y los arreglos del 12/12, con una parte por hallazgo de la revisión: topes de acceso de clientes (por equipo y por cuenta), cambio de contraseña (tope y cierre de las demás sesiones), caducidad de las sesiones, sesión nueva al entrar, pagos y confirmaciones (importe del pedido, una sola confirmación), topes de pedidos y pagos, subidas de fotos (las rechazadas cuentan, dos a la vez), privacidad y condiciones, nota media solo con las valoraciones publicadas, fechas de las citas (pasadas, de hoy y a más de un año), ofertas e importes (100 %, descuentos, redondeo, 0,00 €), chat al entrar, altas simultáneas en el carrito, pedidos sin pagar (marcados, 409 y cancelación a los 7 días con sus fotos), fotos sin metadatos, envíos desde otras webs, factura con dos procesos, administrador con la contraseña de la antigua semilla, buscadores con `%` y `_`, registros sin datos personales, zona horaria, correo, PDF y `.env.ejemplo` |
 | `mutaciones.js` | Comprueba las propias pruebas (ver «Mutaciones») |
 | `todas.js`, `arnes.js`, `consola_falsa.js` | Lanzador y utilidades |
 
 ## Mutaciones
 
-`npm run mutaciones` estropea a propósito, una cada vez, 50 reglas de los arreglos del 12/12 en una copia temporal del proyecto y pasa la parte de las pruebas que debería notarlo. Si una regla estropeada pasa todas las comprobaciones («SOBREVIVE»), a esa regla le falta una prueba, y el guion termina con código 1.
+`npm run mutaciones` estropea a propósito, una cada vez, 56 reglas en una copia temporal del proyecto y pasa la parte de las pruebas que debería notarlo. Si una regla estropeada pasa todas las comprobaciones («SOBREVIVE»), a esa regla le falta una prueba, y el guion termina con código 1.
 
 - Antes pasa las mismas partes sin estropear nada; si eso ya falla, se para.
-- `npm run mutaciones -- --lista` enseña las 50 sin pasar nada, y `npm run mutaciones -- C3a,M4b` pasa solo esas.
+- `npm run mutaciones -- --lista` enseña las 56 sin pasar nada, y `npm run mutaciones -- C3a,M4b` pasa solo esas.
 - No toca tus archivos: copia `controlador/` (sin `node_modules`, `subidas` ni `.env`), `modelo/` y `vista/` a la carpeta temporal del sistema y la borra al terminar. Los registros de cada pasada quedan en la carpeta `monfergra-mutaciones` de esa carpeta temporal.
 - Usa los puertos 3113 y 3114. Necesita MySQL arrancado y **no se puede pasar a la vez que `npm test`**, porque comparten el usuario de pruebas de la base.
-- Con las 50 tarda unos 8 minutos.
+- Con las 56 tarda unos 5 minutos.
 
 No cubren las pantallas de `vista/` ni el servidor real (el HTTPS y el proxy se imitan con cabeceras). Tampoco se han probado en MySQL 8 ni en un hosting real: la estructura para hosting solo se ha importado en MariaDB 10.4. No se ha probado el envío con un servidor de correo real: el cifrado se comprobó a mano con un certificado de prueba. Las comprobaciones de envíos simultáneos dependen de los tiempos: que pasen una vez no demuestra que no pueda ocurrir.

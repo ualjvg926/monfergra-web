@@ -14,7 +14,7 @@ const SECRETO_LARGO = 'x'.repeat(40);
 const SERVICIOS_SQL = path.join(a.CONTROLADOR, 'bd', 'servicios_produccion.sql');
 const IMPORTES = { OBRAS_Y_MANTENIMIENTO: '65.00', PISCINAS: '70.00', SOCORRISMO: '80.00' };
 const sinFinDeLinea = (t) => t.replace(/\r\n/g, '\n');
-const FACTURA = { titular: 'Ana', domicilio: 'C/ Sol', emailfactura: 'a@b.es' };
+const FACTURA = { condiciones: true, titular: 'Ana', domicilio: 'C/ Sol', emailfactura: 'a@b.es' };
 const CONTACTO = { nombre: 'Eva', contacto: 'e@b.es', mensaje: 'Hola', privacidad: true };
 const REGISTRO = { nombre: 'Ana López', correo: 'ana@ejemplo.es', telefono: '600111222', contrasena: 'clave-segura-1', privacidad: true };
 
@@ -162,9 +162,9 @@ async function servidorEnProduccion() {
   ok('quitar una línea (DELETE)', e === 201 && await v.estado('DELETE', `/carrito/${r.data.id}`) === 200);
   [e, r] = await v.pedir('POST', '/pedidos', FACTURA);
   ok('el pedido suma los importes del catálogo', e === 201 && Number(r.data.total) === 150, r);
-  const pedido = r.data.pedido_id;
-  await v.pedir('POST', '/pagos', { pedido_id: pedido, resultado: 'rechazado' });
-  [e, r] = await v.pedir('POST', '/pagos', { pedido_id: pedido });
+  const { pedido_id: pedido, total } = r.data;
+  await v.pedir('POST', '/pagos', { pedido_id: pedido, importe: total, resultado: 'rechazado' });
+  [e, r] = await v.pedir('POST', '/pagos', { pedido_id: pedido, importe: total });
   ok('pago de demostración aceptado, con la URL de su factura',
     e === 201 && r.data.estado === 'aceptado' && r.data.factura_url === `/api/pedidos/${pedido}/factura`, r);
   const [ef, pdf] = await v.pedir('GET', r.data.factura_url, undefined, { rutaCompleta: true });
@@ -204,8 +204,8 @@ async function servidorEnProduccion() {
 
   // Segundo pedido, rechazado por el administrador
   await v.pedir('POST', '/carrito', LINEA);
-  const otro = (await v.pedir('POST', '/pedidos', FACTURA))[1].data.pedido_id;
-  await v.pedir('POST', '/pagos', { pedido_id: otro });
+  const { pedido_id: otro, total: totalOtro } = (await v.pedir('POST', '/pedidos', FACTURA))[1].data;
+  await v.pedir('POST', '/pagos', { pedido_id: otro, importe: totalOtro });
   const rechazable = (await pendientes()).find((f) => f.pedido_id === otro);
   ok('rechazar una solicitud pendiente',
     (await adm.pedir('PATCH', `/admin/solicitudes/${rechazable.id}/rechazar`))[1].data?.estado === 'rechazada');

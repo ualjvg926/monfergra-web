@@ -5,7 +5,10 @@
 //   buscarPorId(id)         -> fila | null
 //   rutaFoto(solicitudId, orden) -> ruta guardada en foto_solicitud | null
 //   confirmar(id, adminId, fechaHora) -> fila actualizada | null   (solo si estaba 'pendiente')
-//   cambiarEstado(id, desde, hacia)   -> fila actualizada | null   (solo si estaba en `desde`; rechazar y completar)
+//   rechazar(id, adminId) -> fila actualizada | null (solo si estaba pendiente)
+//   En una solicitud rechazada, fecha_confirmacion y confirmada_por solo se rellenan si se rechazó
+//   con el pedido ya pagado, es decir, si su importe se cobró.
+//   cambiarEstado(id, desde, hacia) -> fila actualizada | null (para completar)
 //   delVisitante(visitanteId, { estado?, limite, offset }) -> { filas, total }   (Mi área del cliente)
 //   El nombre, correo y teléfono de contacto son los de cada solicitud (solicitud.contacto_*); si faltan
 //   (solicitudes antiguas), los del visitante que hizo el pedido.
@@ -101,7 +104,26 @@ async function confirmar(id, adminId, fechaHora) {
   return buscarPorId(id);
 }
 
-// Rechazar o completar: solo si la solicitud estaba en el estado de partida
+// Se bloquea el pedido antes de cambiar la solicitud, igual que al registrar el pago.
+async function rechazar(id, adminId) {
+  const con = await bd.getConnection();
+  try {
+    await con.beginTransaction();
+    const [pedidos] = await con.query(
+      'SELECT p.estado FROM pedido p JOIN solicitud s ON s.pedido_id = p.id WHERE s.id = ? FOR UPDATE', [id]);
+    if (!pedidos.length || pedidos[0].estado === 'cancelado') { await con.rollback(); return null; }
+    const pagado = pedidos[0].estado === 'pagado';
+    const [r] = await con.query(
+      `UPDATE solicitud SET estado = 'rechazada', fecha_confirmacion = IF(?, NOW(), NULL), confirmada_por = ?
+       WHERE id = ? AND estado = 'pendiente'`, [pagado, pagado ? adminId : null, id]);
+    if (!r.affectedRows) { await con.rollback(); return null; }
+    await con.commit();
+  } catch (e) { await con.rollback(); throw e; }
+  finally { con.release(); }
+  return buscarPorId(id);
+}
+
+// Completar solo si la solicitud estaba en el estado de partida
 async function cambiarEstado(id, desde, hacia) {
   const [r] = await bd.query('UPDATE solicitud SET estado = ? WHERE id = ? AND estado = ?', [hacia, id, desde]);
   return r.affectedRows ? buscarPorId(id) : null;
@@ -119,4 +141,4 @@ async function delVisitante(visitanteId, { estado, limite, offset }) {
     `SELECT COUNT(*) AS n FROM solicitud s JOIN pedido p ON p.id = s.pedido_id WHERE ${where}`, params);
   return { filas: await conFotos(filas), total: t[0].n };
 }
-module.exports = { listarPorEstado, historicoPresupuestos, buscarPorId, rutaFoto, confirmar, cambiarEstado, delVisitante };
+module.exports = { listarPorEstado, historicoPresupuestos, buscarPorId, rutaFoto, confirmar, rechazar, cambiarEstado, delVisitante };

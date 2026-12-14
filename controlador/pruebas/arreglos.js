@@ -31,7 +31,7 @@ const LINEA = { nombre: 'Ana', telefono: '600123456', correo: 'a@b.es', privacid
   servicio_id: 2, localidad: 'Roquetas', descripcion: 'x' };
 const SOCORRO = { nombre: 'Ana', telefono: '+34 600 123 456', correo: 'a@b.es', privacidad: true, servicio_id: 3,
   direccion_piscina: 'C/ Mar', fecha_inicio: enDias(200), fecha_fin: enDias(201), horario: '10-20' };
-const FACTURA = { titular: 'Ana', domicilio: 'C/ Sol', emailfactura: 'a@b.es' };
+const FACTURA = { condiciones: true, titular: 'Ana', domicilio: 'C/ Sol', emailfactura: 'a@b.es' };
 const CONTACTO = { nombre: 'Eva', contacto: 'e@b.es', mensaje: 'Hola', privacidad: true };
 const CLAVE = 'clave-segura-1';
 
@@ -82,7 +82,10 @@ async function pedidoDe(cliente, lineas = [LINEA], factura = FACTURA) {
   if (e !== 201) throw new Error(`no se crea el pedido: ${e} ${JSON.stringify(r)}`);
   return r.data;
 }
-const pagar = (cliente, pedidoId, extra = {}) => cliente.pedir('POST', '/pagos', { pedido_id: pedidoId, ...extra });
+async function pagar(cliente, pedidoId, extra = {}) {
+  const [, pedido] = await cliente.pedir('GET', `/pedidos/${pedidoId}`);
+  return cliente.pedir('POST', '/pagos', { pedido_id: pedidoId, importe: pedido.data.total, ...extra });
+}
 const pendientes = async (adm) => (await adm.pedir('GET', '/admin/solicitudes?estado=pendiente'))[1].data;
 // Visitante nuevo con una solicitud de presupuesto en el carrito: [cliente, id de la línea]
 async function conLinea() {
@@ -283,8 +286,9 @@ async function sesionesPagosYConfirmaciones() {
   const x = nuevo();
   const pedido = await pedidoDe(x);
   let [e, r] = await pagar(x, pedido.pedido_id, { importe: '0.01', total: '0.01' });
-  ok('el importe que llegue en la petición no cuenta: se cobra el del pedido',
-    e === 201 && pedido.total === '50.00' && r.data.importe === '50.00', r);
+  ok('I6c: un importe manipulado no se cobra ni se registra',
+    e === 409 && r.importe === pedido.total && pedido.total === '50.00'
+    && await n('SELECT COUNT(*) FROM pago WHERE pedido_id = ?', [pedido.pedido_id]) === 0, r);
 
   const [y, ly] = await conLinea();
   [e, r] = await subir(y, ly, unArchivo(Buffer.from('<html><script>alert(1)</script></html>'), 'image/png', 'foto.png'));
@@ -300,6 +304,88 @@ async function sesionesPagosYConfirmaciones() {
   ok('y queda un solo documento de la cita', await n("SELECT COUNT(*) FROM documento WHERE solicitud_id = ? AND tipo = 'presupuesto'", [sid]) === 1);
 }
 
+// Solo en la base temporal. Se restaura el catálogo incluso si falla la comprobación.
+async function conImporteDePrueba(importe, trabajo) {
+  const [{ importe_fijo }] = await filas('SELECT importe_fijo FROM servicio WHERE id = ?', [LINEA.servicio_id]);
+  const cambiar = (valor) => filas('UPDATE servicio SET importe_fijo = ? WHERE id = ?', [valor, LINEA.servicio_id]);
+  await cambiar(importe);
+  try { return await trabajo(); }
+  finally { await cambiar(importe_fijo); }
+}
+
+async function importeConfirmado() {
+  seccion('El importe confirmado debe coincidir con el total al pagar (C1-a)');
+  await arrancar();
+  const v = nuevo(), adm = await admin();
+  const { pedido_id, total } = await conImporteDePrueba('70.00', () => pedidoDe(v, [LINEA, SOCORRO]));
+  const enviar = (datos) => v.pedir('POST', '/pagos', { pedido_id, ...datos });
+  for (const datos of [{}, { importe: '' }, { importe: 'abc' }, { importe: -1 }, { importe: '120.001' }]) {
+    const [e, r] = await enviar(datos);
+    const mensaje = datos.importe ? 'El importe no es válido.' : 'Falta el importe que has confirmado.';
+    ok(`importe ausente o inválido: ${JSON.stringify(datos)}`, e === 400 && campos(r).importe === mensaje, r);
+  }
+  const solicitud = (await pendientes(adm)).find((s) => s.pedido_id === pedido_id && s.servicio_id === SOCORRO.servicio_id);
+  ok('se rechaza la línea de 50 € antes del pago', total === '120.00'
+    && await adm.estado('PATCH', `/admin/solicitudes/${solicitud.id}/rechazar`) === 200);
+  const [e, r] = await enviar({ importe: total });
+  ok('el total antiguo da 409 con el nuevo importe', e === 409 && r.importe === '70.00'
+    && r.error === 'El importe del pedido ha cambiado: ahora es 70,00 €. Revísalo y vuelve a confirmar el pago.', r);
+  ok('sin pago y pendiente de confirmación', await n('SELECT COUNT(*) FROM pago WHERE pedido_id = ?', [pedido_id]) === 0
+    && (await v.pedir('GET', `/pedidos/${pedido_id}`))[1].data.estado === 'pendiente_pago');
+  const [codigo, pago] = await enviar({ importe: r.importe });
+  ok('se cobra al confirmar el nuevo importe', codigo === 201 && pago.data.importe === '70.00', pago);
+
+  await conImporteDePrueba('120.00', async () => {
+    for (const importe of ['120', 120, '120.00']) {
+      const pedido = await pedidoDe(v);
+      const [estado, resp] = await pagar(v, pedido.pedido_id, { importe });
+      ok(`se acepta ${JSON.stringify(importe)}`, estado === 201 && resp.data.importe === '120.00', resp);
+    }
+  });
+}
+
+// Texto de un PDF generado por logica/pdf.js (cadenas hexadecimales en WinAnsi)
+function textoDelPdf(buf) {
+  const t = buf.toString('latin1');
+  const decodificador = new TextDecoder('windows-1252');
+  return [...t.matchAll(/<([0-9a-f]*)> Tj/g)].map((m) => decodificador.decode(Buffer.from(m[1], 'hex'))).join('\n');
+}
+
+async function justificanteConservaLoCobrado() {
+  seccion('El justificante y el histórico conservan lo cobrado (C1-b)');
+  await arrancar();
+  const adm = await admin();
+  for (const despues of [true, false]) {
+    const v = nuevo();
+    const { pedido_id } = await conImporteDePrueba('70.00', () => pedidoDe(v, [LINEA, SOCORRO]));
+    const s = (await pendientes(adm)).find((f) => f.pedido_id === pedido_id && f.servicio_id === SOCORRO.servicio_id);
+    const rechazar = () => adm.estado('PATCH', `/admin/solicitudes/${s.id}/rechazar`);
+    const momento = despues ? 'después' : 'antes';
+    const total = despues ? '120.00' : '70.00';
+    if (!despues) ok('rechazo antes del pago', await rechazar() === 200);
+    const [codigo, pago] = await pagar(v, pedido_id);
+    ok(`pago de ${total} €`, codigo === 201 && pago.data.importe === total, pago);
+    if (despues) ok('rechazo después del pago', await rechazar() === 200);
+    const pedido = (await v.pedir('GET', '/pedidos'))[1].data.find((p) => p.id === pedido_id);
+    const rechazada = pedido.solicitudes.find((f) => f.id === s.id);
+    ok(`rechazo ${momento}: total y solicitudes cobradas`, pedido.total === total && pedido.solicitudes.length === 2
+      && rechazada.estado === 'rechazada' && rechazada.cobrada === despues
+      && pedido.solicitudes.find((f) => f.id !== s.id).cobrada === true
+      && pedido.solicitudes.every((f) => !('fecha_confirmacion' in f)), pedido);
+    const documentos = () => filas("SELECT numero, ruta_pdf FROM documento WHERE pedido_id = ? AND tipo = 'factura'", [pedido_id]);
+    const [doc] = await documentos();
+    const archivo = path.join(a.carpetaDeSubidas(), doc.ruta_pdf);
+    fs.unlinkSync(archivo);
+    const [e, pdf] = await v.pedir('GET', `/pedidos/${pedido_id}/factura`);
+    const texto = e === 200 ? textoDelPdf(pdf) : '';
+    const actuales = await documentos();
+    ok(`rechazo ${momento}: se regenera el mismo número`, e === 200 && actuales.length === 1
+      && actuales[0].numero === doc.numero && texto.includes(doc.numero) && fs.existsSync(archivo));
+    ok(`rechazo ${momento}: conceptos y total del PDF`, texto.includes('Reserva de visita técnica')
+      && texto.includes('Reserva de socorrista') === despues && texto.includes(`Total: ${total.replace('.', ',')} €`), texto);
+  }
+}
+
 async function pedidosYPagos() {
   seccion('Topes de pedidos y pagos, y textos sin enlaces (I1)');
   await arrancar();
@@ -307,8 +393,8 @@ async function pedidosYPagos() {
   const pedidos = await veces(6, async () => { await v.pedir('POST', '/carrito', LINEA); return v.estado('POST', '/pedidos', FACTURA); });
   ok('pedidos: 5 por sesión y hora', igual(pedidos, [...Array(5).fill(201), 429]), pedidos);
   const w = nuevo();
-  const pid = (await pedidoDe(w)).pedido_id;
-  const pagos = await veces(11, () => w.estado('POST', '/pagos', { pedido_id: pid, resultado: 'rechazado' }));
+  const { pedido_id: pid, total } = await pedidoDe(w);
+  const pagos = await veces(11, () => w.estado('POST', '/pagos', { pedido_id: pid, importe: total, resultado: 'rechazado' }));
   ok('pagos: 10 intentos por sesión y hora, también los rechazados', igual(pagos, [...Array(10).fill(201), 429]), pagos);
 
   const x = nuevo(); // en este mismo arranque: con el tope por equipo ya lleno, todo daría 429
@@ -374,12 +460,12 @@ async function privacidadYCondiciones() {
   [e, r] = await v.pedir('POST', '/pedidos', { ...FACTURA, condiciones: false });
   ok('pedido con las condiciones sin marcar: 400 junto a la casilla', e === 400 && campos(r).condiciones === 'Debes aceptar las condiciones de la reserva.', r);
   ok('con las condiciones marcadas: 201', await v.estado('POST', '/pedidos', { ...FACTURA, condiciones: true }) === 201);
-  const { CONDICIONES_OBLIGATORIAS } = require('../validadores/pedido');
-  const w = nuevo();
-  await w.pedir('POST', '/carrito', LINEA);
-  ok(CONDICIONES_OBLIGATORIAS ? 'sin el campo: 400 (CONDICIONES_OBLIGATORIAS = true)'
-    : 'sin el campo: 201 mientras la vista no lo mande (CONDICIONES_OBLIGATORIAS = false)',
-  await w.estado('POST', '/pedidos', FACTURA) === (CONDICIONES_OBLIGATORIAS ? 400 : 201));
+  const [w] = await conLinea();
+  const { condiciones, ...sinCasilla } = FACTURA;
+  [e, r] = await w.pedir('POST', '/pedidos', sinCasilla);
+  ok('sin el campo condiciones: 400 junto a la casilla',
+    e === 400 && campos(r).condiciones === 'Debes aceptar las condiciones de la reserva.', r);
+  ok('con la casilla del formulario en on: 201', await w.estado('POST', '/pedidos', { ...FACTURA, condiciones: 'on' }) === 201);
 
   const malos = ['josé@ejemplo.es', 'ana(casa)@ejemplo.es', 'ana@ejemplo', '"a b"@ejemplo.es', 'a@b.es, c@d.es'];
   const errores = await veces(malos.length, async (i) => campos((await nuevo().pedir('POST', '/carrito', { ...LINEA, correo: malos[i] }))[1]).correo);
@@ -437,6 +523,11 @@ async function ofertasEImportes() {
   [e, r] = await adm.pedir('POST', '/admin/ofertas', { ...OFERTA, tipo_descuento: 'importe', valor: '50' });
   ok('un descuento igual al importe de la reserva no se crea',
     e === 400 && campos(r).valor === 'El descuento tiene que ser menor que el importe de la reserva (50.00 €): la reserva no puede salir gratis.', r);
+  await conImporteDePrueba('0.40', async () => {
+    const [codigo, respuesta] = await adm.pedir('POST', '/admin/ofertas', { ...OFERTA, valor: '99.99' });
+    ok('C1-c: el 99,99 % sobre 0,40 € redondea a cero y se rechaza',
+      codigo === 400 && campos(respuesta).valor === 'Con este descuento la reserva quedaría en 0,00 €: no puede salir gratis.', respuesta);
+  });
   ok('uno de 49,99 € sí', await adm.estado('POST', '/admin/ofertas', { ...OFERTA, tipo_descuento: 'importe', valor: '49.99', fecha_inicio: enDias(60), fecha_fin: enDias(61) }) === 201);
   [e, r] = await adm.pedir('POST', '/admin/ofertas', { ...OFERTA, valor: '33.33' });
   const oferta = r.data;
@@ -721,6 +812,7 @@ module.exports = async function bateriaDeArreglos() {
   try {
     consultas = await a.conectar({ database: BD });
     const todas = [cuentasDePrueba, accesoDeClientes, cambioDeContrasena, caducidadDeSesiones, sesionesPagosYConfirmaciones,
+      importeConfirmado, justificanteConservaLoCobrado,
       pedidosYPagos, subidaDeFotos, privacidadYCondiciones, valoraciones, fechasDeCitas, ofertasEImportes, chatAlEntrar,
       variasPeticionesALaVez, pedidosSinPagar, fotosSinMetadatos, peticionesDeOtrasWebs, facturaConDosProcesos,
       administradorAntiguo, buscadores, registrosSinDatos, zonaHoraria, piezasSueltas];

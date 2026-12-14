@@ -3,7 +3,7 @@
 // alguna comprobación falla («cazada») o si pasan todas («SOBREVIVE»: a esa regla le falta una prueba).
 // Tus archivos no se tocan: copia controlador/ (sin node_modules, subidas ni .env), modelo/ y vista/ a una
 // carpeta temporal y la borra al terminar; las dependencias se leen de controlador/node_modules (NODE_PATH).
-//   npm run mutaciones                todas, con una pasada limpia antes (unos 8 minutos)
+//   npm run mutaciones                las 56, con una pasada limpia antes (unos 5 minutos)
 //   npm run mutaciones -- C3a,M4b     solo esas
 //   npm run mutaciones -- --lista     la lista, sin pasar nada
 // Igual que npm test, necesita MySQL arrancado y NO se puede pasar a la vez que npm test: comparten el usuario de
@@ -22,6 +22,19 @@ const REGISTROS = path.join(os.tmpdir(), 'monfergra-mutaciones');
 // m(id, qué se estropea, batería, partes de «arreglos» separadas por comas, [archivo, texto original, texto estropeado]...)
 const m = (id, nombre, bateria, partes, ...cambios) => ({ id, nombre, bateria, partes, cambios });
 const MUTACIONES = [
+  m('C1a', 'Se cobra sin comparar el importe confirmado', 'arreglos', 'importeConfirmado',
+    ['modelos/pagoModelo.js', 'if (sumar([importeConfirmado]) !== importe)', 'if (false)']),
+  m('C1b1', 'No se marca el rechazo posterior al pago', 'arreglos', 'justificanteConservaLoCobrado',
+    ['modelos/solicitudModelo.js', 'fecha_confirmacion = IF(?, NOW(), NULL)', 'fecha_confirmacion = IF(?, NULL, NULL)']),
+  m('C1b2', 'El justificante omite las rechazadas tras pagar', 'arreglos', 'justificanteConservaLoCobrado',
+    ['controladores/documentoControlador.js', 'pedidos.cobrada(completos.pedido, s)', "s.estado !== 'rechazada'"]),
+  m('C1b3', 'El total pagado omite las rechazadas tras pagar', 'arreglos', 'justificanteConservaLoCobrado',
+    ['modelos/pedidoModelo.js', "p.estado === 'pagado' ? x.cobrada : x.estado !== 'rechazada'", "x.estado !== 'rechazada'"]),
+  m('C1c', 'Se acepta un porcentaje que redondea la reserva a cero', 'arreglos', 'ofertasEImportes',
+    ['controladores/ofertaControlador.js', 'importeConOferta(sv.importe_fijo, datos) <= 0',
+      "datos.tipo_descuento === 'importe' && importeConOferta(sv.importe_fijo, datos) <= 0"]),
+  m('I4c', 'Se acepta un pedido sin el campo condiciones', 'arreglos', 'privacidadYCondiciones',
+    ['validadores/pedido.js', 'const CONDICIONES_OBLIGATORIAS = true;', 'const CONDICIONES_OBLIGATORIAS = false;']),
   m('C2', 'Se confirma una solicitud de un pedido sin pagar', 'cuentas', '',
     ['controladores/adminSolicitudControlador.js',
       "    if (actual.pedido_estado !== 'pagado')\n      return fallo(res, 'El pedido aún no está pagado. Se podrá confirmar cuando se pague.', 409);\n", '']),
@@ -46,12 +59,8 @@ const MUTACIONES = [
     ['controladores/authControlador.js', '    olvidar(clave);\n    // Nueva sesión al entrar (evita fijación de sesión)\n    req.session.regenerate((err) => {',
       '    olvidar(clave);\n    ((fin) => fin())((err) => {']),
   m('I6c', 'El importe del pago se toma de la petición', 'arreglos', 'sesionesPagosYConfirmaciones',
-    ['controladores/pagoControlador.js', 'await pagos.registrar({ pedidoId, numeroOperacion, estado });',
-      'await pagos.registrar({ pedidoId, numeroOperacion, estado, deFuera: req.body.importe });'],
-    ['modelos/pagoModelo.js', 'async function registrar({ pedidoId, numeroOperacion, estado }) {',
-      'async function registrar({ pedidoId, numeroOperacion, estado, deFuera }) {'],
     ['modelos/pagoModelo.js', 'const importe = sumar(lineas.map((l) => l.importe));',
-      'const importe = deFuera ?? sumar(lineas.map((l) => l.importe));']),
+      'const importe = sumar([importeConfirmado]);']),
   m('I6d', 'Cualquier archivo pasa por foto (no se mira su contenido)', 'arreglos', 'sesionesPagosYConfirmaciones',
     ['almacen/fotos.js', 'function tipoReal(b) {', "function tipoReal(b) { return 'png';"]),
   m('I6e', 'Dos confirmaciones a la vez entran las dos', 'arreglos', 'sesionesPagosYConfirmaciones',
@@ -84,9 +93,12 @@ const MUTACIONES = [
   m('M3d', 'Socorrismo a más de un año vista', 'arreglos', 'fechasDeCitas',
     ['validadores/solicitudSocorrismo.js', '    else if (fin > dentroDeUnAnio()) errores.fecha_fin', '    else if (false) errores.fecha_fin']),
   m('M1a', 'Se admite una oferta del 100 %', 'arreglos', 'ofertasEImportes',
-    ['validadores/oferta.js', "  else if (datos.tipo_descuento === 'porcentaje' && Number(v) >= 100) errores.valor", '  else if (false) errores.valor']),
+    ['validadores/oferta.js', "  else if (datos.tipo_descuento === 'porcentaje' && Number(v) >= 100) errores.valor", '  else if (false) errores.valor'],
+    ['controladores/ofertaControlador.js', 'importeConOferta(sv.importe_fijo, datos) <= 0',
+      'datos.valor !== 100 && importeConOferta(sv.importe_fijo, datos) <= 0']),
   m('M1b', 'Se admite un descuento fijo igual al importe de la reserva', 'arreglos', 'ofertasEImportes',
-    ['controladores/ofertaControlador.js', 'datos.valor >= Number(sv.importe_fijo)', 'datos.valor > Number(sv.importe_fijo)']),
+    ['controladores/ofertaControlador.js', 'importeConOferta(sv.importe_fijo, datos) <= 0',
+      "!(datos.tipo_descuento === 'importe' && datos.valor === Number(sv.importe_fijo)) && importeConOferta(sv.importe_fijo, datos) <= 0"]),
   m('M1c', 'Se cobra un pedido de 0,00 €', 'arreglos', 'ofertasEImportes',
     ['modelos/pagoModelo.js', '    if (Number(importe) <= 0) { await con.rollback(); return IMPORTE_CERO; }\n', '']),
   m('M2', 'Editar una oferta desactivada la vuelve a activar', 'arreglos', 'ofertasEImportes',

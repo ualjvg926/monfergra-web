@@ -43,6 +43,7 @@ async function emitir({ tipo, origen, emitidoPor, maquetar }) {
   return { documento, creado, buffer };
 }
 
+const { sumar } = require('../logica/importes');
 const euros = maqueta.euros;
 const FIRMA = '\nUn saludo,\nMONFERGRA S.L.\n';
 
@@ -53,8 +54,11 @@ function emitirFactura(pedidoId) {
     const completos = await pedidos.datosParaDocumento(pedidoId);
     const pago = completos?.pagos.find((p) => p.estado === 'aceptado');
     if (!pago) return null;
-    // El justificante y los avisos solo llevan lo cobrado: las solicitudes rechazadas no se pagan
-    const datos = { ...completos, solicitudes: completos.solicitudes.filter((s) => s.estado !== 'rechazada') };
+    // Un rechazo posterior al pago no implica una devolución.
+    const lineas = completos.solicitudes.filter((s) => pedidos.cobrada(completos.pedido, s));
+    if (sumar(lineas.map((s) => s.importe)) !== sumar([pago.importe]))
+      registrar(new Error('El desglose del justificante no coincide con el pago del pedido ' + pedidoId));
+    const datos = { ...completos, solicitudes: lineas };
     const r = await emitir({
       tipo: 'factura', origen: { pedidoId },
       maquetar: (d) => maqueta.justificante({
