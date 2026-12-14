@@ -28,7 +28,7 @@ async function respuestaDemo(ruta, metodo, datos) {
   const id = Number(partes[2]);
   const nombreServicio = n => catalogoDemo.find(s => s.id === Number(n))?.nombre;
 
-  if (camino === 'auth/yo') return { rol: 'administrador' };
+  if (camino === 'auth/yo') return { rol: 'administrador', correo: 'admin@ejemplo.es' };
   if (camino === 'auth/logout') return location.replace('admin.html');
   if (camino === 'servicios') return catalogoDemo;
 

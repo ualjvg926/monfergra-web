@@ -197,3 +197,13 @@ Mi aportación fue encargar la fase y rechazar la solicitud desde el panel duran
 **Pendiente.**
 - **Histórico de cliente / «Mi área» (fase 2):** en esta rama no hay pantallas de cliente ni un histórico donde aparezcan sus solicitudes, así que no se ha añadido «Rechazada · cobrada. La devolución se gestiona aparte» para `estado === 'rechazada' && cobrada === true`. Hay que añadirlo cuando se haga «Mi área» (`GET /api/mi/pedidos` ya trae `cobrada`).
 - **Devoluciones:** siguen fuera de la web, con la pasarela real o a mano.
+
+## 14 de diciembre de 2026 - Identidad de administrador y acceso de cliente
+
+Juan pidió mostrar el correo de la cuenta en la esquina superior derecha del panel de administración y añadir el acceso de cliente en la portada. Codex implementó ambas cabeceras y conectó la pantalla «Mi área» con el acceso existente del controlador. La portada muestra «Iniciar sesión» o «Mi área» según la sesión. El cliente puede consultar su cuenta, sus pedidos y sus PDF, y cerrar la sesión.
+
+El panel de administración toma el correo de la cuenta autenticada. En una base existente se aplica [actualizar_correo_admin.sql](../modelo/actualizar_correo_admin.sql) y se ejecuta el `UPDATE` del ejemplo con el usuario y el correo real de cada administrador. Hasta configurar ese dato, la cabecera oculta el correo. En la demostración se usa un correo ficticio. El acceso de cliente requiere el servidor de MONFERGRA.
+
+En Edge y con MariaDB temporal se comprobaron las cabeceras a 320, 375 y 1280 px, la entrada por teclado, los errores de acceso, la recarga con sesión, el cierre y el correo de demostración. La API devolvió el correo solo al administrador de la cuenta. También se comprobó el acceso con el esquema anterior y la aplicación repetida de la migración.
+
+La suite general reprodujo siete fallos de PDF que también se obtuvieron al ejecutarla sobre la revisión anterior.

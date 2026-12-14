@@ -41,6 +41,15 @@ const modoServidor = (async () => {
   return true;
 })();
 
+async function actualizarAccesoCliente() {
+  const enlace = document.querySelector('#enlace-cliente');
+  if (!await modoServidor) return;
+  const sesion = await recurso('auth/yo').catch(() => null);
+  enlace.textContent = sesion?.rol === 'cliente' ? 'Mi área' : 'Iniciar sesión';
+}
+actualizarAccesoCliente();
+window.addEventListener('pageshow', event => { if (event.persisted) actualizarAccesoCliente(); });
+
 // Devuelve false en la demostración. Si fallan las fotos, retira la línea para no dejarla a medias.
 async function guardarLinea(form, datos) {
   if (!await modoServidor) return false;

@@ -6,6 +6,7 @@ const estado = document.querySelector('#estado');
 const zona = document.querySelector('#zona');
 const reintentar = document.querySelector('#reintentar');
 const salir = document.querySelector('#salir');
+const correoAdmin = document.querySelector('#correo-admin');
 
 async function api(ruta, metodo = 'GET', datos) {
   if (demo) return respuestaDemo(ruta, metodo, datos);
@@ -26,6 +27,8 @@ async function api(ruta, metodo = 'GET', datos) {
 }
 
 function mostrarAcceso() {
+  correoAdmin.hidden = true;
+  correoAdmin.textContent = '';
   liberarPdf();
   zona.replaceChildren();
   gestion.hidden = true;
@@ -74,7 +77,9 @@ for (const boton of document.querySelectorAll('[data-panel]')) {
   };
 }
 
-async function abrirPanel() {
+async function abrirPanel(sesion) {
+  correoAdmin.textContent = sesion.correo || '';
+  correoAdmin.hidden = !sesion.correo;
   acceso.reset();
   acceso.hidden = true;
   gestion.hidden = false;
@@ -84,10 +89,12 @@ async function abrirPanel() {
 
 async function iniciar() {
   reintentar.hidden = true;
+  correoAdmin.hidden = true;
+  correoAdmin.textContent = '';
   try {
     if (!demo && location.protocol === 'file:') throw new Error();
     const sesion = await api('auth/yo');
-    if (sesion.rol === 'administrador') await abrirPanel();
+    if (sesion.rol === 'administrador') await abrirPanel(sesion);
     else { mostrarAcceso(); estado.textContent = 'Accede con una cuenta de administración.'; }
   } catch (error) {
     if (error.codigo === 401) { mostrarAcceso(); estado.textContent = ''; }
@@ -107,7 +114,7 @@ acceso.onsubmit = async event => {
   boton.disabled = true;
   try {
     await api('auth/admin/login', 'POST', { usuario: usuario.value.trim(), contrasena: contrasena.value });
-    await abrirPanel();
+    await iniciar();
   } catch (error) {
     // Un 401 aquí es «usuario o contraseña incorrectos», no una sesión caducada.
     estado.textContent = error.message;
@@ -116,6 +123,7 @@ acceso.onsubmit = async event => {
     }
   } finally { boton.disabled = false; }
 };
+window.addEventListener('pageshow', event => { if (event.persisted) iniciar(); });
 acceso.oninput = event => errorCampo(event.target, '');
 reintentar.onclick = iniciar;
 salir.onclick = async () => {

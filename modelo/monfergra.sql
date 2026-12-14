@@ -11,6 +11,7 @@ SET FOREIGN_KEY_CHECKS=0;
 CREATE TABLE `administrador` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `usuario` varchar(50) NOT NULL,
+  `correo` varchar(150) DEFAULT NULL,
   `contrasena_hash` varchar(255) NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `usuario` (`usuario`)

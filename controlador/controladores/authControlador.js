@@ -122,8 +122,15 @@ exports.logout = (req, res) => {
 };
 
 // Quién está conectado (la Vista lo usa para pintar el menú)
-exports.yo = (req, res) => {
+exports.yo = async (req, res) => {
   const u = req.session.usuario;
   if (!u) return fallo(res, 'No has iniciado sesión', 401);
-  exito(res, { id: u.id, nombre: u.nombre, rol: u.rol });
+  const datos = { id: u.id, nombre: u.nombre, rol: u.rol };
+  try {
+    if (u.rol === 'administrador') datos.correo = await administradores.correoDe(u.id);
+    exito(res, datos);
+  } catch (error) {
+    registrar(error);
+    fallo(res, 'No se pudo consultar la sesión');
+  }
 };

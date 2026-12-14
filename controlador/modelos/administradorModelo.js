@@ -15,8 +15,18 @@ async function guardar(usuario, hash) {
     `INSERT INTO administrador (usuario, contrasena_hash) VALUES (?, ?)
      ON DUPLICATE KEY UPDATE contrasena_hash = VALUES(contrasena_hash)`, [usuario, hash]);
 }
+async function correoDe(id) {
+  try {
+    const [filas] = await bd.query('SELECT correo FROM administrador WHERE id = ?', [id]);
+    return filas[0]?.correo || null;
+  } catch (error) {
+    // Las instalaciones anteriores pueden seguir funcionando mientras se añade la columna.
+    if (error.code === 'ER_BAD_FIELD_ERROR') return null;
+    throw error;
+  }
+}
 async function usuariosConHash(hash) {
   const [filas] = await bd.query('SELECT usuario FROM administrador WHERE contrasena_hash = ?', [hash]);
   return filas.map((f) => f.usuario);
 }
-module.exports = { buscarPorUsuario, guardar, usuariosConHash };
+module.exports = { buscarPorUsuario, correoDe, guardar, usuariosConHash };

@@ -75,8 +75,17 @@ footer a { margin-inline: .3rem; }
 header nav a, main :is(section, article, div) > a, footer a { display: inline-block; padding-block: .45rem; }
 input[type=checkbox] { width: 1.5rem; height: 1.5rem; vertical-align: middle; }
 #menu-boton { margin: 0; min-height: 2.75rem; }
+.cabecera-visitante { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+.acceso-cliente { grid-column: 3; grid-row: 1; margin: 0; justify-self: end; }
+.cabecera-admin { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+#correo-admin { justify-self: end; text-align: right; overflow-wrap: anywhere; }
+.cabecera-admin a { display: block; font-size: .9rem; }
+#panel-cliente section { margin-block: 1.5rem; }
 @media (max-width: 52rem) {
   header { gap: .5rem 1rem; }
-  #menu-principal { flex: 1 0 100%; flex-direction: column; align-items: stretch; gap: 0; }
+  .cabecera-visitante { gap: .5rem; }
+  .cabecera-visitante :is(#menu-boton, .acceso-cliente) { padding-inline: .55rem; }
+  #menu-boton { grid-row: 1; grid-column: 2; justify-self: end; }
+  #menu-principal { grid-column: 1 / -1; grid-row: 2; flex-direction: column; align-items: stretch; gap: 0; }
   #menu-principal a { padding: .8rem .5rem; border-top: 1px solid #ddd; }
 }
