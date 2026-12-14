@@ -1,5 +1,5 @@
 // MODELO del chat interno (conversacion + mensaje_chat). Único sitio con SQL del chat.
-// Si Jose cambia el modelo, solo se sustituye el cuerpo de estas funciones:
+// Si cambia el modelo, solo se sustituye el cuerpo de estas funciones:
 //   crearConversacion({ nombre, token, clienteId? }) -> id    (clienteId: conversación de un cliente con cuenta)
 //   buscarPorToken(token)                     -> { id } | null
 //   buscarDeCliente(clienteId)                -> { id, token } | null   (la más reciente)

@@ -27,8 +27,8 @@ async function emitir({ tipo, origen, emitidoPor, maquetar }) {
   if (creado) {
     try { documento = await documentos.crear({ tipo, ...origen, emitidoPor }); }
     catch (e) {
-      // Con la clave única (tipo, pedido) y (tipo, solicitud) que pide la revisión, si otro proceso se ha
-      // adelantado la base rechaza el segundo documento: se usa el suyo y no se envían correos repetidos.
+      // Las claves únicas del modelo, (tipo, pedido_id) y (tipo, solicitud_id), hacen que si otro proceso se ha
+      // adelantado la base rechace el segundo documento: se usa el suyo y no se envían correos repetidos.
       // («una» solo evita los dobles dentro de este proceso.)
       const suyo = e.code === 'ER_DUP_ENTRY' && await documentos.buscarPorOrigen(tipo, origen);
       if (!suyo) throw e;

@@ -1,5 +1,5 @@
 // MODELO de servicio. Es el ÚNICO sitio con SQL para esta entidad.
-// Cuando Jose entregue el modelo real, solo hay que sustituir el cuerpo de estas
+// Si cambia el modelo, solo hay que sustituir el cuerpo de estas
 // funciones manteniendo nombres y lo que devuelven:
 //   listar()        -> [{ id, nombre, tipo_solicitud, importe_fijo }]
 //   buscarPorId(id) -> { id, nombre, tipo_solicitud, importe_fijo } | null

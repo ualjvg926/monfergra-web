@@ -1,5 +1,5 @@
 // MODELO de solicitud (presupuestos y socorrismo). Único sitio con SQL de esta entidad.
-// Si Jose cambia el modelo, solo se sustituye el cuerpo de estas funciones:
+// Si cambia el modelo, solo se sustituye el cuerpo de estas funciones:
 //   listarPorEstado(estado) -> [ fila ]      (ver CONSULTA; cada fila lleva fotos: [{ orden }])
 //                                            (sin las de pedidos cancelados; con pedido_estado para marcar las no pagadas)
 //   buscarPorId(id)         -> fila | null
@@ -11,7 +11,8 @@
 //   cambiarEstado(id, desde, hacia) -> fila actualizada | null (para completar)
 //   delVisitante(visitanteId, { estado?, limite, offset }) -> { filas, total }   (Mi área del cliente)
 //   El nombre, correo y teléfono de contacto son los de cada solicitud (solicitud.contacto_*); si faltan
-//   (solicitudes antiguas), los del visitante que hizo el pedido.
+//   (solicitudes antiguas), el titular y el correo de facturación de su pedido (pedido.factura_*) y el teléfono
+//   del visitante. Los del visitante solo si el pedido tampoco los tiene.
 const bd = require('./conexion');
 const { parecido } = require('./buscar');
 
@@ -19,8 +20,8 @@ const CONSULTA = `
   SELECT s.id, s.estado, s.importe, s.fecha_solicitud, s.fecha_confirmacion, s.confirmada_por,
          p.id AS pedido_id, p.estado AS pedido_estado,
          sv.id AS servicio_id, sv.nombre AS servicio, sv.tipo_solicitud,
-         COALESCE(s.contacto_nombre, v.nombre) AS visitante_nombre,
-         COALESCE(s.contacto_correo, v.correo) AS visitante_correo,
+         COALESCE(s.contacto_nombre, p.factura_nombre, v.nombre) AS visitante_nombre,
+         COALESCE(s.contacto_correo, p.factura_correo, v.correo) AS visitante_correo,
          COALESCE(s.contacto_telefono, v.telefono) AS visitante_telefono,
          sp.localidad, sp.descripcion, sp.fecha_hora_visita,
          ss.direccion_piscina, ss.fecha_inicio, ss.fecha_fin, ss.horario, ss.observaciones
@@ -32,8 +33,10 @@ const CONSULTA = `
   LEFT JOIN solicitud_socorrismo ss ON ss.solicitud_id = s.id`;
 
 // Condición de texto: nº de solicitud, nombre, correo o teléfono (de contacto o de facturación), localidad
-const TEXTO = `(s.id = ? OR COALESCE(s.contacto_nombre, v.nombre) LIKE ? ESCAPE '!' OR v.nombre LIKE ? ESCAPE '!'
-  OR COALESCE(s.contacto_correo, v.correo) LIKE ? ESCAPE '!' OR v.correo LIKE ? ESCAPE '!'
+const TEXTO = `(s.id = ? OR COALESCE(s.contacto_nombre, p.factura_nombre, v.nombre) LIKE ? ESCAPE '!'
+  OR COALESCE(p.factura_nombre, v.nombre) LIKE ? ESCAPE '!'
+  OR COALESCE(s.contacto_correo, p.factura_correo, v.correo) LIKE ? ESCAPE '!'
+  OR COALESCE(p.factura_correo, v.correo) LIKE ? ESCAPE '!'
   OR COALESCE(s.contacto_telefono, v.telefono) LIKE ? ESCAPE '!' OR sp.localidad LIKE ? ESCAPE '!')`;
 // El texto solo se compara con el nº de solicitud si es un entero (no '1e400' ni 'Infinity')
 const numero = (t) => (Number.isSafeInteger(Number(t)) ? Number(t) : 0);

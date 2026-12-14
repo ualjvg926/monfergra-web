@@ -20,8 +20,8 @@ const { exito, fallo, invalido } = require('../respuestas');
 const MAX_FOTOS = 5, MAX_LINEAS = 20;
 const recibir = recibirFotos(MAX_FOTOS);
 
-// Lo que ve la Vista de una línea: sin datos internos de archivos, con el nº de fotos
-const publica = ({ fotos: lista = [], ...resto }) => ({ ...resto, total_fotos: lista.length });
+// Lo que ve la Vista de una línea: sin datos internos (archivos, hora de aceptación), con el nº de fotos
+const publica = ({ fotos: lista = [], privacidad_ms, ...resto }) => ({ ...resto, total_fotos: lista.length });
 
 // Solo leer: así no se guarda una sesión a quien únicamente mira el carrito
 const lineasDe = (req) => req.session.carrito || [];
@@ -53,6 +53,8 @@ exports.anadir = async (req, res) => {
       importe,
       oferta_id,
       ...datos,
+      // Cuándo aceptó la privacidad (hora del servidor, nunca de la petición): va a solicitud.fecha_acepta_privacidad
+      privacidad_ms: Date.now(),
       fotos: []
     };
     // En la cola de la sesión, sobre el carrito tal como está ahora (ver logica/colaDeSesion.js)

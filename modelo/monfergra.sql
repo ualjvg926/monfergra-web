@@ -25,6 +25,7 @@ CREATE TABLE `cliente` (
   `nombre` varchar(100) NOT NULL,
   `telefono` varchar(20) DEFAULT NULL,
   `fecha_alta` timestamp NULL DEFAULT current_timestamp(),
+  `fecha_acepta_privacidad` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `visitante_id` (`visitante_id`),
   UNIQUE KEY `correo` (`correo`),
@@ -57,6 +58,8 @@ CREATE TABLE `documento` (
   KEY `fk_documento_solicitud` (`solicitud_id`),
   KEY `fk_documento_pedido` (`pedido_id`),
   KEY `fk_documento_admin` (`emitido_por`),
+  UNIQUE KEY `uq_documento_pedido` (`tipo`,`pedido_id`),
+  UNIQUE KEY `uq_documento_solicitud` (`tipo`,`solicitud_id`),
   CONSTRAINT `fk_documento_admin` FOREIGN KEY (`emitido_por`) REFERENCES `administrador` (`id`),
   CONSTRAINT `fk_documento_pedido` FOREIGN KEY (`pedido_id`) REFERENCES `pedido` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_documento_solicitud` FOREIGN KEY (`solicitud_id`) REFERENCES `solicitud` (`id`) ON DELETE SET NULL
@@ -120,6 +123,7 @@ CREATE TABLE `mensaje_contacto` (
   `estado` enum('pendiente','respondido') NOT NULL DEFAULT 'pendiente',
   `atendido_por` int(11) DEFAULT NULL,
   `fecha_respuesta` timestamp NULL DEFAULT NULL,
+  `fecha_acepta_privacidad` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `fk_mensaje_cliente` (`cliente_id`),
   KEY `fk_mensaje_admin` (`atendido_por`),
@@ -179,6 +183,11 @@ CREATE TABLE `pedido` (
   `visitante_id` int(11) NOT NULL,
   `fecha` timestamp NULL DEFAULT current_timestamp(),
   `estado` enum('carrito','pendiente_pago','pagado','cancelado') NOT NULL DEFAULT 'carrito',
+  `factura_nombre` varchar(100) DEFAULT NULL,
+  `factura_correo` varchar(150) DEFAULT NULL,
+  `factura_nif` varchar(15) DEFAULT NULL,
+  `factura_direccion` varchar(255) DEFAULT NULL,
+  `fecha_acepta_condiciones` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `fk_pedido_visitante` (`visitante_id`),
   CONSTRAINT `fk_pedido_visitante` FOREIGN KEY (`visitante_id`) REFERENCES `visitante` (`id`)
@@ -206,6 +215,7 @@ CREATE TABLE `solicitud` (
   `contacto_nombre` varchar(100) DEFAULT NULL,
   `contacto_correo` varchar(150) DEFAULT NULL,
   `contacto_telefono` varchar(20) DEFAULT NULL,
+  `fecha_acepta_privacidad` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `fk_solicitud_pedido` (`pedido_id`),
   KEY `fk_solicitud_servicio` (`servicio_id`),
@@ -221,7 +231,7 @@ CREATE TABLE `solicitud_presupuesto` (
   `solicitud_id` int(11) NOT NULL,
   `localidad` varchar(100) NOT NULL,
   `descripcion` text DEFAULT NULL,
-  `fecha_hora_visita` timestamp NULL DEFAULT NULL,
+  `fecha_hora_visita` datetime DEFAULT NULL,
   PRIMARY KEY (`solicitud_id`),
   CONSTRAINT `fk_sol_presupuesto` FOREIGN KEY (`solicitud_id`) REFERENCES `solicitud` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

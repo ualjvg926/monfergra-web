@@ -347,8 +347,8 @@ async function importeConfirmado() {
 // Texto de un PDF generado por logica/pdf.js (cadenas hexadecimales en WinAnsi)
 function textoDelPdf(buf) {
   const t = buf.toString('latin1');
-  const decodificador = new TextDecoder('windows-1252');
-  return [...t.matchAll(/<([0-9a-f]*)> Tj/g)].map((m) => decodificador.decode(Buffer.from(m[1], 'hex'))).join('\n');
+  const { leerWin1252 } = require('./win1252');
+  return [...t.matchAll(/<([0-9a-f]*)> Tj/g)].map((m) => leerWin1252(Buffer.from(m[1], 'hex'))).join('\n');
 }
 
 async function justificanteConservaLoCobrado() {
@@ -504,6 +504,22 @@ async function fechasDeCitas() {
   ok('cita a más de un año vista', await error(`${enDias(400)}T12:00`) === 'La cita no puede estar a más de un año vista.');
   const [e, r] = await confirmar(`${dentroDeUnAnio()}T12:00`);
   ok('justo dentro de un año, sí', e === 200, r);
+  // M3 en el modelo: la hora de la visita es «datetime». Un «timestamp» la movería según la zona horaria de la
+  // conexión y no admitiría fechas después del 19/01/2038.
+  const enElPanel = async () => (await adm.pedir('GET', '/admin/solicitudes?estado=confirmada'))[1].data.find((f) => f.id === sid)?.fecha_hora_visita;
+  const enUtc = await a.conectar({ database: BD, dateStrings: true });
+  try {
+    await enUtc.query("SET time_zone = '+00:00'");
+    const leerEnUtc = async () => (await enUtc.query('SELECT fecha_hora_visita AS f FROM solicitud_presupuesto WHERE solicitud_id = ?', [sid]))[0][0].f;
+    const cita = `${dentroDeUnAnio()} 12:00:00`;
+    ok('la hora de la cita se lee igual desde otra zona horaria (UTC)', await enElPanel() === cita && await leerEnUtc() === cita,
+      [await enElPanel(), await leerEnUtc()]);
+    await filas("UPDATE solicitud_presupuesto SET fecha_hora_visita = '2040-01-15 10:00:00' WHERE solicitud_id = ?", [sid]);
+    ok('admite una cita después de 2038, sin cambiarla', await enElPanel() === '2040-01-15 10:00:00' && await leerEnUtc() === '2040-01-15 10:00:00',
+      [await enElPanel(), await leerEnUtc()]);
+  } finally {
+    await enUtc.end();
+  }
   let [es, rs] = await nuevo().pedir('POST', '/carrito', { ...SOCORRO, fecha_inicio: enDias(400), fecha_fin: enDias(401) });
   ok('socorrismo a más de un año vista: aviso en las dos fechas', es === 400
     && campos(rs).fecha_inicio === 'La fecha de inicio no puede estar a más de un año vista.'
@@ -665,8 +681,7 @@ async function peticionesDeOtrasWebs() {
 }
 
 async function facturaConDosProcesos() {
-  seccion('Factura pedida a la vez a dos procesos, con la clave única que se pide a Jose (M15)');
-  await filas('ALTER TABLE documento ADD UNIQUE KEY prueba_documento_pedido (tipo, pedido_id), ADD UNIQUE KEY prueba_documento_solicitud (tipo, solicitud_id)');
+  seccion('Factura pedida a la vez a dos procesos, con las claves únicas del modelo (M15)');
   try {
     const uno = await arrancar();
     const otro = new a.Servidor(BD, { PUERTO: String(a.PUERTO + 1) });
@@ -686,9 +701,24 @@ async function facturaConDosProcesos() {
     ok('los dos procesos responden con la factura y solo queda una (5 de 5 veces)',
       rondas.every((x) => igual(x.codigos, [200, 200]) && x.facturas === 1), rondas);
     ok('sin errores en el registro de ninguno', !uno.texto.includes('Error') && !otro.texto.includes('Error'), uno.texto + otro.texto);
+
+    // Las claves del modelo, directamente en la base: una factura por pedido y un presupuesto por solicitud
+    const meter = async (tipo, numero, columna, id) => {
+      try {
+        await filas(`INSERT INTO documento (tipo, numero, ${columna}, ruta_pdf) VALUES (?, ?, ?, 'documentos/prueba.pdf')`, [tipo, numero, id]);
+        return 'entra';
+      } catch (e) { return e.code; }
+    };
+    const [factura] = await filas("SELECT pedido_id FROM documento WHERE tipo = 'factura' AND pedido_id IS NOT NULL LIMIT 1");
+    ok('la base no admite una segunda factura del mismo pedido', await meter('factura', 'PRUEBA-M15-1', 'pedido_id', factura.pedido_id) === 'ER_DUP_ENTRY');
+    const [s1, s2] = await filas(
+      'SELECT id FROM solicitud WHERE id NOT IN (SELECT solicitud_id FROM documento WHERE solicitud_id IS NOT NULL) ORDER BY id LIMIT 2');
+    ok('ni un segundo presupuesto de la misma solicitud', await meter('presupuesto', 'PRUEBA-M15-2', 'solicitud_id', s1.id) === 'entra'
+      && await meter('presupuesto', 'PRUEBA-M15-3', 'solicitud_id', s1.id) === 'ER_DUP_ENTRY');
+    ok('pero sí presupuestos de solicitudes distintas (los dos sin pedido)', await meter('presupuesto', 'PRUEBA-M15-4', 'solicitud_id', s2.id) === 'entra');
   } finally {
     await parar();
-    await filas('ALTER TABLE documento DROP KEY prueba_documento_pedido, DROP KEY prueba_documento_solicitud');
+    await filas("DELETE FROM documento WHERE numero LIKE 'PRUEBA-M15-%'");
   }
 }
 

@@ -1,4 +1,4 @@
-// MODELO de pago. Único sitio con SQL de pagos. Si Jose cambia el modelo, solo se sustituye
+// MODELO de pago. Único sitio con SQL de pagos. Si cambia el modelo, solo se sustituye
 // el cuerpo de estas funciones manteniendo lo que reciben y devuelven:
 //   registrar({ pedidoId, numeroOperacion, estado, importeConfirmado }) -> pago | null | SIN_IMPORTE | IMPORTE_CERO
 //     Si el total difiere del confirmado, devuelve { cambiado: true, importe } sin registrar el pago.
@@ -52,11 +52,13 @@ async function buscarPorId(id) {
 //   historico({ estado?, texto?, desde?, hasta?, limite, offset }) -> { filas, total, suma }
 //   suma = importe total (texto con 2 decimales) de los pagos ACEPTADOS que cumplen el filtro, de todas las páginas
 //   fila: { id, pedido_id, numero_operacion, importe, fecha, estado, pedido_estado, visitante_nombre, visitante_correo }
+//     visitante_nombre y visitante_correo: titular y correo de facturación del pedido (pedido.factura_*).
 async function historico({ estado, texto, desde, hasta, limite, offset }) {
   const cond = ['1 = 1'], params = [];
   if (estado) { cond.push('p.estado = ?'); params.push(estado); }
   if (texto) {
-    cond.push("(p.pedido_id = ? OR p.numero_operacion LIKE ? ESCAPE '!' OR v.nombre LIKE ? ESCAPE '!' OR v.correo LIKE ? ESCAPE '!')");
+    cond.push(`(p.pedido_id = ? OR p.numero_operacion LIKE ? ESCAPE '!'
+      OR COALESCE(pe.factura_nombre, v.nombre) LIKE ? ESCAPE '!' OR COALESCE(pe.factura_correo, v.correo) LIKE ? ESCAPE '!')`);
     const numero = Number.isSafeInteger(Number(texto)) ? Number(texto) : 0; // nº de pedido
     params.push(numero, parecido(texto), parecido(texto), parecido(texto));
   }
@@ -66,7 +68,8 @@ async function historico({ estado, texto, desde, hasta, limite, offset }) {
   const DESDE = `FROM pago p JOIN pedido pe ON pe.id = p.pedido_id JOIN visitante v ON v.id = pe.visitante_id`;
   const [filas] = await bd.query(
     `SELECT p.id, p.pedido_id, p.numero_operacion, p.importe, p.fecha, p.estado, pe.estado AS pedido_estado,
-            v.nombre AS visitante_nombre, v.correo AS visitante_correo
+            COALESCE(pe.factura_nombre, v.nombre) AS visitante_nombre,
+            COALESCE(pe.factura_correo, v.correo) AS visitante_correo
      ${DESDE} WHERE ${where} ORDER BY p.fecha DESC, p.id DESC LIMIT ? OFFSET ?`, [...params, limite, offset]);
   const [t] = await bd.query(
     `SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN p.estado = 'aceptado' THEN p.importe ELSE 0 END), 0) AS suma

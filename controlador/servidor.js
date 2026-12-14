@@ -20,12 +20,28 @@ const DIAS_PARA_PAGAR = 7;
 const HASH_SEMILLA_ANTIGUA = '$2b$10$pGoDhIk1Oan6IwY8v/RGSO/9594lJiUc2pgQkYOCcH.2CsaZbpnqK';
 
 // Lo que el controlador espera encontrar en la base de datos además de las tablas del modelo
-// (cambios posteriores a la primera versión: ver modelo/actualizar_*.sql). Las sesiones se comprueban aparte.
+// (cambios posteriores a la primera versión), con el script de modelo/ que lo trae a una base que ya existe.
+// Las sesiones se comprueban aparte.
+const A_09_12 = 'actualizar_09-12.sql', A_14_12 = 'actualizar_14-12.sql';
 const ESQUEMA_NECESARIO = [
-  { tabla: 'solicitud', columna: 'contacto_nombre' },
-  { tabla: 'solicitud', columna: 'contacto_correo' },
-  { tabla: 'solicitud', columna: 'contacto_telefono' }
+  ...['contacto_nombre', 'contacto_correo', 'contacto_telefono'].map((columna) => ({ tabla: 'solicitud', columna, script: A_09_12 })),
+  { tabla: 'administrador', columna: 'correo', script: A_14_12 },
+  // C4: datos de facturación de cada pedido. I4: cuándo se aceptaron las condiciones y la privacidad.
+  ...['factura_nombre', 'factura_correo', 'factura_nif', 'factura_direccion', 'fecha_acepta_condiciones']
+    .map((columna) => ({ tabla: 'pedido', columna, script: A_14_12 })),
+  ...['mensaje_contacto', 'solicitud', 'cliente'].map((tabla) => ({ tabla, columna: 'fecha_acepta_privacidad', script: A_14_12 })),
+  // M3: la hora de la visita como datetime (timestamp no pasa de 2038). M15: un documento de cada tipo por origen.
+  { tabla: 'solicitud_presupuesto', columna: 'fecha_hora_visita', tipo: 'datetime', script: A_14_12 },
+  { tabla: 'documento', indice: 'uq_documento_pedido', columnas: ['tipo', 'pedido_id'], script: A_14_12 },
+  { tabla: 'documento', indice: 'uq_documento_solicitud', columnas: ['tipo', 'solicitud_id'], script: A_14_12 }
 ];
+// «solicitud.contacto_nombre», «solicitud_presupuesto.fecha_hora_visita (datetime)», «documento: clave uq_…»
+function requisito(r) {
+  if (!r.indice) return `${r.tabla}.${r.columna}${r.tipo ? ` (${r.tipo})` : ''}`;
+  const clave = `${r.tabla}: clave ${r.indice}`;
+  if (!r.distinta) return clave;
+  return `${clave} (ya hay un índice con ese nombre que no es una clave única sobre ${r.columnas.join(' y ')}: bórralo y vuelve a importar)`;
+}
 
 // En producción una base desactualizada impide arrancar; en desarrollo solo avisa.
 // Devuelve false si no se puede leer la base (solo en desarrollo: en producción no arranca).
@@ -39,8 +55,11 @@ async function comprobarEsquema() {
     return false;
   }
   if (!faltan.length) return true;
-  const lista = faltan.map((f) => `${f.tabla}.${f.columna}`).join(', ');
-  const aviso = `la base de datos no está al día (faltan: ${lista}). Importa modelo/actualizar_09-12.sql.`;
+  const lista = faltan.map(requisito).join(', ');
+  // Solo los scripts que hacen falta, en el orden de ESQUEMA_NECESARIO, que es el de sus fechas
+  const scripts = [...new Set(faltan.map((f) => f.script))].map((s) => `modelo/${s}`);
+  const importar = scripts.length > 1 ? `${scripts.slice(0, -1).join(', ')} y ${scripts.at(-1)}` : scripts[0];
+  const aviso = `la base de datos no está al día (faltan: ${lista}). Importa ${importar}.`;
   if (PRODUCCION) throw new Error(aviso);
   console.warn(`Aviso: ${aviso}`);
   return true;

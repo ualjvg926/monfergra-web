@@ -1,5 +1,6 @@
 // MODELO de mensaje_contacto. Único sitio con SQL de esta entidad.
 //   crear({ nombre, contacto, mensaje, clienteId? }) -> id
+//     Guarda cuándo se aceptó la privacidad (fecha_acepta_privacidad): el validador la exige.
 //   listarPorEstado(estado)                  -> [{ id, nombre, contacto, mensaje, fecha, estado, atendido_por, fecha_respuesta }]
 //   marcarRespondido(id, adminId)            -> fila | null   (solo si estaba 'pendiente')
 //   buscarPorId(id)                          -> fila | null
@@ -7,8 +8,9 @@ const bd = require('./conexion');
 const COLS = 'id, cliente_id, nombre, contacto, mensaje, fecha, estado, atendido_por, fecha_respuesta';
 
 async function crear({ nombre, contacto, mensaje, clienteId = null }) {
-  const [r] = await bd.query('INSERT INTO mensaje_contacto (cliente_id, nombre, contacto, mensaje) VALUES (?, ?, ?, ?)',
-    [clienteId, nombre, contacto, mensaje]);
+  const [r] = await bd.query(
+    `INSERT INTO mensaje_contacto (cliente_id, nombre, contacto, mensaje, fecha_acepta_privacidad)
+     VALUES (?, ?, ?, ?, NOW())`, [clienteId, nombre, contacto, mensaje]);
   return r.insertId;
 }
 async function listarPorEstado(estado) {

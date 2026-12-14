@@ -1,10 +1,14 @@
-// MODELO de pedido. Único sitio con SQL de pedidos. Si Jose cambia el modelo, solo se
+// MODELO de pedido. Único sitio con SQL de pedidos. Si cambia el modelo, solo se
 // sustituye el cuerpo de estas funciones manteniendo lo que reciben y devuelven:
-//   crear({ visitante, visitanteId?, lineas }) -> { pedido_id, visitante_id, total, solicitudes: [{ id, linea_id, fotos: [{ orden, ruta }] }] }
-//     visitante:   { nombre, correo, telefono, nif, direccion }  (datos de facturación)
-//     visitanteId: cliente con cuenta: se reutiliza ese visitante y se actualizan sus datos de facturación
+//   crear({ visitante, visitanteId?, condiciones?, lineas }) -> { pedido_id, visitante_id, total, solicitudes: [{ id, linea_id, fotos: [{ orden, ruta }] }] }
+//     visitante:   { nombre, correo, telefono, nif, direccion }  (datos de facturación de ESTE pedido)
+//     Los datos de facturación se guardan en el pedido (pedido.factura_*): cada pedido conserva los suyos (C4).
+//     visitanteId: cliente con cuenta: se reutiliza ese visitante y su ficha (el perfil) NO se toca; un cliente
+//                  puede pedir para otra persona o comunidad. Sin cuenta se crea un visitante con estos datos.
+//     condiciones: true si se aceptaron las condiciones de la reserva: se guarda la fecha (fecha_acepta_condiciones).
 //     lineas:      [{ linea_id, servicio_id, tipo_solicitud, importe (ya con oferta), oferta_id|null,
-//                     contacto: { nombre, correo, telefono }, datos: {...campos del tipo}, fotos: [{ orden, archivo }] }]
+//                     contacto: { nombre, correo, telefono }, datos: {...campos del tipo}, fotos: [{ orden, archivo }],
+//                     privacidad_ms: cuándo se aceptó la privacidad al añadirla al carrito (ms) | null }]
 //     Todo en una transacción. El pedido queda 'pendiente_pago'.
 //     Convención de rutas de fotos: 'solicitudes/<solicitud_id>/<archivo>'.
 //   buscarPorId(id)              -> PEDIDO | null
@@ -12,21 +16,25 @@
 //   listarDeVisitante(visitanteId) -> [ PEDIDO ]  más recientes primero
 //     PEDIDO = { id, fecha, estado, visitante_id, total, solicitudes: [{ id, servicio, importe, estado, cobrada }] }
 //   datosParaDocumento(id)       -> { pedido, visitante, solicitudes, pagos } | null  (lo que lleva el justificante)
+//     visitante = { id, nombre, correo, telefono, nif, direccion }: nombre, correo, NIF y dirección son los de
+//     facturación del pedido (los del visitante solo si el pedido no los tiene); el teléfono, el del visitante.
 //   cancelarSinPagar(dias)       -> [ solicitud_id ]  pedidos 'pendiente_pago' de hace más de `dias` días pasan a
 //     'cancelado' y se borran las filas de sus fotos; devuelve las solicitudes cuyas fotos hay que borrar del disco
 const bd = require('./conexion');
 const { sumar } = require('../logica/importes');
 
-async function crear({ visitante, visitanteId = null, lineas }) {
+// Milisegundos de Date.now() -> segundos para FROM_UNIXTIME (la sesión de la base va en hora de España,
+// ver conexion.js). Sin valor (carritos de antes del 14/12): null, y la fecha queda «no consta».
+const segundos = (ms) => (Number.isSafeInteger(ms) && ms > 0 ? Math.floor(ms / 1000) : null);
+
+async function crear({ visitante, visitanteId = null, condiciones = false, lineas }) {
   const con = await bd.getConnection();
   try {
     await con.beginTransaction();
     let vid = visitanteId;
     if (vid) {
       await con.query(
-        `UPDATE visitante SET nombre = ?, correo = ?, telefono = COALESCE(?, telefono), nif = ?, direccion = ?,
-                fecha_primer_pedido = COALESCE(fecha_primer_pedido, NOW()) WHERE id = ?`,
-        [visitante.nombre, visitante.correo, visitante.telefono || null, visitante.nif || null, visitante.direccion, vid]);
+        'UPDATE visitante SET fecha_primer_pedido = COALESCE(fecha_primer_pedido, NOW()) WHERE id = ?', [vid]);
     } else {
       const [v] = await con.query(
         `INSERT INTO visitante (nombre, correo, telefono, nif, direccion, fecha_primer_pedido)
@@ -35,16 +43,20 @@ async function crear({ visitante, visitanteId = null, lineas }) {
       vid = v.insertId;
     }
     const [p] = await con.query(
-      "INSERT INTO pedido (visitante_id, estado) VALUES (?, 'pendiente_pago')", [vid]);
+      `INSERT INTO pedido (visitante_id, estado, factura_nombre, factura_correo, factura_nif, factura_direccion,
+                           fecha_acepta_condiciones)
+       VALUES (?, 'pendiente_pago', ?, ?, ?, ?, IF(?, NOW(), NULL))`,
+      [vid, visitante.nombre, visitante.correo, visitante.nif || null, visitante.direccion, condiciones === true]);
     const solicitudes = [];
     let total = 0;
     for (const l of lineas) {
       const c = l.contacto || {};
       const [s] = await con.query(
         `INSERT INTO solicitud (pedido_id, servicio_id, oferta_id, importe, estado,
-                                contacto_nombre, contacto_correo, contacto_telefono)
-         VALUES (?, ?, ?, ?, 'pendiente', ?, ?, ?)`,
-        [p.insertId, l.servicio_id, l.oferta_id || null, l.importe, c.nombre || null, c.correo || null, c.telefono || null]);
+                                contacto_nombre, contacto_correo, contacto_telefono, fecha_acepta_privacidad)
+         VALUES (?, ?, ?, ?, 'pendiente', ?, ?, ?, FROM_UNIXTIME(?))`,
+        [p.insertId, l.servicio_id, l.oferta_id || null, l.importe, c.nombre || null, c.correo || null, c.telefono || null,
+         segundos(l.privacidad_ms)]);
       total += Number(l.importe);
       const d = l.datos;
       if (l.tipo_solicitud === 'presupuesto') {
@@ -115,8 +127,11 @@ async function listarDeVisitante(visitanteId) {
 async function datosParaDocumento(id) {
   const pedido = await buscarPorId(id);
   if (!pedido) return null;
-  const [v] = await bd.query('SELECT id, nombre, correo, telefono, nif, direccion FROM visitante WHERE id = ?',
-    [pedido.visitante_id]);
+  const [v] = await bd.query(
+    `SELECT v.id, COALESCE(p.factura_nombre, v.nombre) AS nombre, COALESCE(p.factura_correo, v.correo) AS correo,
+            v.telefono, IF(p.factura_nombre IS NULL, v.nif, p.factura_nif) AS nif,
+            COALESCE(p.factura_direccion, v.direccion) AS direccion
+     FROM pedido p JOIN visitante v ON v.id = p.visitante_id WHERE p.id = ?`, [id]);
   const [lineas] = await bd.query(
     `SELECT s.id, sv.nombre AS servicio, sv.tipo_solicitud, s.importe, s.estado, s.fecha_confirmacion,
             sp.localidad, ss.direccion_piscina, ss.fecha_inicio, ss.fecha_fin, ss.horario,

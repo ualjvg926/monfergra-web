@@ -1,5 +1,6 @@
 // Crea un administrador o cambia su contraseña.   Uso:  npm run crear-admin
-// La contraseña se escribe en el momento (no se ve) y en la base solo se guarda su hash.
+//   npm run crear-admin -- --correo dirección   fija o cambia el correo. Si se omite, conserva el anterior.
+// Se puede combinar con --sql. La contraseña se escribe en el momento (no se ve) y en la base solo se guarda su hash.
 //   npm run crear-admin -- --sql   no usa la base de datos: escribe la sentencia SQL con el hash, para ejecutarla
 //                                  en phpMyAdmin cuando el hosting no deja abrir una consola.
 const path = require('path');
@@ -7,6 +8,8 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const readline = require('readline');
 const { Writable } = require('stream');
 const bcrypt = require('bcryptjs');
+
+const { validarCampos, CONTACTO } = require('../validadores/comun');
 
 const SOLO_SQL = process.argv.includes('--sql');
 // Con --sql no se toca la base de datos: ni se carga el modelo ni se abre la conexión
@@ -49,6 +52,13 @@ function crearPreguntas() {
 async function main() {
   const { preguntar, cerrar } = crearPreguntas();
   try {
+    const pos = process.argv.indexOf('--correo');
+    let correo = null;
+    if (pos !== -1) {
+      const { datos, errores } = validarCampos({ correo: CONTACTO.correo }, { correo: process.argv[pos + 1] });
+      if (errores.correo) throw new Error('Correo del administrador: ' + errores.correo);
+      correo = datos.correo.toLowerCase();
+    }
     const usuario = (await preguntar('Usuario del administrador: ')).trim();
     if (usuario.length < 3 || usuario.length > 50) throw new Error('El usuario debe tener entre 3 y 50 caracteres.');
     if (SOLO_SQL && !USUARIO_SQL.test(usuario)) throw new Error('Con --sql el usuario solo puede llevar letras, números y . _ @ -');
@@ -59,10 +69,14 @@ async function main() {
     const hash = await bcrypt.hash(contrasena, 10);
     if (SOLO_SQL) {
       console.log(`Ejecuta esta sentencia en la base de la web (phpMyAdmin, pestaña SQL). Crea el administrador «${usuario}» o le cambia la contraseña. Solo lleva el hash, no la contraseña, y no se ha usado la base de datos.\n`);
-      console.log(`INSERT INTO administrador (usuario, contrasena_hash) VALUES ('${usuario}', '${hash}') ON DUPLICATE KEY UPDATE contrasena_hash = '${hash}';`);
+      // El patrón del registro excluye barras inversas. Las comillas simples se duplican en SQL.
+      const valor = correo ? ", '" + correo.replaceAll("'", "''") + "'" : '';
+      const columnas = correo ? ', correo' : '';
+      const cambio = correo ? ', correo = VALUES(correo)' : '';
+      console.log(`INSERT INTO administrador (usuario, contrasena_hash${columnas}) VALUES ('${usuario}', '${hash}'${valor}) ON DUPLICATE KEY UPDATE contrasena_hash = '${hash}'${cambio};`);
       return;
     }
-    await administradores.guardar(usuario, hash);
+    await administradores.guardar(usuario, hash, correo);
     console.log(`Administrador «${usuario}» guardado.`);
   } finally {
     cerrar();

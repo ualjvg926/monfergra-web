@@ -1,6 +1,9 @@
 // MODELO de documento (tabla documento: presupuesto | factura). Único sitio con SQL de documentos.
-// Si Jose cambia el modelo, solo se sustituye el cuerpo de estas funciones:
+// Si cambia el modelo, solo se sustituye el cuerpo de estas funciones:
 //   crear({ tipo, solicitudId, pedidoId, emitidoPor }) -> { id, tipo, numero, ruta_pdf, fecha_emision }
+//     Un solo documento de cada tipo por pedido y por solicitud: lo garantizan las claves únicas
+//     uq_documento_pedido (tipo, pedido_id) y uq_documento_solicitud (tipo, solicitud_id). Si ya existe, la base
+//     rechaza el segundo con ER_DUP_ENTRY (ver documentoControlador.emitir).
 //     Reserva el número (FAC-2026-000007 / PRE-2026-000012, a partir del id) y la ruta 'documentos/<numero>.pdf'.
 //   borrar(id)
 //   buscarPorOrigen(tipo, { pedidoId | solicitudId }) -> fila | null

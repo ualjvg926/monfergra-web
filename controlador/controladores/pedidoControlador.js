@@ -55,13 +55,15 @@ async function prepararLineas(lineas) {
     preparadas.push({
       linea_id: l.id, servicio_id: sv.id, tipo_solicitud: sv.tipo_solicitud, importe, oferta_id,
       contacto: { nombre: l.nombre, correo: l.correo, telefono: l.telefono },
-      datos: Object.fromEntries(campos.map((c) => [c, l[c]])), fotos: l.fotos || []
+      datos: Object.fromEntries(campos.map((c) => [c, l[c]])), fotos: l.fotos || [],
+      privacidad_ms: l.privacidad_ms ?? null
     });
   }
   return preparadas;
 }
 
-// POST /api/pedidos   { titular, domicilio, emailfactura, nif? }
+// POST /api/pedidos   { titular, domicilio, emailfactura, nif?, condiciones }
+// Los datos de facturación se guardan en el pedido; la ficha de un cliente con cuenta no cambia (C4).
 exports.crear = async (req, res) => {
   if (!(req.session.carrito || []).length) return fallo(res, 'El carrito está vacío', 409);
   const { datos, errores } = validar(req.body);
@@ -85,6 +87,7 @@ exports.crear = async (req, res) => {
         visitante: { nombre: datos.titular, correo: datos.emailfactura, direccion: datos.domicilio,
                      nif: datos.nif, telefono: lineas[0].telefono },
         visitanteId: clienteDe(req)?.visitante_id || null,
+        condiciones: datos.condiciones,
         lineas: await prepararLineas(lineas)
       });
       for (const s of resultado.solicitudes) {

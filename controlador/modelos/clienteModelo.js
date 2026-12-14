@@ -1,8 +1,10 @@
 // MODELO de cliente (tablas cliente y visitante). Único sitio con SQL de las cuentas de cliente.
 // Cada cliente tiene un visitante (cliente.visitante_id): ahí están sus pedidos y sus datos de facturación.
-// Si Jose cambia el modelo, solo se sustituye el cuerpo de estas funciones:
+// Si cambia el modelo, solo se sustituye el cuerpo de estas funciones:
 //   crear({ nombre, correo, telefono, hash, pedidosDeSesion }) -> CLIENTE | null   (null si el correo ya existe)
-//     Los pedidos de la sesión que aún no son de ninguna cuenta pasan a la nueva, con sus datos de facturación.
+//     Los pedidos de la sesión que aún no son de ninguna cuenta pasan a la nueva. Cada pedido guarda sus datos de
+//     facturación (pedido.factura_*), así que no cambian; el NIF y la dirección del más reciente inician el perfil.
+//     Guarda cuándo se aceptó la privacidad (cliente.fecha_acepta_privacidad): el validador la exige.
 //   buscarPorCorreo(correo)      -> { id, visitante_id, correo, nombre, contrasena_hash } | null
 //   buscarPorId(id)              -> CLIENTE | null
 //   actualizar(id, { nombre, telefono, nif, direccion }) -> CLIENTE | null
@@ -31,7 +33,9 @@ async function crear({ nombre, correo, telefono, hash, pedidosDeSesion = [] }) {
     await con.beginTransaction();
     // Solo los pedidos que no pertenecen ya a una cuenta
     const [propios] = pedidosDeSesion.length ? await con.query(
-      `SELECT p.id, p.visitante_id, v.nif, v.direccion
+      `SELECT p.id, p.visitante_id,
+              IF(p.factura_nombre IS NULL, v.nif, p.factura_nif) AS nif,
+              COALESCE(p.factura_direccion, v.direccion) AS direccion
        FROM pedido p JOIN visitante v ON v.id = p.visitante_id
        WHERE p.id IN (?) AND NOT EXISTS (SELECT 1 FROM cliente c WHERE c.visitante_id = p.visitante_id)
        ORDER BY p.id DESC FOR UPDATE`, [pedidosDeSesion]) : [[]];
@@ -41,7 +45,8 @@ async function crear({ nombre, correo, telefono, hash, pedidosDeSesion = [] }) {
        VALUES (?, ?, ?, ?, ?, ${propios.length ? 'NOW()' : 'NULL'})`,
       [nombre, correo, telefono || null, ultimo?.nif || null, ultimo?.direccion || null]);
     const [c] = await con.query(
-      'INSERT INTO cliente (visitante_id, correo, contrasena_hash, nombre, telefono) VALUES (?, ?, ?, ?, ?)',
+      `INSERT INTO cliente (visitante_id, correo, contrasena_hash, nombre, telefono, fecha_acepta_privacidad)
+       VALUES (?, ?, ?, ?, ?, NOW())`,
       [v.insertId, correo, hash, nombre, telefono || null]);
     if (propios.length) {
       await con.query('UPDATE pedido SET visitante_id = ? WHERE id IN (?)', [v.insertId, propios.map((p) => p.id)]);

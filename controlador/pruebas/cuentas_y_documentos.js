@@ -1,6 +1,10 @@
 // Batería de lo añadido el 09/12: contacto por solicitud, varios pedidos por sesión, facturas y citas en PDF,
 // correo, cuentas de cliente, rechazar/completar, suma del histórico de pagos y comprobaciones de arranque.
+// Desde el 14/12, también los datos de facturación de cada pedido y las fechas de aceptación (C4 e I4) y la
+// actualización de la base con actualizar_14-12.sql.
 // Usa una base temporal, una carpeta de subidas temporal y un servidor SMTP falso en este mismo proceso.
+// PRUEBAS_PARTES=facturacionEnElPedido,arranqueYConfiguracion pasa solo esas partes (lo usa pruebas/mutaciones.js).
+// arranqueYConfiguracion usa la cuenta de Pedro y su pedido de facturacionEnElPedido.
 const { spawn } = require('child_process');
 const fs = require('fs');
 const net = require('net');
@@ -75,8 +79,8 @@ const pendientes = async (adm) => (await adm.pedir('GET', '/admin/solicitudes?es
 // Texto de un PDF generado por logica/pdf.js (cadenas hexadecimales en WinAnsi)
 function textoDelPdf(buf) {
   const t = buf.toString('latin1');
-  const decodificador = new TextDecoder('windows-1252');
-  return [...t.matchAll(/<([0-9a-f]*)> Tj/g)].map((m) => decodificador.decode(Buffer.from(m[1], 'hex'))).join('\n');
+  const { leerWin1252 } = require('./win1252');
+  return [...t.matchAll(/<([0-9a-f]*)> Tj/g)].map((m) => leerWin1252(Buffer.from(m[1], 'hex'))).join('\n');
 }
 // La tabla xref apunta a los objetos y startxref a la tabla: así lo abre cualquier lector
 function estructuraValida(buf) {
@@ -124,6 +128,16 @@ function leerEml(texto) {
 }
 const correos = () => (fs.existsSync(carpetaDeCorreos()) ? fs.readdirSync(carpetaDeCorreos()).sort() : [])
   .map((f) => leerEml(fs.readFileSync(path.join(carpetaDeCorreos(), f), 'utf8')));
+
+// Espera a que aparezca un correo que cumpla la condición (los avisos de rechazo se envían después de responder)
+async function esperarCorreo(condicion, ms = 5000) {
+  const limite = Date.now() + ms;
+  for (;;) {
+    const encontrado = correos().find(condicion);
+    if (encontrado || Date.now() > limite) return encontrado;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 
 // ---------- servidor SMTP falso (solo para las pruebas) ----------
 function servidorSmtp({ ofrece = [], rechazarRcpt = false, mudo = false } = {}) {
@@ -310,7 +324,7 @@ async function documentosYCorreo() {
   const p2 = (await pedidoDe(v, [{ ...LINEA, nombre: 'Ramón Ruiz', correo: 'ramon@ejemplo.es' }, SOCORRO])).pedido_id;
   const [rechazable, completable] = (await pendientes(adm)).filter((f) => f.pedido_id === p2);
   ok('rechazar una solicitud pendiente', (await adm.pedir('PATCH', `/admin/solicitudes/${rechazable.id}/rechazar`))[1].data?.estado === 'rechazada');
-  const aviso2 = correos().find((c) => c.asunto === `Solicitud nº ${rechazable.id} rechazada`);
+  const aviso2 = await esperarCorreo((c) => c.asunto === `Solicitud nº ${rechazable.id} rechazada`);
   ok('el cliente recibe el aviso del rechazo, sin adjunto', aviso2?.para === 'ramon@ejemplo.es' && aviso2.adjuntos.length === 0, aviso2);
   ok('no se puede rechazar dos veces, ni confirmar una rechazada, ni completarla',
     await adm.estado('PATCH', `/admin/solicitudes/${rechazable.id}/rechazar`) === 409
@@ -488,14 +502,56 @@ async function enviosPorSmtp() {
 }
 
 // Ejecuta una herramienta de herramientas/ sin bloquear este proceso (el servidor SMTP falso vive aquí)
-function ejecutarHerramienta(archivo, argumentos, entornoDelProceso) {
+function ejecutarHerramienta(archivo, argumentos, entornoDelProceso, entrada = '') {
   return new Promise((resolver) => {
     const p = spawn(process.execPath, [archivo, ...argumentos], { cwd: a.CONTROLADOR, env: entornoDelProceso });
+    p.stdin.end(entrada);
     let salida = '';
     for (const flujo of [p.stdout, p.stderr]) flujo.setEncoding('utf8').on('data', (t) => { salida += t; });
     const reloj = setTimeout(() => p.kill(), 30000);
     p.on('close', (codigo) => { clearTimeout(reloj); resolver({ codigo, salida }); });
   });
+}
+
+async function correoAdministrador() {
+  seccion('Correo del administrador en el alta y en /auth/yo');
+  await arrancar();
+  const usuario = 'gestion', correo = "o'neal@ejemplo.es";
+  const clave = () => require('crypto').randomBytes(18).toString('hex');
+  const crear = (pass, ...args) => ejecutarHerramienta('herramientas/crear_admin.js', args, a.entorno(BD),
+    [usuario, pass, pass, ''].join('\n'));
+  const guardado = async () => (await filas('SELECT correo FROM administrador WHERE usuario = ?', [usuario]))[0]?.correo;
+  const primera = clave();
+  const alta = await crear(primera, '--correo', correo);
+  const adm = nuevo();
+  await adm.pedir('POST', '/auth/admin/login', { usuario, contrasena: primera });
+  const [estado, yo] = await adm.pedir('GET', '/auth/yo');
+  ok('crear-admin --correo guarda el correo y /auth/yo lo devuelve al administrador',
+    alta.codigo === 0 && await guardado() === correo && estado === 200 && yo.data?.correo === correo, yo);
+  const [sin, respuesta] = await (await admin()).pedir('GET', '/auth/yo');
+  ok('el administrador sin correo recibe correo: null', sin === 200 && respuesta.data?.correo === null, respuesta);
+
+  const cliente = nuevo();
+  const [, registro] = await cliente.pedir('POST', '/auth/registro',
+    { nombre: 'Elena', correo: 'elena@ejemplo.es', contrasena: primera + 'a1', privacidad: true });
+  // Forzamos que exista un administrador con el mismo id que el cliente.
+  await filas(`INSERT INTO administrador (id, usuario, contrasena_hash, correo)
+    SELECT ?, 'coincidente', contrasena_hash, ? FROM administrador WHERE usuario = ?
+    ON DUPLICATE KEY UPDATE correo = ?`, [registro.data.id, correo, usuario, correo]);
+  const [codigo, cuenta] = await cliente.pedir('GET', '/auth/yo');
+  ok('/auth/yo del cliente no incluye el correo de un administrador con el mismo id',
+    codigo === 200 && cuenta.data?.rol === 'cliente' && !('correo' in cuenta.data), cuenta);
+
+  const segunda = clave();
+  const cambio = await crear(segunda);
+  ok('cambiar solo la contraseña conserva el correo', cambio.codigo === 0 && await guardado() === correo
+    && await nuevo().estado('POST', '/auth/admin/login', { usuario, contrasena: segunda }) === 200);
+  const invalido = await crear(clave(), '--correo', 'sin-dominio@');
+  ok('crear-admin rechaza un correo no válido', invalido.codigo !== 0 && /correo/i.test(invalido.salida)
+    && await guardado() === correo);
+  const sql = await crear(clave(), '--sql', '--correo', correo);
+  ok('--sql --correo incluye el correo escapado en el alta y lo actualiza si ya existe',
+    sql.codigo === 0 && sql.salida.includes("'o''neal@ejemplo.es'") && sql.salida.includes('correo = VALUES(correo)'));
 }
 
 async function herramientaProbarCorreo() {
@@ -562,6 +618,8 @@ async function herramientaProbarCorreo() {
 
 async function documentosLargos() {
   seccion('PDF: pedidos largos y textos difíciles');
+  ok('el lector de PDF de las pruebas convierte 0x80 en € y 0x93/0x94 en comillas, en cualquier versión de Node',
+    textoDelPdf(Buffer.from('<809394> Tj')) === '€“”');
   const { justificante, cita } = require('../logica/documentos');
   const { anchoTexto } = require('../logica/pdf');
   ok('los anchos de letra son los de Helvetica', Math.abs(anchoTexto('Hola mundo', 10) - 53.91) < 0.01 && Math.abs(anchoTexto('Hola mundo', 10, true) - 57.78) < 0.01,
@@ -683,7 +741,8 @@ async function cuentasDeCliente() {
   const [anaFila] = await filas('SELECT id, visitante_id FROM cliente WHERE correo = ?', ['ana@ejemplo.es']);
   ok('el pedido de un cliente queda en su cuenta, sin crear otro visitante', await n('SELECT visitante_id FROM pedido WHERE id = ?', [pedidoAna.pedido_id]) === anaFila.visitante_id
     && await n('SELECT COUNT(*) FROM visitante') === visitantesAntes);
-  ok('y sus datos de facturación se guardan en su perfil', igual((await filas('SELECT nif, direccion FROM visitante WHERE id = ?', [anaFila.visitante_id]))[0], { nif: 'B87654321', direccion: 'C/ Sol 9' }));
+  ok('sus datos de facturación quedan en el pedido', igual((await filas('SELECT factura_nombre, factura_correo, factura_nif, factura_direccion FROM pedido WHERE id = ?', [pedidoAna.pedido_id]))[0],
+    { factura_nombre: 'Ana López S.L.', factura_correo: 'facturas@ana.es', factura_nif: 'B87654321', factura_direccion: 'C/ Sol 9' }));
   ok('sin pago aún: Mi área no tiene documentos', igual((await ana.pedir('GET', '/mi/documentos'))[1].data, []));
   await pagar(ana, pedidoAna.pedido_id);
   [e, r] = await ana.pedir('GET', '/mi/documentos');
@@ -749,20 +808,145 @@ async function cuentasDeCliente() {
   ok('el registro se frena a las 5 cuentas por equipo y hora', igual(registros, [201, 201, 201, 201, 201, 429]), registros);
 }
 
+// C4: cada pedido guarda sus datos de facturación; ni el registro ni pedir para otro cambian los de otro pedido
+// ni el perfil del cliente. I4: queda la fecha en que se aceptaron la privacidad y las condiciones.
+async function facturacionEnElPedido() {
+  seccion('Datos de facturación en cada pedido y fechas de aceptación (C4 e I4)');
+  await arrancar({ CORREO_MODO: 'archivo', CORREO_DE: 'web@monfergra.test', CORREO_AVISOS: 'equipo@monfergra.test' });
+  const adm = await admin();
+  const archivosDeCorreo = () => (fs.existsSync(carpetaDeCorreos()) ? fs.readdirSync(carpetaDeCorreos()) : []);
+  const correosDesde = (antes) => archivosDeCorreo().filter((f) => !antes.has(f))
+    .map((f) => leerEml(fs.readFileSync(path.join(carpetaDeCorreos(), f), 'utf8')));
+  const registro = (nombre, correo) => ({ nombre, correo, telefono: '600333444', contrasena: 'clave-segura-1', privacidad: true });
+  const pdfDe = async (c, pid) => textoDelPdf((await c.pedir('GET', `/pedidos/${pid}/factura`))[1]);
+
+  // 1. Invitado que pide para una comunidad y después se registra con su propio nombre
+  const v = nuevo();
+  const dunas = { titular: 'Comunidad Las Dunas', domicilio: 'Av. de las Dunas 4', emailfactura: 'presidente@dunas.es', nif: 'H04111222' };
+  const pid = (await pedidoDe(v, [LINEA], dunas)).pedido_id;
+  let [e, r] = await v.pedir('POST', '/auth/registro', registro('Juana Pérez', 'juana@ejemplo.es'));
+  const juana = (await filas('SELECT visitante_id FROM cliente WHERE correo = ?', ['juana@ejemplo.es']))[0];
+  ok('se registra y el pedido pasa a su cuenta', e === 201 && Boolean(juana)
+    && await n('SELECT visitante_id FROM pedido WHERE id = ?', [pid]) === juana.visitante_id, r);
+  const antes = new Set(archivosDeCorreo());
+  [e, r] = await pagar(v, pid);
+  ok('paga el pedido', e === 201 && r.data.estado === 'aceptado', r);
+  const texto = await pdfDe(v, pid);
+  ok('el justificante sale a nombre de la comunidad, con su NIF, domicilio y correo, no a nombre de la cuenta',
+    ['Comunidad Las Dunas', 'H04111222', 'Av. de las Dunas 4', 'presidente@dunas.es'].every((x) => texto.includes(x))
+    && !texto.includes('Juana') && !texto.includes('juana@ejemplo.es'), texto);
+  await a.hasta(() => correosDesde(antes).length >= 2);
+  const nuevos = correosDesde(antes);
+  const justificante = nuevos.find((c) => c.asunto.startsWith('Justificante de pago'));
+  ok('el correo con el justificante va a la comunidad, no a la cuenta', justificante?.para === 'presidente@dunas.es'
+    && justificante.texto.includes('Hola Comunidad Las Dunas') && !nuevos.some((c) => (c.para || '').includes('juana@ejemplo.es')),
+    nuevos.map((c) => [c.para, c.asunto]));
+  ok('el aviso al equipo nombra a la comunidad', nuevos.some((c) => c.para === 'equipo@monfergra.test' && c.texto.includes('Comunidad Las Dunas')),
+    nuevos.map((c) => [c.para, c.texto]));
+
+  // 2. Cliente con su perfil completo que pide para otra comunidad, sin NIF
+  const c = nuevo();
+  await c.pedir('POST', '/auth/registro', registro('Pedro Gil', 'pedro@ejemplo.es'));
+  await c.pedir('PUT', '/mi/datos', { nombre: 'Pedro Gil', telefono: '600444555', nif: 'B11111111', direccion: 'Mi casa 1' });
+  const perfilAntes = (await c.pedir('GET', '/mi/datos'))[1].data;
+  const pinos = { titular: 'Comunidad Los Pinos', domicilio: 'C/ Pinos 2', emailfactura: 'pinos@comunidad.es' };
+  const pidPinos = (await pedidoDe(c, [{ ...LINEA, nombre: 'Pedro Gil', correo: 'pedro@ejemplo.es' }], pinos)).pedido_id;
+  const perfilDespues = (await c.pedir('GET', '/mi/datos'))[1].data;
+  ok('pedir para otra comunidad no cambia el perfil del cliente', igual(perfilDespues, perfilAntes)
+    && perfilDespues.nif === 'B11111111' && perfilDespues.direccion === 'Mi casa 1' && perfilDespues.correo === 'pedro@ejemplo.es',
+    [perfilAntes, perfilDespues]);
+  ok('el pedido guarda sus propios datos de facturación', igual((await filas(
+    'SELECT factura_nombre, factura_correo, factura_nif, factura_direccion FROM pedido WHERE id = ?', [pidPinos]))[0],
+    { factura_nombre: 'Comunidad Los Pinos', factura_correo: 'pinos@comunidad.es', factura_nif: null, factura_direccion: 'C/ Pinos 2' }));
+  await pagar(c, pidPinos);
+  const textoPinos = await pdfDe(c, pidPinos);
+  ok('su justificante lleva los datos del pedido, sin el NIF ni la dirección del perfil', textoPinos.includes('Comunidad Los Pinos')
+    && textoPinos.includes('C/ Pinos 2') && !textoPinos.includes('B11111111') && !textoPinos.includes('Mi casa 1'), textoPinos);
+
+  // 3. Panel: una solicitud sin contacto propio (como las anteriores al 09/12) enseña los datos de su pedido
+  const [sol] = await filas('SELECT id FROM solicitud WHERE pedido_id = ?', [pidPinos]);
+  await filas('UPDATE solicitud SET contacto_nombre = NULL, contacto_correo = NULL WHERE id = ?', [sol.id]);
+  const vieja = (await pendientes(adm)).find((f) => f.id === sol.id);
+  ok('una solicitud sin contacto propio enseña el titular y el correo del pedido, no los del perfil',
+    vieja?.visitante_nombre === 'Comunidad Los Pinos' && vieja.visitante_correo === 'pinos@comunidad.es', vieja);
+  const halladas = (await adm.pedir('GET', `/admin/solicitudes?estado=pendiente&q=${encodeURIComponent('Los Pinos')}`))[1].data;
+  ok('el buscador del panel la encuentra por el titular del pedido', halladas.some((f) => f.id === sol.id), halladas);
+  const [, pagos] = await adm.pedir('GET', `/admin/historicos/pagos?q=${encodeURIComponent('Los Pinos')}`);
+  ok('el histórico de pagos enseña y busca el titular del pedido', pagos.data.items.length === 1
+    && pagos.data.items[0].pedido_id === pidPinos && pagos.data.items[0].visitante_nombre === 'Comunidad Los Pinos'
+    && pagos.data.items[0].visitante_correo === 'pinos@comunidad.es', pagos.data);
+  ok('y no la encuentra por el nombre del perfil', (await adm.pedir('GET', `/admin/historicos/pagos?q=${encodeURIComponent('Pedro Gil')}`))[1].data.items.length === 0);
+
+  // 4. I4: fechas de aceptación
+  const reciente = (columna, tabla, id) => n(
+    `SELECT COUNT(*) FROM ${tabla} WHERE id = ? AND ${columna} IS NOT NULL AND ABS(TIMESTAMPDIFF(SECOND, ${columna}, NOW())) < 300`, [id]);
+  ok('contacto: guarda cuándo se aceptó la privacidad', await nuevo().estado('POST', '/contacto',
+    { nombre: 'Eva', contacto: 'eva@ejemplo.es', mensaje: 'Hola', privacidad: true }) === 201
+    && await reciente('fecha_acepta_privacidad', 'mensaje_contacto', await n('SELECT MAX(id) FROM mensaje_contacto')) === 1);
+  ok('registro: guarda cuándo se aceptó la privacidad',
+    await reciente('fecha_acepta_privacidad', 'cliente', await n('SELECT id FROM cliente WHERE correo = ?', ['pedro@ejemplo.es'])) === 1);
+  ok('pedido: guarda cuándo se aceptaron las condiciones', await reciente('fecha_acepta_condiciones', 'pedido', pidPinos) === 1);
+  const visitante = nuevo();
+  for (const linea of [LINEA, SOCORRO]) {
+    const [codigo, respuesta] = await visitante.pedir('POST', '/carrito', linea);
+    if (codigo !== 201) throw new Error(`no se añade la línea: ${codigo} ${respuesta.error}`);
+  }
+  // DATETIME guarda segundos enteros. Separar las dos acciones permite distinguir sus fechas.
+  await new Promise((resolver) => setTimeout(resolver, 1200));
+  const [estado, pedido] = await visitante.pedir('POST', '/pedidos', { ...FACTURA, condiciones: true });
+  if (estado !== 201) throw new Error(`no se crea el pedido: ${estado} ${pedido.error}`);
+  const solicitudes = await filas(
+    `SELECT s.id, s.fecha_acepta_privacidad < p.fecha_acepta_condiciones AS antes FROM solicitud s
+     JOIN pedido p ON p.id = s.pedido_id WHERE s.pedido_id = ?`, [pedido.data.pedido_id]);
+  ok('las dos solicitudes guardan una aceptación reciente y estrictamente anterior al pedido',
+    solicitudes.length === 2 && solicitudes.every((s) => Number(s.antes) === 1)
+    && (await Promise.all(solicitudes.map((s) => reciente('fecha_acepta_privacidad', 'solicitud', s.id)))).every((x) => x === 1), solicitudes);
+  ok('la hora de aceptación no sale en el carrito', await (async () => {
+    const x = nuevo();
+    const [, linea] = await x.pedir('POST', '/carrito', LINEA);
+    const [, carrito] = await x.pedir('GET', '/carrito');
+    return !('privacidad_ms' in linea.data) && carrito.data.lineas.every((l) => !('privacidad_ms' in l));
+  })());
+}
+
 async function arranqueYConfiguracion() {
   seccion('Arranque: base desactualizada, pagos de demostración, puerto y cabeceras');
   await parar();
   await filas('ALTER TABLE solicitud DROP COLUMN contacto_nombre, DROP COLUMN contacto_correo, DROP COLUMN contacto_telefono');
-  const intenta = async (extra) => {
+  // Y la base de antes del 14/12 (C4, I4, M3 y M15), en una conexión aparte: el script cambia la zona horaria de la
+  // sesión. Se usa la misma zona que el script, así el paso de timestamp a datetime no mueve las horas.
+  const propia = await a.conectar({ database: BD, multipleStatements: true, dateStrings: true });
+  const enPropia = async (sql, valores) => (await propia.query(sql, valores))[0];
+  await enPropia("SET time_zone = IF(CONVERT_TZ('2026-07-01 12:00:00', 'Europe/Madrid', '+00:00') IS NULL, '+01:00', 'Europe/Madrid')");
+  const [viejo] = await enPropia('SELECT p.id, v.nombre, v.correo, v.nif, v.direccion FROM pedido p JOIN visitante v ON v.id = p.visitante_id ORDER BY p.id LIMIT 1');
+  const [visita] = await enPropia('SELECT solicitud_id FROM solicitud_presupuesto ORDER BY solicitud_id LIMIT 1');
+  await enPropia("UPDATE solicitud_presupuesto SET fecha_hora_visita = '2027-07-15 10:30:00' WHERE solicitud_id = ?", [visita.solicitud_id]);
+  await enPropia('UPDATE pedido SET factura_nombre = NULL, factura_correo = NULL, factura_direccion = NULL WHERE id = ?', [viejo.id]);
+  await enPropia(`ALTER TABLE pedido DROP COLUMN factura_nif;
+    ALTER TABLE administrador DROP COLUMN correo;
+    ALTER TABLE cliente DROP COLUMN fecha_acepta_privacidad;
+    ALTER TABLE documento DROP KEY uq_documento_pedido;
+    ALTER TABLE solicitud_presupuesto MODIFY fecha_hora_visita timestamp NULL DEFAULT NULL`);
+  const cuantos = async () => ({ pedidos: await n('SELECT COUNT(*) FROM pedido'), clientes: await n('SELECT COUNT(*) FROM cliente'),
+    documentos: await n('SELECT COUNT(*) FROM documento'), visitas: await n('SELECT COUNT(fecha_hora_visita) FROM solicitud_presupuesto') });
+  const intenta = async (extra, probarSesion = false) => {
     const s = new a.Servidor(BD, extra);
     const arranco = await s.esperar();
+    if (arranco && probarSesion) {
+      try {
+        const [estado, yo] = await (await admin()).pedir('GET', '/auth/yo');
+        ok('en desarrollo sin administrador.correo, /auth/yo responde 200 con correo: null',
+          estado === 200 && yo.data?.correo === null, yo);
+      } catch (error) { await s.parar(); throw error; }
+    }
     const codigo = s.p.exitCode;
     const texto = s.texto;
     await s.parar();
     return { arranco, codigo, texto };
   };
-  let x = await intenta({});
+  let x = await intenta({}, true);
   ok('desarrollo con la base desactualizada: arranca y dice qué importar', x.arranco && x.texto.includes('actualizar_09-12.sql') && x.texto.includes('solicitud.contacto_nombre'), x.texto);
+  ok('si faltan las dos actualizaciones, pide las dos en orden', x.texto.includes('Importa modelo/actualizar_09-12.sql y modelo/actualizar_14-12.sql.'), x.texto);
   x = await intenta({ NODE_ENV: 'production', SESION_SECRETO: SECRETO_LARGO });
   ok('producción con la base desactualizada: no arranca', !x.arranco && x.codigo === 1 && x.texto.includes('actualizar_09-12.sql'), x.texto);
   const script = a.guion(path.join(a.RAIZ, 'modelo', 'actualizar_09-12.sql'), BD);
@@ -771,8 +955,132 @@ async function arranqueYConfiguracion() {
   ok('actualizar_09-12.sql se puede importar dos veces y devuelve las columnas',
     await n("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'solicitud' AND COLUMN_NAME LIKE 'contacto_%'", [BD]) === 3);
   ok('lo que había guardado sigue ahí', await n('SELECT COUNT(*) FROM solicitud') > 0);
+
+  // Actualización del 14/12
   x = await intenta({});
-  ok('con la base al día arranca sin avisos', x.arranco && !x.texto.includes('Aviso'), x.texto);
+  ok('con la del 09/12 ya importada, pide solo la del 14/12 y dice qué falta', x.arranco
+    && x.texto.includes('Importa modelo/actualizar_14-12.sql.') && !x.texto.includes('actualizar_09-12.sql')
+    && ['administrador.correo', 'pedido.factura_nif', 'cliente.fecha_acepta_privacidad', 'solicitud_presupuesto.fecha_hora_visita (datetime)', 'documento: clave uq_documento_pedido']
+      .every((falta) => x.texto.includes(falta))
+    && !x.texto.includes('pedido.factura_nombre') && !x.texto.includes('uq_documento_solicitud'), x.texto);
+  x = await intenta({ NODE_ENV: 'production', SESION_SECRETO: SECRETO_LARGO });
+  ok('y en producción no arranca', !x.arranco && x.codigo === 1 && x.texto.includes('actualizar_14-12.sql'), x.texto);
+  const script14 = a.guion(path.join(a.RAIZ, 'modelo', 'actualizar_14-12.sql'), BD);
+  try {
+    const tablas = ['pedido', 'visitante', 'cliente', 'solicitud', 'solicitud_presupuesto', 'mensaje_contacto', 'documento']
+      .map((tabla) => [tabla, tabla === 'solicitud_presupuesto' ? 'solicitud_id' : 'id']);
+    const leerDatos = async () => {
+      const datos = new Map();
+      for (const [tabla, clave] of tablas) {
+        const registros = await enPropia(`SELECT * FROM ${tabla} ORDER BY ${clave}`);
+        datos.set(tabla, new Map(registros.map((fila) => [fila[clave], fila])));
+      }
+      return datos;
+    };
+    // C1-b: reproducimos tres pedidos antiguos del mismo cliente con distinto importe cobrado.
+    const antiguo = async (importe) => {
+      const { insertId: id } = await enPropia(`INSERT INTO pedido (visitante_id, estado)
+        SELECT p.visitante_id, 'pagado' FROM pedido p JOIN cliente c ON c.visitante_id = p.visitante_id
+        WHERE c.correo = 'pedro@ejemplo.es' ORDER BY p.id LIMIT 1`);
+      const linea = (valor, estado) => enPropia(`INSERT INTO solicitud (pedido_id, servicio_id, importe, estado)
+        SELECT ?, servicio_id, ?, ? FROM solicitud ORDER BY id LIMIT 1`, [id, valor, estado]);
+      await linea(70, 'pendiente');
+      const { insertId: rechazada } = await linea(50, 'rechazada');
+      await enPropia(`INSERT INTO pago (pedido_id, importe, estado, fecha)
+        SELECT id, ?, 'aceptado', '2026-07-15 09:00:00' FROM pedido WHERE id = ?`, [importe, id]);
+      const [pago] = await enPropia('SELECT fecha FROM pago WHERE pedido_id = ?', [id]);
+      return { id, rechazada, fecha: pago.fecha };
+    };
+    const completo = await antiguo(120), parcial = await antiguo(70), dudoso = await antiguo(100);
+    const antesDeActualizar = await cuantos();
+    const antes = await leerDatos();
+    const resultados = await enPropia(script14);
+    await enPropia(script14);
+    const despues = await leerDatos();
+    const fechaDe = (caso) => despues.get('solicitud').get(caso.rechazada)?.fecha_confirmacion;
+    const revisar = resultados.find((grupo) => Array.isArray(grupo) && grupo.some((f) => 'T_todas' in f)) || [];
+    const listado = (caso) => revisar.find((f) => f.id === caso.id);
+    await arrancar();
+    try {
+      const cliente = nuevo();
+      await cliente.pedir('POST', '/auth/login', { correo: 'pedro@ejemplo.es', contrasena: 'clave-segura-1' });
+      const detalle = async (caso) => (await cliente.pedir('GET', `/pedidos/${caso.id}`))[1].data;
+      const todo = await detalle(completo), parte = await detalle(parcial);
+      ok('pago de 120 €: la rechazada toma la fecha del pago y las dos líneas constan como cobradas',
+        fechaDe(completo) === completo.fecha && !listado(completo) && Number(todo?.total) === 120
+        && todo.solicitudes.length === 2 && todo.solicitudes.every((s) => s.cobrada === true), todo);
+      ok('pago de 70 €: la rechazada sigue sin fecha y el total sigue en 70 €',
+        fechaDe(parcial) === null && !listado(parcial) && Number(parte?.total) === 70, parte);
+      const fila = listado(dudoso);
+      ok('pago de 100 €: la rechazada sigue sin fecha y el pedido aparece para revisión',
+        fechaDe(dudoso) === null && Number(fila?.pago) === 100 && Number(fila.T_todas) === 120
+        && Number(fila.T_vivas) === 70, revisar);
+    } finally { await parar(); }
+    const diferencias = [];
+    for (const [tabla, clave] of tablas) {
+      const previas = antes.get(tabla), actuales = despues.get(tabla);
+      for (const [id, fila] of previas) {
+        const actual = actuales.get(id);
+        if (!actual) {
+          diferencias.push({ tabla, clave, id, columna: clave, motivo: 'falta la fila' });
+          continue;
+        }
+        const visitante = tabla === 'pedido' && fila.factura_nombre === null
+          ? antes.get('visitante').get(fila.visitante_id) : null;
+        const prevista = visitante ? { ...fila, factura_nombre: visitante.nombre,
+          factura_correo: visitante.correo, factura_direccion: visitante.direccion } : fila;
+        for (const columna of Object.keys(fila)) {
+          const esperado = tabla === 'solicitud' && id === completo.rechazada && columna === 'fecha_confirmacion'
+            ? completo.fecha : prevista[columna];
+          if (!igual(esperado, actual[columna])) diferencias.push({ tabla, clave, id, columna, antes: fila[columna], despues: actual[columna], esperado });
+        }
+      }
+      for (const id of actuales.keys()) {
+        if (!previas.has(id)) diferencias.push({ tabla, clave, id, columna: clave, motivo: 'fila añadida' });
+      }
+    }
+    ok('dos importaciones solo rellenan la facturación ausente y la fecha de la rechazada cobrada en las siete tablas',
+      diferencias.length === 0, diferencias);
+    {
+      let cuantos = 0;
+      for (const fila of antes.get('pedido').values()) {
+        const visitante = antes.get('visitante').get(fila.visitante_id);
+        if (fila.factura_nombre !== null && visitante
+          && (fila.factura_nombre !== visitante.nombre || fila.factura_correo !== visitante.correo)) cuantos += 1;
+      }
+      ok('entre ellos hay pedidos con datos de facturación propios distintos de los de su visitante (si el script los sobrescribiera, se notaría)', cuantos > 0, cuantos);
+    }
+    const columna = async (tabla, nombre) => (await filas(
+      'SELECT DATA_TYPE AS tipo FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?', [BD, tabla, nombre]))[0]?.tipo;
+    ok('actualizar_14-12.sql se puede importar dos veces y devuelve columnas, tipo y clave',
+      await columna('administrador', 'correo') === 'varchar' && await columna('pedido', 'factura_nif') === 'varchar' && await columna('cliente', 'fecha_acepta_privacidad') === 'datetime'
+      && await columna('solicitud_presupuesto', 'fecha_hora_visita') === 'datetime'
+      && await n("SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'documento' AND INDEX_NAME = 'uq_documento_pedido' AND NON_UNIQUE = 0", [BD]) === 1);
+    ok('lo que había guardado sigue ahí, con la hora de la visita intacta', igual(await cuantos(), antesDeActualizar)
+      && (await enPropia('SELECT fecha_hora_visita AS f FROM solicitud_presupuesto WHERE solicitud_id = ?', [visita.solicitud_id]))[0].f === '2027-07-15 10:30:00',
+      [await cuantos(), antesDeActualizar]);
+    const [rellenado] = await filas('SELECT factura_nombre AS nombre, factura_correo AS correo, factura_nif AS nif, factura_direccion AS direccion FROM pedido WHERE id = ?', [viejo.id]);
+    ok('un pedido sin datos de facturación propios los toma de su visitante', igual(rellenado,
+      { nombre: viejo.nombre, correo: viejo.correo, nif: viejo.nif, direccion: viejo.direccion }) && rellenado.nombre !== null, [rellenado, viejo]);
+
+    x = await intenta({});
+    ok('con la base al día arranca sin avisos', x.arranco && !x.texto.includes('Aviso'), x.texto);
+    for (const definicion of ['KEY uq_documento_solicitud (tipo, solicitud_id)',
+      'UNIQUE KEY uq_documento_solicitud (tipo, solicitud_id, numero)']) {
+      await enPropia(`ALTER TABLE documento DROP KEY uq_documento_solicitud, ADD ${definicion}`);
+      x = await intenta({});
+      ok(`avisa de la definición incorrecta: ${definicion}`, x.arranco
+        && x.texto.includes('documento: clave uq_documento_solicitud')
+        && x.texto.includes('bórralo y vuelve a importar') && !x.texto.includes('uq_documento_pedido'), x.texto);
+    }
+    await enPropia('ALTER TABLE documento DROP KEY uq_documento_solicitud');
+    await enPropia(script14);
+    x = await intenta({});
+    ok('tras borrar el índice incorrecto e importar de nuevo arranca sin avisos',
+      x.arranco && !x.texto.includes('Aviso'), x.texto);
+  } finally {
+    await propia.end();
+  }
 
   // Pagos de demostración en producción
   const https = { 'X-Forwarded-Proto': 'https' };
@@ -832,8 +1140,12 @@ module.exports = async function bateriaDeCuentasYDocumentos() {
   await a.crearBase(BD);
   try {
     consultas = await a.conectar({ database: BD, multipleStatements: true });
-    for (const parte of [contactoYVariosPedidos, documentosYCorreo, sinCorreo, enviosPorSmtp, herramientaProbarCorreo,
-      documentosLargos, cuentasDeCliente, arranqueYConfiguracion]) {
+    const todas = [contactoYVariosPedidos, documentosYCorreo, sinCorreo, enviosPorSmtp, herramientaProbarCorreo,
+      documentosLargos, cuentasDeCliente, facturacionEnElPedido, correoAdministrador, arranqueYConfiguracion];
+    const pedidas = (process.env.PRUEBAS_PARTES || '').split(',').filter(Boolean);
+    const desconocidas = pedidas.filter((x) => !todas.some((p) => p.name === x));
+    if (desconocidas.length) ok('PRUEBAS_PARTES solo nombra partes que existen', false, desconocidas);
+    for (const parte of todas.filter((p) => !pedidas.length || pedidas.includes(p.name))) {
       try { await parte(); } catch (e) { ok(`no se ha podido completar «${parte.name}»`, false, e.stack); }
     }
   } finally {

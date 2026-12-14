@@ -1,13 +1,14 @@
-// Mutaciones: comprueba que las pruebas notan cada arreglo de la revisión del 10/12. Estropea a propósito una
+// Mutaciones: comprueba que las pruebas notan cada arreglo de la revisión del 10/12 (y, desde el 14/12, los del
+// modelo: C4, I4, M3 y M15, y la comprobación de la base al arrancar). Estropea a propósito una
 // regla cada vez en una COPIA temporal del proyecto, pasa la parte de las pruebas que debería notarlo y apunta si
 // alguna comprobación falla («cazada») o si pasan todas («SOBREVIVE»: a esa regla le falta una prueba).
 // Tus archivos no se tocan: copia controlador/ (sin node_modules, subidas ni .env), modelo/ y vista/ a una
 // carpeta temporal y la borra al terminar; las dependencias se leen de controlador/node_modules (NODE_PATH).
-//   npm run mutaciones                las 56, con una pasada limpia antes (unos 5 minutos)
+//   npm run mutaciones                las 82, con una pasada limpia antes (unos 9 minutos)
 //   npm run mutaciones -- C3a,M4b     solo esas
 //   npm run mutaciones -- --lista     la lista, sin pasar nada
 // Igual que npm test, necesita MySQL arrancado y NO se puede pasar a la vez que npm test: comparten el usuario de
-// pruebas de la base. Usa el puerto 3113 (y el 3114 en M15); PRUEBAS_PUERTO lo cambia. Los registros de cada
+// pruebas de la base. Usa el puerto 3113 (y el 3114 en M15 y M15b); PRUEBAS_PUERTO lo cambia. Los registros de cada
 // pasada quedan en la carpeta temporal del sistema (monfergra-mutaciones), por si hay que mirar una.
 const fs = require('fs');
 const os = require('os');
@@ -19,7 +20,8 @@ const RAIZ = path.join(CONTROLADOR, '..');
 const PUERTO = process.env.PRUEBAS_PUERTO || '3113';
 const REGISTROS = path.join(os.tmpdir(), 'monfergra-mutaciones');
 
-// m(id, qué se estropea, batería, partes de «arreglos» separadas por comas, [archivo, texto original, texto estropeado]...)
+// m(id, qué se estropea, batería, partes separadas por comas (vacío: toda la batería),
+//   [archivo desde controlador/, texto original, texto estropeado]...). Los del modelo van con «../modelo/…».
 const m = (id, nombre, bateria, partes, ...cambios) => ({ id, nombre, bateria, partes, cambios });
 const MUTACIONES = [
   m('C1a', 'Se cobra sin comparar el importe confirmado', 'arreglos', 'importeConfirmado',
@@ -150,7 +152,67 @@ const MUTACIONES = [
     ['logica/correo.js', '? limpio : `"${limpio}"`;', '? limpio : limpio;']),
   m('M6', 'PDF: un trozo de una palabra larga se sale del ancho', 'arreglos', 'piezasSueltas',
     ['logica/pdf.js', 'if (trozo && ((unidades + u) * tam) / 1000 > ancho)', 'if (trozo && ((unidades + u) * tam) / 1000 > ancho * 2)']),
-  m('M18', '.env.ejemplo no explica NODE_ENV', 'arreglos', 'piezasSueltas', ['.env.ejemplo', '# NODE_ENV=production\n', ''])
+  m('M18', '.env.ejemplo no explica NODE_ENV', 'arreglos', 'piezasSueltas', ['.env.ejemplo', '# NODE_ENV=production\n', '']),
+
+  // 14/12: el modelo es nuestro (C4, I4, M3 y M15) y el arranque comprueba actualizar_14-12.sql
+  m('C4a', 'El justificante y su correo salen con los datos del perfil, no los del pedido', 'cuentas', 'facturacionEnElPedido',
+    ['modelos/pedidoModelo.js', `SELECT v.id, COALESCE(p.factura_nombre, v.nombre) AS nombre, COALESCE(p.factura_correo, v.correo) AS correo,
+            v.telefono, IF(p.factura_nombre IS NULL, v.nif, p.factura_nif) AS nif,
+            COALESCE(p.factura_direccion, v.direccion) AS direccion`, 'SELECT v.id, v.nombre, v.correo, v.telefono, v.nif, v.direccion']),
+  m('C4b', 'Pedir como cliente cambia el NIF y la dirección de su perfil', 'cuentas', 'facturacionEnElPedido',
+    ['modelos/pedidoModelo.js', "'UPDATE visitante SET fecha_primer_pedido = COALESCE(fecha_primer_pedido, NOW()) WHERE id = ?', [vid]);",
+      "'UPDATE visitante SET nif = ?, direccion = ?, fecha_primer_pedido = COALESCE(fecha_primer_pedido, NOW()) WHERE id = ?',\n        [visitante.nif || null, visitante.direccion, vid]);"]),
+  m('C4c', 'El panel enseña el nombre del perfil en las solicitudes sin contacto propio', 'cuentas', 'facturacionEnElPedido',
+    ['modelos/solicitudModelo.js', 'COALESCE(s.contacto_nombre, p.factura_nombre, v.nombre) AS visitante_nombre',
+      'COALESCE(s.contacto_nombre, v.nombre) AS visitante_nombre']),
+  m('C4d', 'El histórico de pagos enseña el nombre del perfil, no el titular del pedido', 'cuentas', 'facturacionEnElPedido',
+    ['modelos/pagoModelo.js', 'COALESCE(pe.factura_nombre, v.nombre) AS visitante_nombre', 'v.nombre AS visitante_nombre']),
+  m('I4d', 'El pedido no guarda cuándo se aceptaron las condiciones', 'cuentas', 'facturacionEnElPedido',
+    ['modelos/pedidoModelo.js', 'IF(?, NOW(), NULL))', 'IF(?, NULL, NULL))']),
+  m('I4e', 'La solicitud no guarda cuándo se aceptó la privacidad', 'cuentas', 'facturacionEnElPedido',
+    ['controladores/carritoControlador.js', '      privacidad_ms: Date.now(),', '      privacidad_ms: null,']),
+  m('I4f', 'El registro no guarda cuándo se aceptó la privacidad', 'cuentas', 'facturacionEnElPedido',
+    ['modelos/clienteModelo.js', '       VALUES (?, ?, ?, ?, ?, NOW())`,', '       VALUES (?, ?, ?, ?, ?, NULL)`,']),
+  m('I4g', 'El contacto no guarda cuándo se aceptó la privacidad', 'cuentas', 'facturacionEnElPedido',
+    ['modelos/contactoModelo.js', '     VALUES (?, ?, ?, ?, NOW())`,', '     VALUES (?, ?, ?, ?, NULL)`,']),
+  m('I4h', 'La hora de aceptación sale en el carrito', 'cuentas', 'facturacionEnElPedido',
+    ['controladores/carritoControlador.js', 'const publica = ({ fotos: lista = [], privacidad_ms, ...resto }) =>',
+      'const publica = ({ fotos: lista = [], ...resto }) =>']),
+  m('A14a', 'El arranque no mira las claves únicas de documento', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ['servidor.js', "  { tabla: 'documento', indice: 'uq_documento_pedido', columnas: ['tipo', 'pedido_id'], script: A_14_12 },\n", '']),
+  m('A14b', 'El arranque no mira el tipo de las columnas', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ['modelos/esquemaModelo.js', 'return tipo === undefined || (r.tipo !== undefined && tipo !== r.tipo.toLowerCase());', 'return tipo === undefined;']),
+  m('A14c', 'Con dos actualizaciones pendientes, el arranque solo pide la primera', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ['servidor.js', "const importar = scripts.length > 1 ? `${scripts.slice(0, -1).join(', ')} y ${scripts.at(-1)}` : scripts[0];",
+      'const importar = scripts[0];']),
+  m('A14d', 'El arranque no mira si la clave es única', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ['modelos/esquemaModelo.js', 'if (!indice.unico || !mismas)', 'if (!mismas)']),
+  m('A14e', 'El arranque no mira las columnas de la clave', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ['modelos/esquemaModelo.js', 'if (!indice.unico || !mismas)', 'if (!indice.unico)']),
+  m('I4i', 'La solicitud guarda la hora del pedido como hora de aceptación', 'cuentas', 'facturacionEnElPedido',
+    ['modelos/pedidoModelo.js', 'FROM_UNIXTIME(?))', 'IF(? IS NULL, NULL, NOW()))']),
+  m('U14b', 'actualizar_14-12.sql sobrescribe los datos de facturación de todos los pedidos', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ['../modelo/actualizar_14-12.sql', ' WHERE p.factura_nombre IS NULL;', ' WHERE TRUE;']),
+  m('U14', 'actualizar_14-12.sql no copia los datos de facturación a los pedidos que ya había', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ['../modelo/actualizar_14-12.sql', ' WHERE p.factura_nombre IS NULL;', ' WHERE FALSE;']),
+  m('J14a', '/auth/yo da a un cliente el correo de un administrador', 'cuentas', 'correoAdministrador',
+    ['controladores/authControlador.js', "if (u.rol === 'administrador') datos.correo = await administradores.correoDe(u.id);", "datos.correo = await administradores.correoDe(u.id);"]),
+  m('J14b', 'Sin la columna, /auth/yo del administrador da error', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ['modelos/administradorModelo.js', "if (error.code === 'ER_BAD_FIELD_ERROR') return null;", ""]),
+  m('J14c', 'crear-admin no guarda el correo', 'cuentas', 'correoAdministrador',
+    ['herramientas/crear_admin.js', "await administradores.guardar(usuario, hash, correo);", "await administradores.guardar(usuario, hash);"]),
+  m('J14d', 'Cambiar la contraseña borra el correo', 'cuentas', 'correoAdministrador',
+    ['modelos/administradorModelo.js', "correo = COALESCE(VALUES(correo), correo)", "correo = VALUES(correo)"]),
+  m('J14e', 'actualizar_14-12.sql no añade administrador.correo', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ['../modelo/actualizar_14-12.sql', "ALTER TABLE administrador ADD COLUMN IF NOT EXISTS correo varchar(150) DEFAULT NULL AFTER usuario;", ""]),
+  m('U14c', 'El script marca como cobradas líneas rechazadas antes de pagar', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ['../modelo/actualizar_14-12.sql', "a.importe = t.T_todas AND t.T_todas <> t.T_vivas", "t.T_todas <> t.T_vivas"]),
+  m('U14d', 'El script no arregla los pedidos antiguos', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ['../modelo/actualizar_14-12.sql', "a.importe = t.T_todas AND t.T_todas <> t.T_vivas", "FALSE"]),
+  m('M3e', 'El modelo guarda la hora de la visita como timestamp', 'arreglos', 'fechasDeCitas',
+    ['../modelo/monfergra.sql', '  `fecha_hora_visita` datetime DEFAULT NULL,', '  `fecha_hora_visita` timestamp NULL DEFAULT NULL,']),
+  m('M15b', 'El modelo admite dos facturas del mismo pedido', 'arreglos', 'facturaConDosProcesos',
+    ['../modelo/monfergra.sql', '  UNIQUE KEY `uq_documento_pedido` (`tipo`,`pedido_id`),\n  UNIQUE KEY `uq_documento_solicitud` (`tipo`,`solicitud_id`),\n', ''])
 ];
 
 // Copia lo que necesitan las pruebas: controlador/ (sin node_modules, subidas ni .env), modelo/ y vista/
