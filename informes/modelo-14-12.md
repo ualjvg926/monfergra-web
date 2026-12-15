@@ -1,3 +1,5 @@
+> Este informe queda sustituido por [el informe de la base de datos v2 del 15/12](modelo-15-12.md).
+
 # Modelo de datos · 14 de diciembre de 2026
 
 MONFERGRA S.L. · Equipo 10 · Marcos (controlador y modelo)

@@ -23,6 +23,23 @@ const HASH_SEMILLA_ANTIGUA = '$2b$10$pGoDhIk1Oan6IwY8v/RGSO/9594lJiUc2pgQkYOCcH.
 // (cambios posteriores a la primera versión), con el script de modelo/ que lo trae a una base que ya existe.
 // Las sesiones se comprueban aparte.
 const A_09_12 = 'actualizar_09-12.sql', A_14_12 = 'actualizar_14-12.sql';
+const V2 = 'migrar_a_v2.sql';
+const nuevas = {
+  administrador: ['activo', 'fecha_alta', 'ultimo_acceso'],
+  cliente: ['nif', 'direccion', 'ultimo_acceso'],
+  pedido: ['cliente_id', 'telefono', 'fecha_pago', 'fecha_cancelacion', 'motivo_cancelacion'],
+  solicitud: ['importe_base', 'descuento', 'oferta_titulo', 'cobrada', 'fecha_rechazo', 'rechazada_por',
+    'fecha_completada', 'completada_por'],
+  documento: ['anio', 'secuencia', 'importe'],
+  pago: ['simulado'],
+  encuesta: ['cliente_id', 'fecha_revision', 'revisada_por'],
+  oferta: ['fecha_creacion'],
+  obra_realizada: ['actualizada_por', 'fecha_actualizacion'],
+  contador_documento: ['tipo', 'anio', 'ultimo'],
+  actividad: ['administrador_id', 'cliente_id', 'accion', 'entidad', 'entidad_id', 'detalle'],
+  correo_enviado: ['tipo', 'destinatario', 'asunto', 'modo', 'enviado', 'motivo', 'pedido_id', 'solicitud_id', 'documento_id']
+};
+const anterior = { tabla: 'visitante' };
 const ESQUEMA_NECESARIO = [
   ...['contacto_nombre', 'contacto_correo', 'contacto_telefono'].map((columna) => ({ tabla: 'solicitud', columna, script: A_09_12 })),
   { tabla: 'administrador', columna: 'correo', script: A_14_12 },
@@ -33,7 +50,10 @@ const ESQUEMA_NECESARIO = [
   // M3: la hora de la visita como datetime (timestamp no pasa de 2038). M15: un documento de cada tipo por origen.
   { tabla: 'solicitud_presupuesto', columna: 'fecha_hora_visita', tipo: 'datetime', script: A_14_12 },
   { tabla: 'documento', indice: 'uq_documento_pedido', columnas: ['tipo', 'pedido_id'], script: A_14_12 },
-  { tabla: 'documento', indice: 'uq_documento_solicitud', columnas: ['tipo', 'solicitud_id'], script: A_14_12 }
+  { tabla: 'documento', indice: 'uq_documento_solicitud', columnas: ['tipo', 'solicitud_id'], script: A_14_12 },
+  { tabla: 'documento', indice: 'uq_documento_serie', columnas: ['tipo', 'anio', 'secuencia'], script: V2 },
+  { tabla: 'administrador', indice: 'uq_administrador_correo', columnas: ['correo'], script: V2 },
+  ...Object.entries(nuevas).flatMap(([tabla, columnas]) => columnas.map((columna) => ({ tabla, columna, script: V2 })))
 ];
 // «solicitud.contacto_nombre», «solicitud_presupuesto.fecha_hora_visita (datetime)», «documento: clave uq_…»
 function requisito(r) {
@@ -44,25 +64,33 @@ function requisito(r) {
 }
 
 // En producción una base desactualizada impide arrancar; en desarrollo solo avisa.
-// Devuelve false si no se puede leer la base (solo en desarrollo: en producción no arranca).
+// Sin esquema v2 no se programan cancelaciones.
 async function comprobarEsquema() {
   let faltan;
-  try { faltan = await require('./modelos/esquemaModelo').faltan(ESQUEMA_NECESARIO); }
+  let hayV1;
+  try {
+    // La tabla antigua invierte el criterio normal: su presencia exige migrar.
+    const ausentes = await require('./modelos/esquemaModelo').faltan([...ESQUEMA_NECESARIO, anterior]);
+    hayV1 = !ausentes.includes(anterior);
+    faltan = ausentes.filter((r) => r !== anterior);
+  }
   catch (e) {
     const causa = `no se puede leer la base de datos (${e.code || e.message})`;
     if (PRODUCCION) throw new Error(causa);
     console.warn(`Aviso: ${causa}.`);
     return false;
   }
-  if (!faltan.length) return true;
-  const lista = faltan.map(requisito).join(', ');
-  // Solo los scripts que hacen falta, en el orden de ESQUEMA_NECESARIO, que es el de sus fechas
-  const scripts = [...new Set(faltan.map((f) => f.script))].map((s) => `modelo/${s}`);
-  const importar = scripts.length > 1 ? `${scripts.slice(0, -1).join(', ')} y ${scripts.at(-1)}` : scripts[0];
-  const aviso = `la base de datos no está al día (faltan: ${lista}). Importa ${importar}.`;
+  if (!faltan.length && !hayV1) return true;
+  const lista = faltan.map(requisito);
+  if (hayV1) lista.push('todavía existe la tabla ' + anterior.tabla);
+  const previa = faltan.some((r) => (hayV1 || r.columna) && (r.script === A_09_12 || r.script === A_14_12));
+  const importar = previa
+    ? `Importa primero modelo/${A_09_12} y modelo/${A_14_12}, y después modelo/${V2}.`
+    : `Importa modelo/${V2}.`;
+  const aviso = `la base de datos no está al día (${lista.join(', ')}). ${importar}`;
   if (PRODUCCION) throw new Error(aviso);
   console.warn(`Aviso: ${aviso}`);
-  return true;
+  return false;
 }
 
 // Un administrador con la contraseña de la antigua semilla impide arrancar en producción; en desarrollo, aviso.
@@ -110,15 +138,22 @@ async function almacenDeSesiones() {
 }
 
 async function arrancar() {
+  const correo = require('./logica/correo');
+  const correoModelo = require('./modelos/correoModelo');
+  correo.alEnviar(correoModelo.anotar);
   const secret = secretoDeSesion();
-  const hayBase = await comprobarEsquema();
+  const alDia = await comprobarEsquema();
   const store = await almacenDeSesiones();
-  if (hayBase) {
-    await require('./modelos/conexion').prepararZona().catch(registrar);
-    await comprobarAdministradores();
-    await cancelarSinPagar().catch(registrar); // antes de abrir: nadie paga un pedido que ya tocaba cancelar
+  await require('./modelos/conexion').prepararZona().catch(registrar);
+  try { await comprobarAdministradores(); }
+  catch (e) {
+    if (PRODUCCION || alDia) throw e;
+    registrar(e);
   }
-  setInterval(() => cancelarSinPagar().catch(registrar), 60 * 60 * 1000).unref();
+  if (alDia) {
+    await cancelarSinPagar().catch(registrar);
+    setInterval(() => cancelarSinPagar().catch(registrar), 60 * 60 * 1000).unref();
+  }
   if (require('./logica/pasarela').demoEnProduccion())
     console.warn('Aviso: PASARELA_DEMO=si en producción. Los pagos son SIMULADOS: no se cobra nada y las facturas lo indican.');
   const modoDeCorreo = require('./logica/correo').modo();
@@ -126,7 +161,7 @@ async function arrancar() {
     console.warn(`Aviso: el correo está en modo «${modoDeCorreo}»: no se envían justificantes ni confirmaciones al cliente. Para enviarlos: CORREO_MODO=smtp y SMTP_* en el .env (se prueba con npm run probar-correo).`);
   const app = express();
   app.disable('x-powered-by');
-  // Solo si hay un proxy delante (Apache, hosting): así la IP del visitante y HTTPS son los reales
+  // Solo si hay un proxy delante (Apache, hosting): así la IP de quien se conecta y HTTPS son los reales
   const proxy = process.env.PROXY;
   if (proxy) app.set('trust proxy', /^\d+$/.test(proxy) ? Number(proxy) : proxy);
 

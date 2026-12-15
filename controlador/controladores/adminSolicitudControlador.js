@@ -86,7 +86,7 @@ exports.completar = async (req, res) => {
   try {
     const id = entero(req.params.id);
     if (!id || !await solicitudes.buscarPorId(id)) return fallo(res, 'Solicitud no encontrada', 404);
-    const resultado = await solicitudes.cambiarEstado(id, 'confirmada', 'completada');
+    const resultado = await solicitudes.completar(id, req.session.usuario.id);
     if (!resultado) return fallo(res, 'Solo se puede completar una solicitud confirmada', 409);
     exito(res, publica(resultado));
   } catch (e) { registrar(e); fallo(res, 'No se pudo completar la solicitud'); }

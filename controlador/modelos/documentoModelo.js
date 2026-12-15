@@ -1,40 +1,46 @@
 // MODELO de documento (tabla documento: presupuesto | factura). Único sitio con SQL de documentos.
 // Si cambia el modelo, solo se sustituye el cuerpo de estas funciones:
-//   crear({ tipo, solicitudId, pedidoId, emitidoPor }) -> { id, tipo, numero, ruta_pdf, fecha_emision }
+//   crear({ tipo, solicitudId, pedidoId, emitidoPor, importe? }) -> { id, tipo, numero, ruta_pdf, fecha_emision }
 //     Un solo documento de cada tipo por pedido y por solicitud: lo garantizan las claves únicas
 //     uq_documento_pedido (tipo, pedido_id) y uq_documento_solicitud (tipo, solicitud_id). Si ya existe, la base
 //     rechaza el segundo con ER_DUP_ENTRY (ver documentoControlador.emitir).
-//     Reserva el número (FAC-2026-000007 / PRE-2026-000012, a partir del id) y la ruta 'documentos/<numero>.pdf'.
+//     Reserva el número (FAC-2026-000007 / PRE-2026-000012, por tipo y año) y la ruta 'documentos/<numero>.pdf'.
 //   borrar(id)
 //   buscarPorOrigen(tipo, { pedidoId | solicitudId }) -> fila | null
 //   buscarPorId(id) -> fila | null
-//   delVisitante(visitanteId) -> [ fila ]   documentos de sus pedidos y solicitudes, más recientes primero
-//   deVisitante(id, visitanteId) -> fila | null   (solo si es de ese visitante)
+//   delCliente(clienteId) -> [ fila ]   documentos de sus pedidos y solicitudes, más recientes primero
+//   deCliente(id, clienteId) -> fila | null   (solo si es de ese cliente)
 //     fila = { id, tipo, numero, solicitud_id, pedido_id, ruta_pdf, fecha_emision }
-const crypto = require('crypto');
 const bd = require('./conexion');
+const actividad = require('./actividadModelo');
 
 const COLUMNAS = 'd.id, d.tipo, d.numero, d.solicitud_id, d.pedido_id, d.ruta_pdf, d.fecha_emision';
 const PREFIJO = { factura: 'FAC', presupuesto: 'PRE' };
 
-async function crear({ tipo, solicitudId = null, pedidoId = null, emitidoPor = null }) {
+async function crear({ tipo, solicitudId = null, pedidoId = null, emitidoPor = null, importe = null }) {
   const con = await bd.getConnection();
   try {
     await con.beginTransaction();
-    // El número definitivo depende del id: primero se reserva con uno provisional y único
-    const [r] = await con.query(
-      `INSERT INTO documento (tipo, numero, solicitud_id, pedido_id, ruta_pdf, emitido_por) VALUES (?, ?, ?, ?, '', ?)`,
-      [tipo, `TMP-${crypto.randomBytes(8).toString('hex')}`, solicitudId, pedidoId, emitidoPor]);
-    const [[f]] = await con.query('SELECT YEAR(fecha_emision) AS anio, fecha_emision FROM documento WHERE id = ?', [r.insertId]);
-    const numero = `${PREFIJO[tipo]}-${f.anio}-${String(r.insertId).padStart(6, '0')}`;
+    // Una sola fecha para la serie y la emisión, incluso si cambia el año mientras se espera.
+    const [[f]] = await con.query('SELECT NOW() AS fecha_emision, YEAR(NOW()) AS anio');
+    await con.query(
+      `INSERT INTO contador_documento (tipo, anio, ultimo) VALUES (?, ?, LAST_INSERT_ID(1))
+       ON DUPLICATE KEY UPDATE ultimo = LAST_INSERT_ID(ultimo + 1)`, [tipo, f.anio]);
+    const [[{ secuencia }]] = await con.query('SELECT LAST_INSERT_ID() AS secuencia');
+    const numero = `${PREFIJO[tipo]}-${f.anio}-${String(secuencia).padStart(6, '0')}`;
     const ruta = `documentos/${numero}.pdf`;
-    await con.query('UPDATE documento SET numero = ?, ruta_pdf = ? WHERE id = ?', [numero, ruta, r.insertId]);
+    const [r] = await con.query(
+      `INSERT INTO documento (tipo, numero, solicitud_id, pedido_id, ruta_pdf, emitido_por, fecha_emision, anio, secuencia, importe)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [tipo, numero, solicitudId, pedidoId, ruta, emitidoPor, f.fecha_emision, f.anio, secuencia, importe]);
+    await actividad.anotar(con, { administradorId: emitidoPor, accion: 'documento.emitir', entidad: 'documento', entidadId: r.insertId });
     await con.commit();
     return { id: r.insertId, tipo, numero, ruta_pdf: ruta, fecha_emision: f.fecha_emision };
   } catch (e) { await con.rollback(); throw e; }
   finally { con.release(); }
 }
 
+// Si falla el PDF, no reutilizamos un número ya emitido. Queda acordar con Juan cómo tratar esos huecos.
 async function borrar(id) { await bd.query('DELETE FROM documento WHERE id = ?', [id]); }
 
 async function buscarPorOrigen(tipo, { pedidoId, solicitudId }) {
@@ -49,21 +55,21 @@ async function buscarPorId(id) {
   return f[0] || null;
 }
 
-const DEL_VISITANTE = `
+const DEL_CLIENTE = `
   FROM documento d
   LEFT JOIN pedido p1 ON p1.id = d.pedido_id
   LEFT JOIN solicitud s ON s.id = d.solicitud_id
   LEFT JOIN pedido p2 ON p2.id = s.pedido_id
-  WHERE (p1.visitante_id = ? OR p2.visitante_id = ?)`;
+  WHERE (p1.cliente_id = ? OR p2.cliente_id = ?)`;
 
-async function delVisitante(visitanteId) {
-  const [f] = await bd.query(`SELECT ${COLUMNAS} ${DEL_VISITANTE} ORDER BY d.fecha_emision DESC, d.id DESC`,
-    [visitanteId, visitanteId]);
+async function delCliente(clienteId) {
+  const [f] = await bd.query(`SELECT ${COLUMNAS} ${DEL_CLIENTE} ORDER BY d.fecha_emision DESC, d.id DESC`,
+    [clienteId, clienteId]);
   return f;
 }
 
-async function deVisitante(id, visitanteId) {
-  const [f] = await bd.query(`SELECT ${COLUMNAS} ${DEL_VISITANTE} AND d.id = ?`, [visitanteId, visitanteId, id]);
+async function deCliente(id, clienteId) {
+  const [f] = await bd.query(`SELECT ${COLUMNAS} ${DEL_CLIENTE} AND d.id = ?`, [clienteId, clienteId, id]);
   return f[0] || null;
 }
-module.exports = { crear, borrar, buscarPorOrigen, buscarPorId, delVisitante, deVisitante };
+module.exports = { crear, borrar, buscarPorOrigen, buscarPorId, delCliente, deCliente };

@@ -100,6 +100,14 @@ async function recorridoCompleto() {
   ok('crear pedido', e === 201 && r.data.total_solicitudes === 2, r);
   const pid = r.data.pedido_id;
   const { total } = r.data;
+  const desglose = async () => (await filas(
+    'SELECT importe_base, descuento, importe, oferta_titulo FROM solicitud WHERE pedido_id = ? AND oferta_id = ?', [pid, oid]))[0];
+  const pactado = { importe_base: '50.00', descuento: '5.00', importe: '45.00', oferta_titulo: 'Prueba 2' };
+  ok('la solicitud conserva el desglose de la oferta', igual(await desglose(), pactado));
+  ok('editar la oferta no altera la reserva', await adm.estado('PUT', `/admin/ofertas/${oid}`,
+    { ...oferta, titulo: 'Otra', valor: 15 }) === 200 && igual(await desglose(), pactado));
+  ok('restaurar la oferta para el resto del recorrido', await adm.estado('PUT', `/admin/ofertas/${oid}`,
+    { ...oferta, titulo: 'Prueba 2' }) === 200);
   ok('el carrito queda vacío', (await v.pedir('GET', '/carrito'))[1].data.total_lineas === 0);
   ok('un segundo envío ya no crea nada', await v.estado('POST', '/pedidos', FACTURA) === 409);
   [e, r] = await v.pedir('GET', `/pedidos/${pid}`);
@@ -134,6 +142,7 @@ async function recorridoCompleto() {
   r = (await adm.pedir('PUT', `/admin/obras/${obra}`, { ...base, destacada: false }))[1].data;
   ok('editar con destacada=false la quita', r.destacada === false);
   ok('filtrar obras por nombre de servicio', await nuevo().estado('GET', '/obras?servicio=piscinas') === 200);
+  ok('la obra conserva fecha y editor', await n('SELECT COUNT(*) FROM obra_realizada WHERE id=? AND actualizada_por=1 AND fecha_actualizacion IS NOT NULL', [obra]) === 1);
   ok('borrar obra', await adm.estado('DELETE', `/admin/obras/${obra}`) === 200);
 
   ok('chat: mensaje del visitante',
@@ -170,6 +179,14 @@ async function recorridoCompleto() {
   [e, r] = await adm.pedir('GET', '/admin/historicos/presupuestos');
   ok('histórico de presupuestos con fotos', e === 200 && r.data.items.some((i) => i.fotos.length > 0), r);
   ok('histórico de pagos', (await adm.pedir('GET', `/admin/historicos/pagos?q=${pid}`))[1].data.total === 2);
+
+  const libre = (await adm.pedir('POST', '/admin/ofertas', { ...oferta, titulo: 'Temporal' }))[1].data;
+  ok('borrar una oferta sin solicitudes', await adm.estado('DELETE', `/admin/ofertas/${libre.id}`) === 200);
+  const acciones = (await filas('SELECT accion FROM actividad WHERE administrador_id = 1')).map((f) => f.accion);
+  for (const accion of ['oferta.crear','oferta.editar','oferta.desactivar','oferta.activar','oferta.borrar',
+    'obra.crear','obra.editar','obra.borrar','contacto.responder'])
+    ok(`actividad del administrador: ${accion}`, acciones.includes(accion));
+  ok('actividad del pago rechazado', await n("SELECT COUNT(*) FROM actividad a JOIN pago p ON a.entidad_id = p.id WHERE a.accion='pago.rechazar' AND p.pedido_id=? AND p.estado='rechazado'", [pid]) === 1);
 
   seccion('Sesiones guardadas en la base');
   ok('hay filas en la tabla sesion', await n('SELECT COUNT(*) FROM sesion') >= 2);

@@ -5,6 +5,8 @@
 //   marcarRespondido(id, adminId)            -> fila | null   (solo si estaba 'pendiente')
 //   buscarPorId(id)                          -> fila | null
 const bd = require('./conexion');
+const actividad = require('./actividadModelo');
+const { transaccion } = require('./transaccion');
 const COLS = 'id, cliente_id, nombre, contacto, mensaje, fecha, estado, atendido_por, fecha_respuesta';
 
 async function crear({ nombre, contacto, mensaje, clienteId = null }) {
@@ -22,9 +24,14 @@ async function buscarPorId(id) {
   return f[0] || null;
 }
 async function marcarRespondido(id, adminId) {
-  const [r] = await bd.query(
-    "UPDATE mensaje_contacto SET estado = 'respondido', atendido_por = ?, fecha_respuesta = NOW() WHERE id = ? AND estado = 'pendiente'",
-    [adminId, id]);
-  return r.affectedRows ? buscarPorId(id) : null;
+  const cambio = await transaccion(async (con) => {
+    const [r] = await con.query(
+      "UPDATE mensaje_contacto SET estado = 'respondido', atendido_por = ?, fecha_respuesta = NOW() WHERE id = ? AND estado = 'pendiente'",
+      [adminId, id]);
+    if (!r.affectedRows) return false;
+    await actividad.anotar(con, { administradorId: adminId, accion: 'contacto.responder', entidad: 'mensaje_contacto', entidadId: id });
+    return true;
+  });
+  return cambio ? buscarPorId(id) : null;
 }
 module.exports = { crear, listarPorEstado, buscarPorId, marcarRespondido };

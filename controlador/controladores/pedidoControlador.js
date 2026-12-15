@@ -1,9 +1,9 @@
-// Pedidos del visitante. Convierte el carrito (sesión) en un pedido guardado en la BD.
+// Pedidos con o sin cuenta. Convierte el carrito (sesión) en un pedido guardado en la BD.
 const servicios = require('../modelos/servicioModelo');
 const pedidos = require('../modelos/pedidoModelo');
 const fotos = require('../almacen/fotos');
 const ofertas = require('../modelos/ofertaModelo');
-const { aplicarMejorOferta } = require('../logica/importes');
+const { desglosarOferta } = require('../logica/importes');
 const { validar } = require('../validadores/pedido');
 const { entero } = require('../validadores/comun');
 const { enCola, recargar, guardar } = require('../logica/colaDeSesion');
@@ -28,7 +28,7 @@ async function pedidoPropio(req, id) {
   const pedido = await pedidos.buscarPorId(id);
   if (!pedido) return null;
   const cliente = clienteDe(req);
-  return idsDeSesion(req).includes(id) || (cliente && pedido.visitante_id === cliente.visitante_id) ? pedido : null;
+  return idsDeSesion(req).includes(id) || (cliente && pedido.cliente_id === cliente.id) ? pedido : null;
 }
 exports.pedidoPropio = pedidoPropio;
 
@@ -51,9 +51,9 @@ async function prepararLineas(lineas) {
     const sv = await servicios.buscarPorId(l.servicio_id);
     if (!sv) throw new Error(`Servicio ${l.servicio_id} ya no existe`);
     const campos = sv.tipo_solicitud === 'presupuesto' ? CAMPOS_PRESUPUESTO : CAMPOS_SOCORRISMO;
-    const { importe, oferta_id } = aplicarMejorOferta(sv.importe_fijo, await ofertas.activasDeServicio(sv.id));
+    const desglose = desglosarOferta(sv.importe_fijo, await ofertas.activasDeServicio(sv.id));
     preparadas.push({
-      linea_id: l.id, servicio_id: sv.id, tipo_solicitud: sv.tipo_solicitud, importe, oferta_id,
+      linea_id: l.id, servicio_id: sv.id, tipo_solicitud: sv.tipo_solicitud, ...desglose,
       contacto: { nombre: l.nombre, correo: l.correo, telefono: l.telefono },
       datos: Object.fromEntries(campos.map((c) => [c, l[c]])), fotos: l.fotos || [],
       privacidad_ms: l.privacidad_ms ?? null
@@ -84,9 +84,9 @@ exports.crear = async (req, res) => {
         return fallo(res, 'Algunas fotos ya no están disponibles. Vuelve a adjuntarlas antes de confirmar.', 409);
       }
       const resultado = await pedidos.crear({
-        visitante: { nombre: datos.titular, correo: datos.emailfactura, direccion: datos.domicilio,
+        factura: { nombre: datos.titular, correo: datos.emailfactura, direccion: datos.domicilio,
                      nif: datos.nif, telefono: lineas[0].telefono },
-        visitanteId: clienteDe(req)?.visitante_id || null,
+        clienteId: clienteDe(req)?.id || null,
         condiciones: datos.condiciones,
         lineas: await prepararLineas(lineas)
       });
@@ -116,8 +116,8 @@ exports.listar = async (req, res) => {
   try {
     const cliente = clienteDe(req);
     const propios = new Map((await pedidos.listarPorIds(idsDeSesion(req))).map((p) => [p.id, p]));
-    if (cliente) for (const p of await pedidos.listarDeVisitante(cliente.visitante_id)) propios.set(p.id, p);
-    exito(res, [...propios.values()].sort((a, b) => b.id - a.id).map(({ visitante_id, ...resto }) => resto));
+    if (cliente) for (const p of await pedidos.listarDeCliente(cliente.id)) propios.set(p.id, p);
+    exito(res, [...propios.values()].sort((a, b) => b.id - a.id).map(({ cliente_id, ...resto }) => resto));
   } catch (e) { registrar(e); fallo(res, 'No se pudieron leer los pedidos'); }
 };
 
@@ -126,7 +126,7 @@ exports.ver = async (req, res) => {
   try {
     const pedido = await pedidoPropio(req, entero(req.params.id));
     if (!pedido) return fallo(res, 'Pedido no encontrado', 404);
-    const { visitante_id, ...visible } = pedido;
+    const { cliente_id, ...visible } = pedido;
     exito(res, visible);
   } catch (e) { registrar(e); fallo(res, 'No se pudo leer el pedido'); }
 };

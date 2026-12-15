@@ -1,6 +1,6 @@
 // MODELO de pago. Único sitio con SQL de pagos. Si cambia el modelo, solo se sustituye
 // el cuerpo de estas funciones manteniendo lo que reciben y devuelven:
-//   registrar({ pedidoId, numeroOperacion, estado, importeConfirmado }) -> pago | null | SIN_IMPORTE | IMPORTE_CERO
+//   registrar({ pedidoId, numeroOperacion, estado, importeConfirmado, simulado }) -> pago | null | SIN_IMPORTE | IMPORTE_CERO
 //     Si el total difiere del confirmado, devuelve { cambiado: true, importe } sin registrar el pago.
 //     Transacción con el pedido bloqueado. Devuelve null si el pedido NO está 'pendiente_pago'
 //     (ya pagado o cancelado). El importe se calcula aquí, dentro de la transacción: la suma de las
@@ -9,6 +9,7 @@
 //     Si estado = 'aceptado', el pedido pasa a 'pagado'.
 //   buscarPorId(id) -> { id, pedido_id, numero_operacion, importe, fecha, estado, pedido_estado } | null
 const bd = require('./conexion');
+const actividad = require('./actividadModelo');
 const { sumar } = require('../logica/importes');
 const { parecido } = require('./buscar');
 
@@ -18,11 +19,11 @@ const SELECT = `
 
 const SIN_IMPORTE = 'sin_importe', IMPORTE_CERO = 'importe_cero';
 
-async function registrar({ pedidoId, numeroOperacion, estado, importeConfirmado }) {
+async function registrar({ pedidoId, numeroOperacion, estado, importeConfirmado, simulado }) {
   const con = await bd.getConnection();
   try {
     await con.beginTransaction();
-    const [pe] = await con.query('SELECT estado FROM pedido WHERE id = ? FOR UPDATE', [pedidoId]);
+    const [pe] = await con.query('SELECT estado, cliente_id FROM pedido WHERE id = ? FOR UPDATE', [pedidoId]);
     if (!pe[0] || pe[0].estado !== 'pendiente_pago') { await con.rollback(); return null; }
     // Las líneas también se bloquean: un rechazo a la vez espera a que termine el pago
     const [lineas] = await con.query(
@@ -35,9 +36,16 @@ async function registrar({ pedidoId, numeroOperacion, estado, importeConfirmado 
       return { cambiado: true, importe };
     }
     const [r] = await con.query(
-      'INSERT INTO pago (pedido_id, numero_operacion, importe, estado) VALUES (?, ?, ?, ?)',
-      [pedidoId, numeroOperacion, importe, estado]);
-    if (estado === 'aceptado') await con.query("UPDATE pedido SET estado = 'pagado' WHERE id = ?", [pedidoId]);
+      'INSERT INTO pago (pedido_id, numero_operacion, importe, estado, simulado) VALUES (?, ?, ?, ?, ?)',
+      [pedidoId, numeroOperacion, importe, estado, simulado ? 1 : 0]);
+    const clienteId = pe[0].cliente_id;
+    if (estado === 'aceptado') {
+      await con.query("UPDATE pedido SET estado = 'pagado', fecha_pago = NOW() WHERE id = ?", [pedidoId]);
+      await con.query("UPDATE solicitud SET cobrada = 1 WHERE pedido_id = ? AND estado <> 'rechazada'", [pedidoId]);
+      await actividad.anotar(con, { clienteId, accion: 'pedido.pagar', entidad: 'pedido', entidadId: pedidoId, detalle: importe });
+    } else {
+      await actividad.anotar(con, { clienteId, accion: 'pago.rechazar', entidad: 'pago', entidadId: r.insertId, detalle: importe });
+    }
     await con.commit();
     return buscarPorId(r.insertId);
   } catch (e) { await con.rollback(); throw e; }
@@ -58,18 +66,18 @@ async function historico({ estado, texto, desde, hasta, limite, offset }) {
   if (estado) { cond.push('p.estado = ?'); params.push(estado); }
   if (texto) {
     cond.push(`(p.pedido_id = ? OR p.numero_operacion LIKE ? ESCAPE '!'
-      OR COALESCE(pe.factura_nombre, v.nombre) LIKE ? ESCAPE '!' OR COALESCE(pe.factura_correo, v.correo) LIKE ? ESCAPE '!')`);
+      OR pe.factura_nombre LIKE ? ESCAPE '!' OR pe.factura_correo LIKE ? ESCAPE '!')`);
     const numero = Number.isSafeInteger(Number(texto)) ? Number(texto) : 0; // nº de pedido
     params.push(numero, parecido(texto), parecido(texto), parecido(texto));
   }
   if (desde) { cond.push('DATE(p.fecha) >= ?'); params.push(desde); }
   if (hasta) { cond.push('DATE(p.fecha) <= ?'); params.push(hasta); }
   const where = cond.join(' AND ');
-  const DESDE = `FROM pago p JOIN pedido pe ON pe.id = p.pedido_id JOIN visitante v ON v.id = pe.visitante_id`;
+  const DESDE = `FROM pago p JOIN pedido pe ON pe.id = p.pedido_id`;
   const [filas] = await bd.query(
     `SELECT p.id, p.pedido_id, p.numero_operacion, p.importe, p.fecha, p.estado, pe.estado AS pedido_estado,
-            COALESCE(pe.factura_nombre, v.nombre) AS visitante_nombre,
-            COALESCE(pe.factura_correo, v.correo) AS visitante_correo
+            pe.factura_nombre AS visitante_nombre,
+            pe.factura_correo AS visitante_correo
      ${DESDE} WHERE ${where} ORDER BY p.fecha DESC, p.id DESC LIMIT ? OFFSET ?`, [...params, limite, offset]);
   const [t] = await bd.query(
     `SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN p.estado = 'aceptado' THEN p.importe ELSE 0 END), 0) AS suma

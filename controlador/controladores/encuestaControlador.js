@@ -11,7 +11,7 @@ exports.crear = async (req, res) => {
     if (!errores.servicio_id && !(await servicios.buscarPorId(datos.servicio_id)))
       errores.servicio_id = 'El servicio elegido no existe.';
     if (Object.keys(errores).length) return invalido(res, errores);
-    const id = await encuestas.crear(datos);
+    const id = await encuestas.crear({ ...datos, clienteId: req.session.usuario?.rol === 'cliente' ? req.session.usuario.id : null });
     req.session.haEnviado = true; // la sesión se conserva para el freno anti-spam
     exito(res, { id }, 201);
   } catch (e) { registrar(e); fallo(res, 'No se pudo guardar la valoración'); }
@@ -46,7 +46,7 @@ exports.adminPublicar = async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) return fallo(res, 'Encuesta no encontrada', 404);
     if (typeof req.body.publicada !== 'boolean') return invalido(res, { publicada: 'Indica true o false.' });
-    const r = await encuestas.cambiarPublicada(id, req.body.publicada);
+    const r = await encuestas.cambiarPublicada(id, req.body.publicada, req.session.usuario.id);
     if (!r) return fallo(res, 'Encuesta no encontrada', 404);
     exito(res, r);
   } catch (e) { registrar(e); fallo(res, 'No se pudo actualizar la encuesta'); }

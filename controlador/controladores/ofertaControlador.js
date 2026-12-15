@@ -57,7 +57,7 @@ exports.actualizar = async (req, res) => {
     if (Object.keys(errores).length) return invalido(res, errores);
     // Si no se manda «activa», se conserva (antes, editar una oferta desactivada la volvía a activar)
     if (req.body.activa === undefined) datos.activa = Boolean(actual.activa);
-    exito(res, await ofertas.actualizar(id, datos));
+    exito(res, await ofertas.actualizar(id, datos, req.session.usuario.id));
   } catch (e) { registrar(e); fallo(res, 'No se pudo actualizar la oferta'); }
 };
 
@@ -66,7 +66,7 @@ exports.cambiarActiva = async (req, res) => {
   try {
     const id = entero(req.params.id);
     if (typeof req.body.activa !== 'boolean') return invalido(res, { activa: 'Indica true o false.' });
-    const r = id && await ofertas.cambiarActiva(id, req.body.activa);
+    const r = id && await ofertas.cambiarActiva(id, req.body.activa, req.session.usuario.id);
     if (!r) return fallo(res, 'Oferta no encontrada', 404);
     exito(res, r);
   } catch (e) { registrar(e); fallo(res, 'No se pudo actualizar la oferta'); }
@@ -76,7 +76,7 @@ exports.cambiarActiva = async (req, res) => {
 exports.eliminar = async (req, res) => {
   try {
     const id = entero(req.params.id);
-    if (!id || !(await ofertas.eliminar(id))) return fallo(res, 'Oferta no encontrada', 404);
+    if (!id || !(await ofertas.eliminar(id, req.session.usuario.id))) return fallo(res, 'Oferta no encontrada', 404);
     exito(res, { eliminada: id });
   } catch (e) {
     if (e.code === 'ER_ROW_IS_REFERENCED_2') return fallo(res, 'La oferta ya se ha usado en solicitudes. Desactívala en lugar de borrarla.', 409);

@@ -284,3 +284,13 @@ En un pedido pagado con un único pago aceptado, si el importe incluye todas las
 **Mío.** Abrir `modelo/monfergra.mwb` en Workbench. Preguntar a Juan si el primer pedido debe rellenar el NIF y la dirección cuando el perfil está vacío y si hay que guardar qué versión de los textos legales se aceptó. Probar el correo con la cuenta real (`npm run probar-correo`). Revisar con el equipo las decisiones de diseño y los topes. Rechazar una solicitud no devuelve el dinero: hay que decidir cómo se hará con la pasarela real.
 
 **Seguridad antes de producción.** En el servidor real no cargar las semillas, crear el administrador con `npm run crear-admin`, poner `NODE_ENV=production` con un secreto propio, configurar HTTPS (y `PROXY` si hay proxy), rellenar `CORREO_*` y `EMPRESA_*`, y usar la pasarela real o `PASARELA_DEMO=si`. Un solo proceso de Node, `TZ=Europe/Madrid` y ningún administrador con la contraseña de la antigua semilla (si no, el servidor no arranca). Pasos completos en el README.
+
+## 15 de diciembre · base de datos v2
+
+Marcos pidió rehacer la base para conservar lo que se contrató y lo que se cobró. El perfil queda en `cliente` y la facturación en cada pedido. Las solicitudes distinguen ahora cobro, confirmación, rechazo y finalización. Los documentos se numeran por tipo y año. Se registran también las acciones y el resultado de cada correo.
+
+Claude diseñó la v2 y revisó cada fase. ChatGPT preparó el esquema, la migración, las semillas y los cambios del controlador sin cambiar lo que espera la vista. Adaptó las pruebas, las mutaciones, el modelo de Workbench y la documentación. Tras la primera pasada, separó el correo del acceso a la base, corrigió el registro cuando desaparece el documento y cerró el proceso de pruebas. Claude corrigió las dos últimas líneas de las pruebas, una referencia ambigua al correo y la ordenación de un `ENUM`.
+
+Claude comprobó en MariaDB que `probar_10A.js` dio 247 comprobaciones y 0 fallos. `npm test` terminó solo con 606 comprobaciones y 0 fallos en unos 1 min 28 s. `npm run mutaciones` cazó 95 de 95 en 10 min 10 s.
+
+**La base real sigue en v1.** Claude probó una copia. Se detuvo con `ck_falta_actualizar_14_12` porque faltaban las dos actualizaciones. Tras aplicarlas, migró bien. En la real hay que parar la web, hacer una copia externa, aplicar `actualizar_09-12.sql` y `actualizar_14-12.sql`, y después `migrar_a_v2.sql`. Se cierran las sesiones y se pierden los carritos abiertos. Detalles y límites en [el informe del 15/12](modelo-15-12.md).

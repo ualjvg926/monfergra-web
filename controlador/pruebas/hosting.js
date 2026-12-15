@@ -33,6 +33,9 @@ const cuantos = async (sql) => Number(Object.values((await duenio.query(sql))[0]
 // ---------- pruebas ----------
 async function esquemaParaHosting() {
   seccion('Estructura de la base para un hosting');
+  const migracion = fs.readFileSync(path.join(a.RAIZ, 'modelo', 'migrar_a_v2.sql'), 'utf8');
+  ok('migrar_a_v2.sql coincide byte a byte con sus piezas', migracion === require('../herramientas/sql_migracion').generar());
+  ok('la migración no selecciona una base', !herramienta.nombraUnaBase(migracion));
   const originales = herramienta.ORIGENES.map((n) => fs.readFileSync(path.join(a.RAIZ, 'modelo', n), 'utf8'));
   const archivo = fs.readFileSync(herramienta.DESTINO, 'utf8');
   ok('modelo/monfergra_hosting.sql está al día con sus originales (si no: npm run sql-hosting)',

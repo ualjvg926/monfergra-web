@@ -24,7 +24,26 @@ async function main() {
   const { hechas, fallos } = a.resultado;
   console.log(`\n${hechas} comprobaciones, ${fallos.length} fallos`);
   for (const f of fallos) console.log('  -', f);
-  process.exitCode = fallos.length ? 1 : 0;
+  return fallos.length ? 1 : 0;
 }
 
-main().catch((e) => { console.error(`No se han podido pasar las pruebas: ${e.message}`); process.exitCode = 1; });
+async function terminar() {
+  let codigo = 1;
+  try { codigo = await main(); }
+  catch (e) { console.error(`No se han podido pasar las pruebas: ${e.message}`); }
+  // Limitar solo el cierre, nunca la duración de las baterías.
+  const limite = setTimeout(() => {
+    console.error('Tiempo agotado al cerrar las pruebas.');
+    process.exit(1);
+  }, 10000);
+  const pool = require.cache[require.resolve('../modelos/conexion')]?.exports;
+  if (pool) {
+    try { await pool.end(); }
+    catch (e) { console.error('Error al cerrar la base:', e.message); codigo = 1; }
+  }
+  // El lanzador de mutaciones lee el resumen a través de una tubería.
+  await Promise.all([process.stdout, process.stderr].map((flujo) => new Promise((fin) => flujo.write('', fin))));
+  clearTimeout(limite);
+  process.exit(codigo);
+}
+terminar();

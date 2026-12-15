@@ -38,7 +38,7 @@ exports.crear = async (req, res) => {
 
     const { estado, numeroOperacion } = cobrar(resultado);
     // El importe lo calcula el modelo con las solicitudes no rechazadas, nunca sale de la petición
-    const pago = await pagos.registrar({ pedidoId, numeroOperacion, estado, importeConfirmado });
+    const pago = await pagos.registrar({ pedidoId, numeroOperacion, estado, importeConfirmado, simulado: simulada() });
     if (!pago) return fallo(res, 'Este pedido ya no admite pagos', 409);
     if (pago === pagos.SIN_IMPORTE)
       return fallo(res, 'No queda nada que pagar: todas las solicitudes del pedido están rechazadas', 409);

@@ -210,6 +210,119 @@ async function cuentasDePrueba() {
   ok('se crean Ana, Beto y Carla', igual(r, [201, 201, 201]), r);
 }
 
+// Al principio de la batería las series de esta base temporal están vacías.
+async function datosV2() {
+  seccion('Cuentas, numeración, comunicaciones y actividad de v2');
+  const servidor = await arrancar({ CORREO_MODO: 'archivo', CORREO_DE: 'web@monfergra.test',
+    CORREO_AVISOS: 'uno@ejemplo.es,dos@ejemplo.es' });
+  const adm = await admin();
+  ok('el administrador tiene último acceso', await n('SELECT COUNT(*) FROM administrador WHERE id=1 AND ultimo_acceso IS NOT NULL') === 1);
+  await filas('UPDATE administrador SET activo=0 WHERE id=1');
+  try {
+    ok('un administrador inactivo con la contraseña correcta recibe 401',
+      await nuevo().estado('POST', '/auth/admin/login', { usuario: 'admin', contrasena: a.claveDeAdmin() }) === 401);
+  } finally { await filas('UPDATE administrador SET activo=1 WHERE id=1'); }
+  const perfil = { nombre: 'Dora Vega', correo: 'dora@ejemplo.es', telefono: '611223344' };
+  const registro = await nuevo().pedir('POST', '/auth/registro', { ...perfil, privacidad: true, contrasena: CLAVE });
+  const cid = registro[1].data.id;
+  const c = await entrar(perfil.correo);
+  ok('el cliente tiene último acceso', await n('SELECT COUNT(*) FROM cliente WHERE id=? AND ultimo_acceso IS NOT NULL', [cid]) === 1);
+  ok('actualizar perfil y clave', await c.estado('PUT', '/mi/datos', { nombre: perfil.nombre, telefono: perfil.telefono, direccion: 'C/ Luna 5', nif: 'B87654321' }) === 200
+    && await c.estado('PUT', '/mi/contrasena', { actual: CLAVE, nueva: 'nueva-clave-2' }) === 200);
+  const [, encuesta] = await c.pedir('POST', '/encuestas', { servicio_id: 2, puntuacion: 5, comentario: 'Bien' });
+  const eid = encuesta.data.id;
+  ok('publicar deja cliente, fecha de revisión y administrador', await adm.estado('PATCH', `/admin/encuestas/${eid}`, { publicada: true }) === 200
+    && await n('SELECT COUNT(*) FROM encuesta WHERE id=? AND cliente_id=? AND revisada_por=1 AND fecha_revision IS NOT NULL', [eid,cid]) === 1);
+  ok('ocultar la encuesta', await adm.estado('PATCH', `/admin/encuestas/${eid}`, { publicada: false }) === 200);
+
+  await filas("INSERT INTO contador_documento (tipo, anio, ultimo) VALUES ('factura', YEAR(NOW())-1, 37)");
+  const factura = { ...FACTURA, titular: perfil.nombre, emailfactura: perfil.correo };
+  const { pedido_id: pid } = await pedidoDe(c, [{ ...LINEA, ...perfil }, SOCORRO], factura);
+  ok('primer pago', (await pagar(c, pid))[0] === 201);
+  const sid = await n('SELECT id FROM solicitud WHERE pedido_id=? AND servicio_id=2', [pid]);
+  const otro = await n('SELECT id FROM solicitud WHERE pedido_id=? AND servicio_id=3', [pid]);
+  const ruta = `/admin/solicitudes/${sid}`;
+  ok('confirmar y completar', await adm.estado('PATCH', ruta + '/confirmar', { fecha_hora: enDias(10) + 'T10:00' }) === 200
+    && await adm.estado('PATCH', ruta + '/completar') === 200);
+  ok('quedan las dos fechas y los dos responsables', await n(`SELECT COUNT(*) FROM solicitud WHERE id=? AND fecha_confirmacion IS NOT NULL
+    AND confirmada_por=1 AND fecha_completada IS NOT NULL AND completada_por=1`, [sid]) === 1);
+  ok('rechazar la otra solicitud', await adm.estado('PATCH', `/admin/solicitudes/${otro}/rechazar`) === 200);
+  const documentos = () => filas('SELECT *, YEAR(fecha_emision) AS ejercicio FROM documento ORDER BY id');
+  const [fac, pre] = await documentos();
+  const numero = (d, prefijo, orden) => d.anio === d.ejercicio && d.secuencia === orden
+    && d.numero === `${prefijo}-${d.anio}-${String(orden).padStart(6,'0')}`;
+  ok('factura y presupuesto empiezan en uno sin heredar el año anterior', numero(fac,'FAC',1) && numero(pre,'PRE',1)
+    && fac.pedido_id === pid && pre.solicitud_id === sid && Number(fac.importe) === 100);
+  const enviados = () => filas('SELECT * FROM correo_enviado WHERE pedido_id=?', [pid]);
+  await a.hasta(async () => (await enviados()).length >= 5);
+  const mensajes = await enviados();
+  const existe = (tipo, para, asunto, solicitud, documento) => mensajes.filter((m) =>
+    m.tipo === tipo && m.destinatario === para && m.asunto === asunto && m.modo === 'archivo' && m.enviado === 1
+    && m.solicitud_id === solicitud && m.documento_id === documento).length === 1;
+  ok('una fila por destinatario con asunto, modo, resultado y referencias', mensajes.length === 5
+    && existe('justificante', perfil.correo, `Justificante de pago · pedido nº ${pid}`, null, fac.id)
+    && ['uno','dos'].every((u) => existe('aviso_pago', u + '@ejemplo.es', `Pedido nº ${pid} pagado`, null, fac.id))
+    && existe('cita', perfil.correo, `Cita confirmada · solicitud nº ${sid}`, sid, pre.id)
+    && existe('aviso_rechazo', SOCORRO.correo, `Solicitud nº ${otro} rechazada`, otro, null), mensajes);
+
+  const acciones = await filas('SELECT * FROM actividad');
+  for (const [accion, id] of [['cliente.registrar',cid],['cliente.entrar',cid],['cliente.actualizar',cid],
+    ['cliente.cambiar_contrasena',cid],['pedido.crear',pid],['pedido.pagar',pid]])
+    ok(`actividad del cliente: ${accion}`, acciones.some((r) => r.accion === accion && r.entidad_id === id && r.cliente_id === cid));
+  for (const [accion, id] of [['administrador.entrar',1],['solicitud.confirmar',sid],['solicitud.completar',sid],
+    ['solicitud.rechazar',otro],['encuesta.publicar',eid],['encuesta.ocultar',eid],['documento.emitir',pre.id]])
+    ok(`actividad del administrador: ${accion}`, acciones.some((r) => r.accion === accion && r.entidad_id === id && r.administrador_id === 1));
+  ok('actividad de emisión automática', acciones.some((r) => r.accion === 'documento.emitir' && r.entidad_id === fac.id));
+  const cobrar = async () => {
+    const v = nuevo();
+    const p = await pedidoDe(v);
+    return (await pagar(v, p.pedido_id))[0];
+  };
+  ok('segunda factura tras el presupuesto', await cobrar() === 201 && numero((await documentos())[2],'FAC',2));
+  const codigos = await Promise.all([cobrar(), cobrar()]);
+  const ultimas = (await documentos()).slice(3).sort((a,b) => a.secuencia-b.secuencia);
+  ok('dos pagos concurrentes tienen dos números correlativos distintos', igual(codigos,[201,201]) && ultimas.length === 2
+    && numero(ultimas[0],'FAC',3) && numero(ultimas[1],'FAC',4) && ultimas[0].pedido_id !== ultimas[1].pedido_id);
+  ok('el contador separa tipo y año', igual(await filas('SELECT tipo, ultimo FROM contador_documento ORDER BY anio, CAST(tipo AS CHAR)'),
+    [{ tipo:'factura',ultimo:37 }, { tipo:'factura',ultimo:4 }, { tipo:'presupuesto',ultimo:1 }]));
+  const privados = [...Object.values(perfil), 'Ana', 'Beto', 'Carla', '600111222', '600123456', '600 123 456', '@', CLAVE, 'nueva-clave-2'];
+  ok('ningún detalle de actividad contiene datos personales', (await filas('SELECT detalle FROM actividad')).every(
+    (r) => privados.every((dato) => !(r.detalle || '').toLowerCase().includes(dato.toLowerCase()))));
+
+  // Esperar a que terminen los tres envíos por cada factura adicional antes de retirar la tabla.
+  ok('registradas las otras tres facturas y sus avisos', await a.hasta(async () => await n('SELECT COUNT(*) FROM correo_enviado') === 14));
+  const carpeta = path.join(a.carpetaDeSubidas(), 'correos');
+  const antes = new Set(fs.readdirSync(carpeta));
+  await filas('RENAME TABLE correo_enviado TO correos_apartados');
+  try {
+    const [codigo, respuesta] = await nuevo().pedir('POST', '/contacto', CONTACTO);
+    ok('sin registro, la API responde igual y ambos avisos llegan al disco', codigo === 201 && respuesta.data.id > 0
+      && await a.hasta(() => fs.readdirSync(carpeta).filter((f) => !antes.has(f) && f.endsWith('.eml')).length === 2));
+    ok('el error se registra y la aplicación sigue disponible', await a.hasta(() => servidor.texto.includes('ER_NO_SUCH_TABLE'))
+      && await nuevo().estado('GET','/salud') === 200);
+  } finally { await filas('RENAME TABLE correos_apartados TO correo_enviado'); }
+}
+
+async function restriccionesV2() {
+  const app = a.usuarioDeLaApp();
+  ok('se prueban los CHECK con el usuario de permisos mínimos', app.minimo);
+  if (!app.minimo) return;
+  const db = await a.conectar({ user: app.user, password: app.password, database: BD });
+  try {
+    for (const [regla, sql] of [
+      ['ck_encuesta_puntuacion', 'INSERT INTO encuesta (servicio_id,puntuacion) VALUES (2,6)'],
+      ['ck_pago_importe', "INSERT INTO pago (pedido_id,importe,estado) VALUES (1,0,'aceptado')"],
+      ['ck_solicitud_desglose', 'UPDATE solicitud SET importe = importe_base + 1 WHERE id=1']
+    ]) {
+      let error;
+      await db.beginTransaction();
+      try { await db.query(sql); } catch (e) { error = e; }
+      finally { await db.rollback(); }
+      ok(`la base rechaza el dato por ${regla}`, error?.errno === 4025 && error.message.includes(regla), error?.message);
+    }
+  } finally { await db.end(); }
+}
+
 async function accesoDeClientes() {
   seccion('Acceso de clientes: tope por equipo y por cuenta (C3)');
   await arrancar();
@@ -366,6 +479,13 @@ async function justificanteConservaLoCobrado() {
     const [codigo, pago] = await pagar(v, pedido_id);
     ok(`pago de ${total} €`, codigo === 201 && pago.data.importe === total, pago);
     if (despues) ok('rechazo después del pago', await rechazar() === 200);
+    ok('pago simulado, fecha de pago y línea no rechazada cobrada', await n(
+      `SELECT COUNT(*) FROM pedido p JOIN pago a ON a.pedido_id=p.id JOIN solicitud s ON s.pedido_id=p.id
+       WHERE p.id=? AND p.fecha_pago IS NOT NULL AND a.simulado=1 AND s.estado<>'rechazada' AND s.cobrada=1`, [pedido_id]) === 1);
+    ok(`rechazo ${momento}: fecha, administrador, cobro y actividad`, await n(
+      `SELECT COUNT(*) FROM solicitud s JOIN actividad a ON a.entidad_id=s.id AND a.accion='solicitud.rechazar'
+       WHERE s.id=? AND s.fecha_confirmacion IS NULL AND s.fecha_rechazo IS NOT NULL AND s.rechazada_por=1
+       AND a.administrador_id=1 AND s.cobrada=?`, [s.id, Number(despues)]) === 1);
     const pedido = (await v.pedir('GET', '/pedidos'))[1].data.find((p) => p.id === pedido_id);
     const rechazada = pedido.solicitudes.find((f) => f.id === s.id);
     ok(`rechazo ${momento}: total y solicitudes cobradas`, pedido.total === total && pedido.solicitudes.length === 2
@@ -561,7 +681,7 @@ async function ofertasEImportes() {
 
   const w = nuevo();
   const cero = (await pedidoDe(w)).pedido_id;
-  await filas('UPDATE solicitud SET importe = 0 WHERE pedido_id = ?', [cero]);
+  await filas('UPDATE solicitud SET importe = 0, descuento = importe_base WHERE pedido_id = ?', [cero]);
   [e, r] = await pagar(w, cero);
   ok('un pedido que suma 0,00 € no se cobra: 409 y sin pago',
     e === 409 && r.error.includes('0,00 €') && await n('SELECT COUNT(*) FROM pago WHERE pedido_id = ?', [cero]) === 0, r);
@@ -621,6 +741,10 @@ async function pedidosSinPagar() {
   const fotos = (x) => n('SELECT COUNT(*) FROM foto_solicitud WHERE solicitud_id = ?', [x.s]);
   ok('el de hace 8 días sin pagar queda cancelado, sin fotos en la base ni en el disco',
     await estado(viejo) === 'cancelado' && await fotos(viejo) === 0 && !fs.existsSync(carpeta(viejo)));
+  ok('cancelación fechada, con motivo y actividad sin usuario', await n(
+    `SELECT COUNT(*) FROM pedido p JOIN actividad a ON a.entidad_id=p.id AND a.accion='pedido.cancelar_sin_pagar'
+     WHERE p.id=? AND p.fecha_cancelacion IS NOT NULL AND p.motivo_cancelacion='sin_pagar'
+       AND a.cliente_id IS NULL AND a.administrador_id IS NULL`, [viejo.p]) === 1);
   ok('ya no sale en el panel y no se puede pagar', !(await pendientes(adm)).some((f) => f.pedido_id === viejo.p) && (await pagar(viejo.c, viejo.p))[0] === 409);
   ok('el de hace 6 días sigue igual y se puede pagar', await estado(reciente) === 'pendiente_pago' && await fotos(reciente) === 1
     && fs.existsSync(carpeta(reciente)) && (await pagar(reciente.c, reciente.p))[0] === 201);
@@ -703,9 +827,10 @@ async function facturaConDosProcesos() {
     ok('sin errores en el registro de ninguno', !uno.texto.includes('Error') && !otro.texto.includes('Error'), uno.texto + otro.texto);
 
     // Las claves del modelo, directamente en la base: una factura por pedido y un presupuesto por solicitud
+    let secuencia = 900000;
     const meter = async (tipo, numero, columna, id) => {
       try {
-        await filas(`INSERT INTO documento (tipo, numero, ${columna}, ruta_pdf) VALUES (?, ?, ?, 'documentos/prueba.pdf')`, [tipo, numero, id]);
+        await filas(`INSERT INTO documento (tipo, numero, ${columna}, ruta_pdf, anio, secuencia) VALUES (?, ?, ?, 'documentos/prueba.pdf', 2001, ?)`, [tipo, numero, id, ++secuencia]);
         return 'entra';
       } catch (e) { return e.code; }
     };
@@ -841,7 +966,7 @@ module.exports = async function bateriaDeArreglos() {
   await a.crearBase(BD);
   try {
     consultas = await a.conectar({ database: BD });
-    const todas = [cuentasDePrueba, accesoDeClientes, cambioDeContrasena, caducidadDeSesiones, sesionesPagosYConfirmaciones,
+    const todas = [cuentasDePrueba, datosV2, restriccionesV2, accesoDeClientes, cambioDeContrasena, caducidadDeSesiones, sesionesPagosYConfirmaciones,
       importeConfirmado, justificanteConservaLoCobrado,
       pedidosYPagos, subidaDeFotos, privacidadYCondiciones, valoraciones, fechasDeCitas, ofertasEImportes, chatAlEntrar,
       variasPeticionesALaVez, pedidosSinPagar, fotosSinMetadatos, peticionesDeOtrasWebs, facturaConDosProcesos,

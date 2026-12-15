@@ -95,7 +95,7 @@ async function main() {
   const registro = console.error;
   console.error = () => {}; // enviar() apunta el fallo en el registro; aquí se cuenta una sola vez, más abajo
   let r;
-  try { r = await correo.enviar({ para: destino, asunto: ASUNTO, texto: TEXTO, adjuntos: pdfsDeEjemplo(destino) }); }
+  try { r = await correo.enviar({ tipo: 'prueba', para: destino, asunto: ASUNTO, texto: TEXTO, adjuntos: pdfsDeEjemplo(destino) }); }
   finally { console.error = registro; }
 
   console.log('');

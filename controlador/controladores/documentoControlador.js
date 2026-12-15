@@ -21,11 +21,11 @@ function una(clave, trabajo) {
 }
 
 // Crea el documento en la base y su PDF en disco. Si el PDF no se puede guardar, no queda fila huérfana.
-async function emitir({ tipo, origen, emitidoPor, maquetar }) {
+async function emitir({ tipo, origen, emitidoPor, importe, maquetar }) {
   let documento = await documentos.buscarPorOrigen(tipo, origen);
   let creado = !documento;
   if (creado) {
-    try { documento = await documentos.crear({ tipo, ...origen, emitidoPor }); }
+    try { documento = await documentos.crear({ tipo, ...origen, emitidoPor, importe }); }
     catch (e) {
       // Las claves únicas del modelo, (tipo, pedido_id) y (tipo, solicitud_id), hacen que si otro proceso se ha
       // adelantado la base rechace el segundo documento: se usa el suyo y no se envían correos repetidos.
@@ -48,6 +48,9 @@ const euros = maqueta.euros;
 const FIRMA = '\nUn saludo,\nMONFERGRA S.L.\n';
 
 // ---------- Justificante de pago (pedido pagado; tipo «factura» en la base) ----------
+// En pagos migrados la v1 solo identificaba las simulaciones por su número de operación.
+const pagoSimulado = (pago) => Boolean(pago.simulado) || String(pago.numero_operacion || '').startsWith('SIM-');
+
 // Devuelve null si el pedido no tiene un pago aceptado.
 function emitirFactura(pedidoId) {
   return una(`factura:${pedidoId}`, async () => {
@@ -55,15 +58,15 @@ function emitirFactura(pedidoId) {
     const pago = completos?.pagos.find((p) => p.estado === 'aceptado');
     if (!pago) return null;
     // Un rechazo posterior al pago no implica una devolución.
-    const lineas = completos.solicitudes.filter((s) => pedidos.cobrada(completos.pedido, s));
+    const lineas = completos.solicitudes.filter((s) => s.cobrada);
     if (sumar(lineas.map((s) => s.importe)) !== sumar([pago.importe]))
       registrar(new Error('El desglose del justificante no coincide con el pago del pedido ' + pedidoId));
     const datos = { ...completos, solicitudes: lineas };
     const r = await emitir({
-      tipo: 'factura', origen: { pedidoId },
+      tipo: 'factura', origen: { pedidoId }, importe: pago.importe,
       maquetar: (d) => maqueta.justificante({
         numero: d.numero, fechaEmision: d.fecha_emision, pedido: datos.pedido, visitante: datos.visitante,
-        solicitudes: datos.solicitudes, pago, simulado: String(pago.numero_operacion || '').startsWith('SIM-')
+        solicitudes: datos.solicitudes, pago, simulado: pagoSimulado(pago)
       })
     });
     return { ...r, datos, pago };
@@ -75,9 +78,9 @@ async function alPagar(pedidoId) {
   const r = await emitirFactura(pedidoId);
   if (!r?.creado) return r;
   const { documento, datos, pago, buffer } = r;
-  const simulado = String(pago.numero_operacion || '').startsWith('SIM-');
+  const simulado = pagoSimulado(pago);
   correo.enviar({
-    para: datos.visitante.correo,
+    tipo: 'justificante', pedidoId, documentoId: documento.id, para: datos.visitante.correo,
     asunto: `Justificante de pago · pedido nº ${datos.pedido.id}`,
     texto: `Hola ${datos.visitante.nombre}:\n\nHemos recibido el pago de ${euros(pago.importe)} del pedido nº ${datos.pedido.id}.\n`
       + `Adjuntamos el justificante (${documento.numero}) en PDF.\n`
@@ -86,6 +89,7 @@ async function alPagar(pedidoId) {
     adjuntos: [{ nombre: `${documento.numero}.pdf`, tipo: 'application/pdf', contenido: buffer }]
   });
   correo.avisarEquipo({
+    tipo: 'aviso_pago', pedidoId, documentoId: documento.id,
     asunto: `Pedido nº ${datos.pedido.id} pagado`,
     texto: `Pedido nº ${datos.pedido.id} pagado: ${euros(pago.importe)}.\nCliente: ${datos.visitante.nombre} <${datos.visitante.correo}>.\n`
       + datos.solicitudes.map((s) => `- Solicitud nº ${s.id}: ${maqueta.concepto(s)}`).join('\n')
@@ -117,6 +121,7 @@ async function alConfirmar(solicitudId) {
     : `Piscina: ${s.direccion_piscina}.\nDel ${maqueta.fechaES(s.fecha_inicio)} al ${maqueta.fechaES(s.fecha_fin)}, ${s.horario}.`;
   correo.enviar({
     para: s.visitante_correo,
+    tipo: 'cita', pedidoId: s.pedido_id, solicitudId: s.id, documentoId: documento.id,
     asunto: presupuesto ? `Cita confirmada · solicitud nº ${s.id}` : `Reserva confirmada · solicitud nº ${s.id}`,
     texto: `Hola ${s.visitante_nombre}:\n\nHemos confirmado tu solicitud nº ${s.id} (${s.servicio}).\n${cuando}\n\n`
       + `Adjuntamos el documento de confirmación (${documento.numero}) en PDF.${FIRMA}`,
@@ -129,6 +134,7 @@ async function alConfirmar(solicitudId) {
 function alRechazar(s) {
   correo.enviar({
     para: s.visitante_correo,
+    tipo: 'aviso_rechazo', pedidoId: s.pedido_id, solicitudId: s.id,
     asunto: `Solicitud nº ${s.id} rechazada`,
     texto: `Hola ${s.visitante_nombre}:\n\nTu solicitud nº ${s.id} (${s.servicio}) no ha podido confirmarse.\n`
       + `Si tienes dudas, contacta con nosotros.${FIRMA}`
@@ -183,7 +189,7 @@ const publico = (d) => ({
 // GET /api/mi/documentos
 exports.misDocumentos = async (req, res) => {
   try {
-    exito(res, (await documentos.delVisitante(req.session.usuario.visitante_id)).map(publico));
+    exito(res, (await documentos.delCliente(req.session.usuario.id)).map(publico));
   } catch (e) { registrar(e); fallo(res, 'No se pudieron leer los documentos'); }
 };
 
@@ -191,7 +197,7 @@ exports.misDocumentos = async (req, res) => {
 exports.miDocumento = async (req, res) => {
   try {
     const id = entero(req.params.id);
-    const documento = id && await documentos.deVisitante(id, req.session.usuario.visitante_id);
+    const documento = id && await documentos.deCliente(id, req.session.usuario.id);
     if (!documento || !await servir(res, documento)) fallo(res, 'Documento no encontrado', 404);
   } catch (e) { registrar(e); fallo(res, 'No se pudo leer el documento'); }
 };

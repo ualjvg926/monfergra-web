@@ -1,17 +1,19 @@
 // MODELO de encuesta. Único sitio con SQL de esta entidad.
-//   crear({ servicio_id, puntuacion, comentario, nombre_mostrado }) -> id   (publicada = false)
+//   crear({ servicio_id, puntuacion, comentario, nombre_mostrado, clienteId? }) -> id   (publicada = false)
 //   resumen()            -> { total, media, por_servicio: [{ servicio_id, servicio, total, media }] }
 //        Solo cuentan las valoraciones PUBLICADAS (decisión del equipo, 12/12): las que el administrador no ha
 //        revisado no mueven la nota que ve el público.
 //   listarPublicadas(n)  -> [{ id, servicio, puntuacion, comentario, nombre_mostrado, fecha }]  (solo publicada = 1, con comentario)
 //   listarAdmin(publicada|null) -> todas las filas con su servicio, más nuevas primero
-//   cambiarPublicada(id, valor) -> fila | null
+//   cambiarPublicada(id, valor, adminId) -> fila | null
 const bd = require('./conexion');
+const actividad = require('./actividadModelo');
+const { transaccion } = require('./transaccion');
 
-async function crear({ servicio_id, puntuacion, comentario, nombre_mostrado }) {
+async function crear({ servicio_id, puntuacion, comentario, nombre_mostrado, clienteId = null }) {
   const [r] = await bd.query(
-    'INSERT INTO encuesta (servicio_id, puntuacion, comentario, nombre_mostrado) VALUES (?, ?, ?, ?)',
-    [servicio_id, puntuacion, comentario || null, nombre_mostrado || null]);
+    'INSERT INTO encuesta (servicio_id, puntuacion, comentario, nombre_mostrado, cliente_id) VALUES (?, ?, ?, ?, ?)',
+    [servicio_id, puntuacion, comentario || null, nombre_mostrado || null, clienteId]);
   return r.insertId;
 }
 async function resumen() {
@@ -39,9 +41,16 @@ async function listarAdmin(publicada) {
     : await bd.query(`${ADMIN} WHERE e.publicada = ? ORDER BY e.fecha DESC, e.id DESC`, [publicada ? 1 : 0]);
   return f;
 }
-async function cambiarPublicada(id, valor) {
-  const [r] = await bd.query('UPDATE encuesta SET publicada = ? WHERE id = ?', [valor ? 1 : 0, id]);
-  if (!r.affectedRows) return null;
+async function cambiarPublicada(id, valor, adminId) {
+  const cambio = await transaccion(async (con) => {
+    const [r] = await con.query('UPDATE encuesta SET publicada = ?, fecha_revision = NOW(), revisada_por = ? WHERE id = ?',
+      [valor ? 1 : 0, adminId, id]);
+    if (!r.affectedRows) return false;
+    await actividad.anotar(con, { administradorId: adminId, accion: valor ? 'encuesta.publicar' : 'encuesta.ocultar',
+      entidad: 'encuesta', entidadId: id });
+    return true;
+  });
+  if (!cambio) return null;
   const [f] = await bd.query(`${ADMIN} WHERE e.id = ?`, [id]);
   return f[0] || null;
 }

@@ -1,10 +1,10 @@
 // Mutaciones: comprueba que las pruebas notan cada arreglo de la revisión del 10/12 (y, desde el 14/12, los del
-// modelo: C4, I4, M3 y M15, y la comprobación de la base al arrancar). Estropea a propósito una
+// modelo: C4, I4, M3 y M15), la migración y las reglas de la base v2. Estropea a propósito una
 // regla cada vez en una COPIA temporal del proyecto, pasa la parte de las pruebas que debería notarlo y apunta si
 // alguna comprobación falla («cazada») o si pasan todas («SOBREVIVE»: a esa regla le falta una prueba).
 // Tus archivos no se tocan: copia controlador/ (sin node_modules, subidas ni .env), modelo/ y vista/ a una
 // carpeta temporal y la borra al terminar; las dependencias se leen de controlador/node_modules (NODE_PATH).
-//   npm run mutaciones                las 82, con una pasada limpia antes (unos 9 minutos)
+//   npm run mutaciones                las 95, con una pasada limpia antes
 //   npm run mutaciones -- C3a,M4b     solo esas
 //   npm run mutaciones -- --lista     la lista, sin pasar nada
 // Igual que npm test, necesita MySQL arrancado y NO se puede pasar a la vez que npm test: comparten el usuario de
@@ -26,10 +26,10 @@ const m = (id, nombre, bateria, partes, ...cambios) => ({ id, nombre, bateria, p
 const MUTACIONES = [
   m('C1a', 'Se cobra sin comparar el importe confirmado', 'arreglos', 'importeConfirmado',
     ['modelos/pagoModelo.js', 'if (sumar([importeConfirmado]) !== importe)', 'if (false)']),
-  m('C1b1', 'No se marca el rechazo posterior al pago', 'arreglos', 'justificanteConservaLoCobrado',
-    ['modelos/solicitudModelo.js', 'fecha_confirmacion = IF(?, NOW(), NULL)', 'fecha_confirmacion = IF(?, NULL, NULL)']),
+  m('C1b1', 'Un rechazo posterior al pago borra el cobro', 'arreglos', 'justificanteConservaLoCobrado',
+    ["modelos/solicitudModelo.js","estado = 'rechazada', fecha_rechazo","estado = 'rechazada', cobrada = 0, fecha_rechazo"]),
   m('C1b2', 'El justificante omite las rechazadas tras pagar', 'arreglos', 'justificanteConservaLoCobrado',
-    ['controladores/documentoControlador.js', 'pedidos.cobrada(completos.pedido, s)', "s.estado !== 'rechazada'"]),
+    ["controladores/documentoControlador.js","completos.solicitudes.filter((s) => s.cobrada)","completos.solicitudes.filter((s) => s.estado !== 'rechazada')"]),
   m('C1b3', 'El total pagado omite las rechazadas tras pagar', 'arreglos', 'justificanteConservaLoCobrado',
     ['modelos/pedidoModelo.js', "p.estado === 'pagado' ? x.cobrada : x.estado !== 'rechazada'", "x.estado !== 'rechazada'"]),
   m('C1c', 'Se acepta un porcentaje que redondea la reserva a cero', 'arreglos', 'ofertasEImportes',
@@ -66,7 +66,7 @@ const MUTACIONES = [
   m('I6d', 'Cualquier archivo pasa por foto (no se mira su contenido)', 'arreglos', 'sesionesPagosYConfirmaciones',
     ['almacen/fotos.js', 'function tipoReal(b) {', "function tipoReal(b) { return 'png';"]),
   m('I6e', 'Dos confirmaciones a la vez entran las dos', 'arreglos', 'sesionesPagosYConfirmaciones',
-    ['modelos/solicitudModelo.js', "       WHERE id = ? AND estado = 'pendiente'`, [adminId, id]);", '       WHERE id = ?`, [adminId, id]);']),
+    ["modelos/solicitudModelo.js","UPDATE solicitud SET estado = 'confirmada', fecha_confirmacion = NOW(), confirmada_por = ?\n       WHERE id = ? AND estado = 'pendiente'","UPDATE solicitud SET estado = 'confirmada', fecha_confirmacion = NOW(), confirmada_por = ?\n       WHERE id = ?"]),
   m('I1a', 'Pedidos sin tope por sesión', 'arreglos', 'pedidosYPagos',
     ['rutas/pedidos.js', "limitar('pedido', { porSesion: 5,", "limitar('pedido', { porSesion: 500,"]),
   m('I1b', 'Pagos sin tope por sesión', 'arreglos', 'pedidosYPagos',
@@ -141,7 +141,7 @@ const MUTACIONES = [
     ['controladores/documentoControlador.js', "      const suyo = e.code === 'ER_DUP_ENTRY' && await documentos.buscarPorOrigen(tipo, origen);",
       '      const suyo = false;']),
   m('M16', 'No se mira si un administrador tiene la contraseña de la antigua semilla', 'arreglos', 'administradorAntiguo',
-    ['servidor.js', '    await comprobarAdministradores();\n', '']),
+    ["servidor.js","await comprobarAdministradores();",""]),
   m('M17', 'En los buscadores, «%» y «_» hacen de comodín', 'arreglos', 'buscadores',
     ['modelos/buscar.js', "const parecido = (t) => `%${String(t).replace(/[!%_]/g, '!$&')}%`;", 'const parecido = (t) => `%${String(t)}%`;']),
   m('X2', 'El registro copia el mensaje del error de la base', 'arreglos', 'registrosSinDatos',
@@ -154,25 +154,21 @@ const MUTACIONES = [
     ['logica/pdf.js', 'if (trozo && ((unidades + u) * tam) / 1000 > ancho)', 'if (trozo && ((unidades + u) * tam) / 1000 > ancho * 2)']),
   m('M18', '.env.ejemplo no explica NODE_ENV', 'arreglos', 'piezasSueltas', ['.env.ejemplo', '# NODE_ENV=production\n', '']),
 
-  // 14/12: el modelo es nuestro (C4, I4, M3 y M15) y el arranque comprueba actualizar_14-12.sql
+  // 14/12: el modelo es nuestro (C4, I4, M3 y M15) y el arranque comprueba el esquema v2
   m('C4a', 'El justificante y su correo salen con los datos del perfil, no los del pedido', 'cuentas', 'facturacionEnElPedido',
-    ['modelos/pedidoModelo.js', `SELECT v.id, COALESCE(p.factura_nombre, v.nombre) AS nombre, COALESCE(p.factura_correo, v.correo) AS correo,
-            v.telefono, IF(p.factura_nombre IS NULL, v.nif, p.factura_nif) AS nif,
-            COALESCE(p.factura_direccion, v.direccion) AS direccion`, 'SELECT v.id, v.nombre, v.correo, v.telefono, v.nif, v.direccion']),
+    ["modelos/pedidoModelo.js","SELECT cliente_id AS id, factura_nombre AS nombre, factura_correo AS correo, telefono,\n            factura_nif AS nif, factura_direccion AS direccion FROM pedido WHERE id = ?","SELECT c.id, c.nombre, c.correo, c.telefono, c.nif, c.direccion FROM pedido p JOIN cliente c ON c.id=p.cliente_id WHERE p.id = ?"]),
   m('C4b', 'Pedir como cliente cambia el NIF y la dirección de su perfil', 'cuentas', 'facturacionEnElPedido',
-    ['modelos/pedidoModelo.js', "'UPDATE visitante SET fecha_primer_pedido = COALESCE(fecha_primer_pedido, NOW()) WHERE id = ?', [vid]);",
-      "'UPDATE visitante SET nif = ?, direccion = ?, fecha_primer_pedido = COALESCE(fecha_primer_pedido, NOW()) WHERE id = ?',\n        [visitante.nif || null, visitante.direccion, vid]);"]),
+    ["modelos/pedidoModelo.js","    const solicitudes = [];","    if (clienteId) await con.query('UPDATE cliente SET nif=?, direccion=? WHERE id=?', [factura.nif, factura.direccion, clienteId]);\n    const solicitudes = [];"]),
   m('C4c', 'El panel enseña el nombre del perfil en las solicitudes sin contacto propio', 'cuentas', 'facturacionEnElPedido',
-    ['modelos/solicitudModelo.js', 'COALESCE(s.contacto_nombre, p.factura_nombre, v.nombre) AS visitante_nombre',
-      'COALESCE(s.contacto_nombre, v.nombre) AS visitante_nombre']),
+    ["modelos/solicitudModelo.js","s.contacto_nombre AS visitante_nombre","(SELECT nombre FROM cliente WHERE id=p.cliente_id) AS visitante_nombre"]),
   m('C4d', 'El histórico de pagos enseña el nombre del perfil, no el titular del pedido', 'cuentas', 'facturacionEnElPedido',
-    ['modelos/pagoModelo.js', 'COALESCE(pe.factura_nombre, v.nombre) AS visitante_nombre', 'v.nombre AS visitante_nombre']),
+    ["modelos/pagoModelo.js","pe.factura_nombre AS visitante_nombre","(SELECT nombre FROM cliente WHERE id=pe.cliente_id) AS visitante_nombre"]),
   m('I4d', 'El pedido no guarda cuándo se aceptaron las condiciones', 'cuentas', 'facturacionEnElPedido',
     ['modelos/pedidoModelo.js', 'IF(?, NOW(), NULL))', 'IF(?, NULL, NULL))']),
   m('I4e', 'La solicitud no guarda cuándo se aceptó la privacidad', 'cuentas', 'facturacionEnElPedido',
     ['controladores/carritoControlador.js', '      privacidad_ms: Date.now(),', '      privacidad_ms: null,']),
   m('I4f', 'El registro no guarda cuándo se aceptó la privacidad', 'cuentas', 'facturacionEnElPedido',
-    ['modelos/clienteModelo.js', '       VALUES (?, ?, ?, ?, ?, NOW())`,', '       VALUES (?, ?, ?, ?, ?, NULL)`,']),
+    ["modelos/clienteModelo.js","VALUES (?, ?, ?, ?, ?, ?, NOW())","VALUES (?, ?, ?, ?, ?, ?, NULL)"]),
   m('I4g', 'El contacto no guarda cuándo se aceptó la privacidad', 'cuentas', 'facturacionEnElPedido',
     ['modelos/contactoModelo.js', '     VALUES (?, ?, ?, ?, NOW())`,', '     VALUES (?, ?, ?, ?, NULL)`,']),
   m('I4h', 'La hora de aceptación sale en el carrito', 'cuentas', 'facturacionEnElPedido',
@@ -183,18 +179,17 @@ const MUTACIONES = [
   m('A14b', 'El arranque no mira el tipo de las columnas', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
     ['modelos/esquemaModelo.js', 'return tipo === undefined || (r.tipo !== undefined && tipo !== r.tipo.toLowerCase());', 'return tipo === undefined;']),
   m('A14c', 'Con dos actualizaciones pendientes, el arranque solo pide la primera', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
-    ['servidor.js', "const importar = scripts.length > 1 ? `${scripts.slice(0, -1).join(', ')} y ${scripts.at(-1)}` : scripts[0];",
-      'const importar = scripts[0];']),
+    ["servidor.js"," y modelo/${A_14_12}, y después modelo/${V2}.","."]),
   m('A14d', 'El arranque no mira si la clave es única', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
     ['modelos/esquemaModelo.js', 'if (!indice.unico || !mismas)', 'if (!mismas)']),
   m('A14e', 'El arranque no mira las columnas de la clave', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
     ['modelos/esquemaModelo.js', 'if (!indice.unico || !mismas)', 'if (!indice.unico)']),
   m('I4i', 'La solicitud guarda la hora del pedido como hora de aceptación', 'cuentas', 'facturacionEnElPedido',
     ['modelos/pedidoModelo.js', 'FROM_UNIXTIME(?))', 'IF(? IS NULL, NULL, NOW()))']),
-  m('U14b', 'actualizar_14-12.sql sobrescribe los datos de facturación de todos los pedidos', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
-    ['../modelo/actualizar_14-12.sql', ' WHERE p.factura_nombre IS NULL;', ' WHERE TRUE;']),
-  m('U14', 'actualizar_14-12.sql no copia los datos de facturación a los pedidos que ya había', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
-    ['../modelo/actualizar_14-12.sql', ' WHERE p.factura_nombre IS NULL;', ' WHERE FALSE;']),
+  m('U14b', 'La migración sobrescribe el titular propio con el del perfil', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ["../modelo/migrar_a_v2.sql","COALESCE(p.factura_nombre, v.nombre)","v.nombre"]),
+  m('U14', 'La migración pierde el titular si faltaba la factura propia', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ["../modelo/migrar_a_v2.sql","COALESCE(p.factura_nombre, v.nombre)","COALESCE(p.factura_nombre, '')"]),
   m('J14a', '/auth/yo da a un cliente el correo de un administrador', 'cuentas', 'correoAdministrador',
     ['controladores/authControlador.js', "if (u.rol === 'administrador') datos.correo = await administradores.correoDe(u.id);", "datos.correo = await administradores.correoDe(u.id);"]),
   m('J14b', 'Sin la columna, /auth/yo del administrador da error', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
@@ -202,17 +197,44 @@ const MUTACIONES = [
   m('J14c', 'crear-admin no guarda el correo', 'cuentas', 'correoAdministrador',
     ['herramientas/crear_admin.js', "await administradores.guardar(usuario, hash, correo);", "await administradores.guardar(usuario, hash);"]),
   m('J14d', 'Cambiar la contraseña borra el correo', 'cuentas', 'correoAdministrador',
-    ['modelos/administradorModelo.js', "correo = COALESCE(VALUES(correo), correo)", "correo = VALUES(correo)"]),
-  m('J14e', 'actualizar_14-12.sql no añade administrador.correo', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
-    ['../modelo/actualizar_14-12.sql', "ALTER TABLE administrador ADD COLUMN IF NOT EXISTS correo varchar(150) DEFAULT NULL AFTER usuario;", ""]),
-  m('U14c', 'El script marca como cobradas líneas rechazadas antes de pagar', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
-    ['../modelo/actualizar_14-12.sql', "a.importe = t.T_todas AND t.T_todas <> t.T_vivas", "t.T_todas <> t.T_vivas"]),
-  m('U14d', 'El script no arregla los pedidos antiguos', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
-    ['../modelo/actualizar_14-12.sql', "a.importe = t.T_todas AND t.T_todas <> t.T_vivas", "FALSE"]),
+    ["modelos/administradorModelo.js","correo = COALESCE(?, correo)","correo = ?"]),
+  m('J14e', 'La migración pierde el correo del administrador', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ["../modelo/migrar_a_v2.sql","SELECT id, usuario, correo, contrasena_hash FROM v1_administrador","SELECT id, usuario, NULL, contrasena_hash FROM v1_administrador"]),
+  m('U14c', 'La migración cobra también las rechazadas antes de pagar', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ["../modelo/migrar_a_v2.sql","(s.estado <> 'rechazada' OR s.fecha_confirmacion IS NOT NULL)","TRUE"]),
+  m('U14d', 'La migración pierde el cobro de las rechazadas después de pagar', 'cuentas', 'facturacionEnElPedido,arranqueYConfiguracion',
+    ["../modelo/migrar_a_v2.sql","(s.estado <> 'rechazada' OR s.fecha_confirmacion IS NOT NULL)","(s.estado <> 'rechazada')"]),
   m('M3e', 'El modelo guarda la hora de la visita como timestamp', 'arreglos', 'fechasDeCitas',
     ['../modelo/monfergra.sql', '  `fecha_hora_visita` datetime DEFAULT NULL,', '  `fecha_hora_visita` timestamp NULL DEFAULT NULL,']),
   m('M15b', 'El modelo admite dos facturas del mismo pedido', 'arreglos', 'facturaConDosProcesos',
-    ['../modelo/monfergra.sql', '  UNIQUE KEY `uq_documento_pedido` (`tipo`,`pedido_id`),\n  UNIQUE KEY `uq_documento_solicitud` (`tipo`,`solicitud_id`),\n', ''])
+    ["../modelo/monfergra.sql","  UNIQUE KEY uq_documento_pedido (tipo, pedido_id),\n",""]),
+  // Reglas propias de v2
+  m('V2a', 'No marca las líneas cobradas', 'arreglos', 'justificanteConservaLoCobrado',
+    ["modelos/pagoModelo.js","SET cobrada = 1","SET cobrada = 0"]),
+  m('V2b', 'Omite la fecha de pago', 'arreglos', 'justificanteConservaLoCobrado',
+    ["modelos/pagoModelo.js","fecha_pago = NOW()","fecha_pago = NULL"]),
+  m('V2c', 'Pierde la fecha del rechazo tras cobrar', 'arreglos', 'justificanteConservaLoCobrado',
+    ["modelos/solicitudModelo.js","fecha_rechazo = NOW()","fecha_rechazo = IF(cobrada, NULL, NOW())"]),
+  m('V2d', 'Mezcla las series de presupuestos y facturas', 'arreglos', 'datosV2',
+    ["modelos/documentoModelo.js","[tipo, f.anio]","['factura', f.anio]"]),
+  m('V2e', 'Usa el contador del año anterior', 'arreglos', 'datosV2',
+    ["modelos/documentoModelo.js","[tipo, f.anio]","[tipo, f.anio - 1]"]),
+  m('V2f', 'Guarda el correo de facturación en actividad', 'arreglos', 'datosV2',
+    ["modelos/pedidoModelo.js","accion: 'pedido.crear',","accion: 'pedido.crear', detalle: factura.correo,"]),
+  m('V2g', 'Un fallo de registro cambia el resultado del envío', 'cuentas', 'enviosPorSmtp',
+    ["logica/correo.js","catch (e) { registrar(e); }","catch (e) { registrar(e); return { enviado: false }; }"]),
+  m('V2h', 'Permite entrar a administradores inactivos', 'arreglos', 'datosV2',
+    ["modelos/administradorModelo.js"," AND activo = 1",""]),
+  m('V2i', 'El pago simulado se guarda como real', 'arreglos', 'justificanteConservaLoCobrado',
+    ["modelos/pagoModelo.js","simulado ? 1 : 0","0"]),
+  m('V2j', 'Guarda el importe final como base sin descuento', 'api', '',
+    ["modelos/pedidoModelo.js","l.importe_base, l.descuento, l.importe","l.importe, 0, l.importe"]),
+  m('V2k', 'Quita ck_encuesta_puntuacion', 'arreglos', 'restriccionesV2',
+    ["../modelo/monfergra.sql","  CONSTRAINT ck_encuesta_puntuacion CHECK (puntuacion BETWEEN 1 AND 5),\n",""]),
+  m('V2l', 'Quita ck_pago_importe', 'arreglos', 'restriccionesV2',
+    ["../modelo/monfergra.sql","  CONSTRAINT ck_pago_importe CHECK (importe > 0),\n",""]),
+  m('V2m', 'Quita ck_solicitud_desglose', 'arreglos', 'restriccionesV2',
+    ["../modelo/monfergra.sql","  CONSTRAINT ck_solicitud_desglose CHECK (importe = importe_base - descuento),\n",""])
 ];
 
 // Copia lo que necesitan las pruebas: controlador/ (sin node_modules, subidas ni .env), modelo/ y vista/
@@ -279,7 +301,7 @@ function principal() {
 
   // Antes de nada, las pruebas tienen que pasar sin estropear nada (si no, una «cazada» no diría nada)
   const limpias = [...new Set(elegidas.map((x) => `${x.bateria}|${x.partes}`))];
-  const bases = pedidas ? limpias : ['arreglos|', 'cuentas|'];
+  const bases = pedidas ? limpias : [...new Set(elegidas.map((x) => x.bateria + '|'))];
   for (const clave of bases) {
     const [bateria, partes] = clave.split('|');
     const r = pasar(copia, bateria, partes, `limpia-${bateria}-${(partes || 'todo').replace(/,/g, '+')}`);

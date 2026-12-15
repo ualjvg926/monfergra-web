@@ -13,6 +13,7 @@ exports.crear = async (req, res) => {
     const id = await contactos.crear({ ...datos, clienteId: req.session.usuario?.rol === 'cliente' ? req.session.usuario.id : null });
     req.session.haEnviado = true; // la sesión se conserva para el freno anti-spam
     avisarEquipo({ // solo si hay CORREO_AVISOS; no espera ni falla
+      tipo: 'aviso_admin',
       asunto: `Mensaje nuevo de ${datos.nombre}`,
       texto: `Mensaje de contacto nº ${id}
 Nombre: ${datos.nombre}

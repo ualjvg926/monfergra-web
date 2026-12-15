@@ -1,7 +1,7 @@
 // Crea un administrador o cambia su contraseña.   Uso:  npm run crear-admin
 //   npm run crear-admin -- --correo dirección   fija o cambia el correo. Si se omite, conserva el anterior.
 // Se puede combinar con --sql. La contraseña se escribe en el momento (no se ve) y en la base solo se guarda su hash.
-//   npm run crear-admin -- --sql   no usa la base de datos: escribe la sentencia SQL con el hash, para ejecutarla
+//   npm run crear-admin -- --sql   no usa la base de datos: escribe el SQL con el hash, para ejecutarla
 //                                  en phpMyAdmin cuando el hosting no deja abrir una consola.
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
@@ -68,12 +68,17 @@ async function main() {
     if (await preguntar('Repite la contraseña: ', true) !== contrasena) throw new Error('Las contraseñas no coinciden.');
     const hash = await bcrypt.hash(contrasena, 10);
     if (SOLO_SQL) {
-      console.log(`Ejecuta esta sentencia en la base de la web (phpMyAdmin, pestaña SQL). Crea el administrador «${usuario}» o le cambia la contraseña. Solo lleva el hash, no la contraseña, y no se ha usado la base de datos.\n`);
+      console.log(`Ejecuta el SQL siguiente en la base de la web (phpMyAdmin, pestaña SQL). Crea el administrador «${usuario}» o le cambia la contraseña. Solo lleva el hash, no la contraseña, y no se ha usado la base de datos.\n`);
       // El patrón del registro excluye barras inversas. Las comillas simples se duplican en SQL.
-      const valor = correo ? ", '" + correo.replaceAll("'", "''") + "'" : '';
-      const columnas = correo ? ', correo' : '';
-      const cambio = correo ? ', correo = VALUES(correo)' : '';
-      console.log(`INSERT INTO administrador (usuario, contrasena_hash${columnas}) VALUES ('${usuario}', '${hash}'${valor}) ON DUPLICATE KEY UPDATE contrasena_hash = '${hash}'${cambio};`);
+      if (correo) {
+        const valor = correo.replaceAll("'", "''");
+        // La clave única del correo dará 1062 si pertenece a otro usuario. Nunca actualizamos por correo.
+        console.log('Si aparece el error 1062 en uq_administrador_correo, el correo ya pertenece a otro administrador.');
+        console.log(`UPDATE administrador SET contrasena_hash = '${hash}', correo = '${valor}' WHERE usuario = '${usuario}';`);
+        console.log(`INSERT INTO administrador (usuario, contrasena_hash, correo) SELECT '${usuario}', '${hash}', '${valor}' WHERE NOT EXISTS (SELECT 1 FROM administrador WHERE usuario = '${usuario}');`);
+      } else {
+        console.log(`INSERT INTO administrador (usuario, contrasena_hash) VALUES ('${usuario}', '${hash}') ON DUPLICATE KEY UPDATE contrasena_hash = '${hash}';`);
+      }
       return;
     }
     await administradores.guardar(usuario, hash, correo);

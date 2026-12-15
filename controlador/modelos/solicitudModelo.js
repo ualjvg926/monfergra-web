@@ -6,48 +6,46 @@
 //   rutaFoto(solicitudId, orden) -> ruta guardada en foto_solicitud | null
 //   confirmar(id, adminId, fechaHora) -> fila actualizada | null   (solo si estaba 'pendiente')
 //   rechazar(id, adminId) -> fila actualizada | null (solo si estaba pendiente)
-//   En una solicitud rechazada, fecha_confirmacion y confirmada_por solo se rellenan si se rechazó
-//   con el pedido ya pagado, es decir, si su importe se cobró.
-//   cambiarEstado(id, desde, hacia) -> fila actualizada | null (para completar)
-//   delVisitante(visitanteId, { estado?, limite, offset }) -> { filas, total }   (Mi área del cliente)
-//   El nombre, correo y teléfono de contacto son los de cada solicitud (solicitud.contacto_*); si faltan
-//   (solicitudes antiguas), el titular y el correo de facturación de su pedido (pedido.factura_*) y el teléfono
-//   del visitante. Los del visitante solo si el pedido tampoco los tiene.
+//   completar(id, adminId) -> fila actualizada | null (solo si estaba confirmada)
+//   delCliente(clienteId, { estado?, limite, offset }) -> { filas, total }
+//   Cada fila lleva el contacto de la solicitud, cobrada y la fecha y responsable de cada cambio.
 const bd = require('./conexion');
+const actividad = require('./actividadModelo');
+const { transaccion } = require('./transaccion');
 const { parecido } = require('./buscar');
 
 const CONSULTA = `
   SELECT s.id, s.estado, s.importe, s.fecha_solicitud, s.fecha_confirmacion, s.confirmada_por,
+         s.fecha_rechazo, s.rechazada_por, s.fecha_completada, s.completada_por, s.cobrada,
          p.id AS pedido_id, p.estado AS pedido_estado,
          sv.id AS servicio_id, sv.nombre AS servicio, sv.tipo_solicitud,
-         COALESCE(s.contacto_nombre, p.factura_nombre, v.nombre) AS visitante_nombre,
-         COALESCE(s.contacto_correo, p.factura_correo, v.correo) AS visitante_correo,
-         COALESCE(s.contacto_telefono, v.telefono) AS visitante_telefono,
+         s.contacto_nombre AS visitante_nombre,
+         s.contacto_correo AS visitante_correo,
+         s.contacto_telefono AS visitante_telefono,
          sp.localidad, sp.descripcion, sp.fecha_hora_visita,
          ss.direccion_piscina, ss.fecha_inicio, ss.fecha_fin, ss.horario, ss.observaciones
   FROM solicitud s
   JOIN servicio sv ON sv.id = s.servicio_id
   JOIN pedido p ON p.id = s.pedido_id
-  JOIN visitante v ON v.id = p.visitante_id
   LEFT JOIN solicitud_presupuesto sp ON sp.solicitud_id = s.id
   LEFT JOIN solicitud_socorrismo ss ON ss.solicitud_id = s.id`;
 
 // Condición de texto: nº de solicitud, nombre, correo o teléfono (de contacto o de facturación), localidad
-const TEXTO = `(s.id = ? OR COALESCE(s.contacto_nombre, p.factura_nombre, v.nombre) LIKE ? ESCAPE '!'
-  OR COALESCE(p.factura_nombre, v.nombre) LIKE ? ESCAPE '!'
-  OR COALESCE(s.contacto_correo, p.factura_correo, v.correo) LIKE ? ESCAPE '!'
-  OR COALESCE(p.factura_correo, v.correo) LIKE ? ESCAPE '!'
-  OR COALESCE(s.contacto_telefono, v.telefono) LIKE ? ESCAPE '!' OR sp.localidad LIKE ? ESCAPE '!')`;
+const TEXTO = `(s.id = ? OR s.contacto_nombre LIKE ? ESCAPE '!'
+  OR p.factura_nombre LIKE ? ESCAPE '!'
+  OR s.contacto_correo LIKE ? ESCAPE '!'
+  OR p.factura_correo LIKE ? ESCAPE '!'
+  OR s.contacto_telefono LIKE ? ESCAPE '!' OR p.telefono LIKE ? ESCAPE '!' OR sp.localidad LIKE ? ESCAPE '!')`;
 // El texto solo se compara con el nº de solicitud si es un entero (no '1e400' ni 'Infinity')
 const numero = (t) => (Number.isSafeInteger(Number(t)) ? Number(t) : 0);
-const paramsTexto = (t) => [numero(t), ...Array(6).fill(parecido(t))]; // «%» y «_», tal cual (modelos/buscar.js)
+const paramsTexto = (t) => [numero(t), ...Array(7).fill(parecido(t))]; // «%» y «_», tal cual (modelos/buscar.js)
 
 async function conFotos(filas) {
   if (!filas.length) return filas;
   const [fotos] = await bd.query(
     'SELECT solicitud_id, orden FROM foto_solicitud WHERE solicitud_id IN (?) ORDER BY solicitud_id, orden',
     [filas.map((s) => s.id)]);
-  return filas.map((s) => ({ ...s, fotos: fotos.filter((f) => f.solicitud_id === s.id).map(({ orden }) => ({ orden })) }));
+  return filas.map((s) => ({ ...s, cobrada: Boolean(s.cobrada), fotos: fotos.filter((f) => f.solicitud_id === s.id).map(({ orden }) => ({ orden })) }));
 }
 
 async function listarPorEstado(estado, texto) {
@@ -73,7 +71,7 @@ async function historicoPresupuestos({ estado, servicio, texto, desde, hasta, li
     `${CONSULTA} WHERE ${where} ORDER BY s.fecha_solicitud DESC, s.id DESC LIMIT ? OFFSET ?`, [...params, limite, offset]);
   const [t] = await bd.query(
     `SELECT COUNT(*) AS n FROM solicitud s JOIN servicio sv ON sv.id = s.servicio_id
-     JOIN pedido p ON p.id = s.pedido_id JOIN visitante v ON v.id = p.visitante_id
+     JOIN pedido p ON p.id = s.pedido_id
      LEFT JOIN solicitud_presupuesto sp ON sp.solicitud_id = s.id WHERE ${where}`, params);
   return { filas: await conFotos(filas), total: t[0].n };
 }
@@ -101,6 +99,7 @@ async function confirmar(id, adminId, fechaHora) {
     if (fechaHora) {
       await con.query('UPDATE solicitud_presupuesto SET fecha_hora_visita = ? WHERE solicitud_id = ?', [fechaHora, id]);
     }
+    await actividad.anotar(con, { administradorId: adminId, accion: 'solicitud.confirmar', entidad: 'solicitud', entidadId: id });
     await con.commit();
   } catch (e) { await con.rollback(); throw e; }
   finally { con.release(); }
@@ -115,26 +114,31 @@ async function rechazar(id, adminId) {
     const [pedidos] = await con.query(
       'SELECT p.estado FROM pedido p JOIN solicitud s ON s.pedido_id = p.id WHERE s.id = ? FOR UPDATE', [id]);
     if (!pedidos.length || pedidos[0].estado === 'cancelado') { await con.rollback(); return null; }
-    const pagado = pedidos[0].estado === 'pagado';
     const [r] = await con.query(
-      `UPDATE solicitud SET estado = 'rechazada', fecha_confirmacion = IF(?, NOW(), NULL), confirmada_por = ?
-       WHERE id = ? AND estado = 'pendiente'`, [pagado, pagado ? adminId : null, id]);
+      `UPDATE solicitud SET estado = 'rechazada', fecha_rechazo = NOW(), rechazada_por = ?
+       WHERE id = ? AND estado = 'pendiente'`, [adminId, id]);
     if (!r.affectedRows) { await con.rollback(); return null; }
+    await actividad.anotar(con, { administradorId: adminId, accion: 'solicitud.rechazar', entidad: 'solicitud', entidadId: id });
     await con.commit();
   } catch (e) { await con.rollback(); throw e; }
   finally { con.release(); }
   return buscarPorId(id);
 }
 
-// Completar solo si la solicitud estaba en el estado de partida
-async function cambiarEstado(id, desde, hacia) {
-  const [r] = await bd.query('UPDATE solicitud SET estado = ? WHERE id = ? AND estado = ?', [hacia, id, desde]);
-  return r.affectedRows ? buscarPorId(id) : null;
+async function completar(id, adminId) {
+  const cambio = await transaccion(async (con) => {
+    const [r] = await con.query(
+      "UPDATE solicitud SET estado = 'completada', fecha_completada = NOW(), completada_por = ? WHERE id = ? AND estado = 'confirmada'",
+      [adminId, id]);
+    if (!r.affectedRows) return false;
+    await actividad.anotar(con, { administradorId: adminId, accion: 'solicitud.completar', entidad: 'solicitud', entidadId: id });
+    return true;
+  });
+  return cambio ? buscarPorId(id) : null;
 }
 
-// Solicitudes de los pedidos de un visitante (Mi área). Sin datos de otras personas.
-async function delVisitante(visitanteId, { estado, limite, offset }) {
-  const cond = ['p.visitante_id = ?'], params = [visitanteId];
+async function delCliente(clienteId, { estado, limite, offset }) {
+  const cond = ['p.cliente_id = ?'], params = [clienteId];
   if (estado) { cond.push('s.estado = ?'); params.push(estado); }
   const where = cond.join(' AND ');
   const [filas] = await bd.query(
@@ -144,4 +148,4 @@ async function delVisitante(visitanteId, { estado, limite, offset }) {
     `SELECT COUNT(*) AS n FROM solicitud s JOIN pedido p ON p.id = s.pedido_id WHERE ${where}`, params);
   return { filas: await conFotos(filas), total: t[0].n };
 }
-module.exports = { listarPorEstado, historicoPresupuestos, buscarPorId, rutaFoto, confirmar, rechazar, cambiarEstado, delVisitante };
+module.exports = { listarPorEstado, historicoPresupuestos, buscarPorId, rutaFoto, confirmar, rechazar, completar, delCliente };

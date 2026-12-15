@@ -7,6 +7,7 @@
     "start": "node servidor.js",
     "dev": "node --watch servidor.js",
     "crear-admin": "node herramientas/crear_admin.js",
+    "sql-migracion": "node herramientas/sql_migracion.js",
     "sql-hosting": "node herramientas/sql_hosting.js",
     "probar-correo": "node herramientas/probar_correo.js",
     "test": "node pruebas/todas.js",

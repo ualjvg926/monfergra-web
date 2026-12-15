@@ -81,9 +81,9 @@ exports.solicitudes = async (req, res) => {
     if (estado && !ESTADOS.includes(estado)) return invalido(res, { estado: `Estado no válido. Usa: ${ESTADOS.join(', ')}.` });
     const limite = Math.min(Math.max(parseInt(req.query.limite, 10) || 50, 1), 100);
     const offset = Math.min(Math.max(parseInt(req.query.offset, 10) || 0, 0), 1000000);
-    const { filas, total } = await solicitudes.delVisitante(req.session.usuario.visitante_id, { estado, limite, offset });
+    const { filas, total } = await solicitudes.delCliente(req.session.usuario.id, { estado, limite, offset });
     // Sin datos internos: quién la confirmó no se muestra, y de las fotos solo cuántas hay
-    const items = filas.map(({ confirmada_por, fotos, ...s }) => ({ ...s, total_fotos: fotos.length }));
+    const items = filas.map(({ confirmada_por, rechazada_por, completada_por, fotos, ...s }) => ({ ...s, total_fotos: fotos.length }));
     exito(res, { total, limite, offset, items });
   } catch (e) { registrar(e); fallo(res, 'No se pudieron leer tus solicitudes'); }
 };

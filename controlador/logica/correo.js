@@ -1,5 +1,5 @@
 // LÓGICA del correo saliente: construye el mensaje (texto + adjuntos PDF) y lo entrega por el transporte elegido.
-//   enviar({ para, asunto, texto, adjuntos? }) -> Promise<{ enviado, modo, motivo? }>   NUNCA lanza: un fallo de
+//   enviar({ para, asunto, texto, adjuntos?, tipo?, pedidoId?, solicitudId?, documentoId? }) -> Promise<{ enviado, modo, motivo? }>   NUNCA lanza: un fallo de
 //   correo no debe romper un pago ni una confirmación (se escribe en el registro del servidor y ya está).
 //     para: una dirección o una lista · adjuntos: [{ nombre, tipo, contenido: Buffer }]
 //
@@ -101,11 +101,30 @@ function noEnviado(modoElegido, motivo) {
 // La respuesta de un servidor SMTP puede repetir la dirección rechazada: en el registro sale tapada
 const sinDirecciones = (texto) => String(texto).replace(/[^\s<>"'(),;:]+@[^\s<>"'(),;:]+/g, '…@…');
 
-async function enviar({ para, asunto, texto, adjuntos = [] }) {
+// El servidor instala el registro. Las herramientas y las pruebas aisladas no necesitan base.
+let anotar;
+function alEnviar(fn) { anotar = fn; }
+
+async function enviar({ para, asunto, texto, adjuntos = [], tipo = 'otro', pedidoId, solicitudId, documentoId }) {
+  const destinatarios = (Array.isArray(para) ? para : [para]).map((p) => String(p || '').trim()).filter(Boolean);
+  const resultado = await entregar({ destinatarios, asunto, texto, adjuntos });
+  if (anotar) {
+    // Cada fallo se aísla por destinatario.
+    for (const destinatario of destinatarios) {
+      try {
+        await anotar({
+          tipo, destinatario, asunto, pedidoId, solicitudId, documentoId, ...resultado
+        });
+      } catch (e) { registrar(e); }
+    }
+  }
+  return resultado;
+}
+
+async function entregar({ destinatarios, asunto, texto, adjuntos }) {
   const elegido = modo();
   try {
     if (elegido === 'desactivado') return { enviado: false, modo: elegido, motivo: 'el correo está desactivado' };
-    const destinatarios = (Array.isArray(para) ? para : [para]).map((p) => String(p || '').trim()).filter(Boolean);
     if (!destinatarios.length) return { enviado: false, modo: elegido, motivo: 'no hay destinatario' };
     const malos = destinatarios.filter((p) => !smtp.direccionSegura(p));
     // Estos dos casos también quedan en el registro (sin la dirección ni el asunto: pueden llevar datos personales)
@@ -139,7 +158,7 @@ async function enviar({ para, asunto, texto, adjuntos = [] }) {
 
 // Aviso interno (contacto nuevo, pago nuevo): solo si hay CORREO_AVISOS. No espera ni lanza.
 // Un correo por dirección: si el servidor rechaza una, las demás lo reciben igual.
-function avisarEquipo({ asunto, texto }) {
-  for (const para of avisos()) enviar({ para, asunto, texto }).catch(registrar);
+function avisarEquipo({ tipo = 'aviso_admin', asunto, texto, pedidoId, solicitudId, documentoId }) {
+  for (const para of avisos()) enviar({ para, asunto, texto, tipo, pedidoId, solicitudId, documentoId }).catch(registrar);
 }
-module.exports = { enviar, avisarEquipo, construir, modo, remitente, avisos };
+module.exports = { alEnviar, enviar, avisarEquipo, construir, modo, remitente, avisos };

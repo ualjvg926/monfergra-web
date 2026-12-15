@@ -59,7 +59,7 @@ exports.actualizar = async (req, res) => {
     if (datos.servicio_id && !errores.servicio_id && !(await servicios.buscarPorId(datos.servicio_id)))
       errores.servicio_id = 'El servicio elegido no existe.';
     if (Object.keys(errores).length) return invalido(res, errores);
-    exito(res, publica(await obras.actualizar(id, datos)));
+    exito(res, publica(await obras.actualizar(id, datos, req.session.usuario.id)));
   } catch (e) { registrar(e); fallo(res, 'No se pudo actualizar la obra'); }
 };
 
@@ -67,7 +67,7 @@ exports.actualizar = async (req, res) => {
 exports.eliminar = async (req, res) => {
   try {
     const id = entero(req.params.id);
-    const rutas = id && await obras.eliminar(id);
+    const rutas = id && await obras.eliminar(id, req.session.usuario.id);
     if (!rutas) return fallo(res, 'Obra no encontrada', 404);
     for (const r of rutas) await almacen.borrarObra(r.replace(/^obras\//, '')).catch(registrar);
     exito(res, { eliminada: id });

@@ -8,8 +8,8 @@ const { ok, seccion } = a;
 const BD = a.nombreDeBase('admin');
 
 // La herramienta lee de una tubería (una respuesta por línea)…
-function ejecutar(env, opciones = {}, antes = []) {
-  return spawnSync(process.execPath, [...antes, 'herramientas/crear_admin.js'],
+function ejecutar(env, opciones = {}, antes = [], args = []) {
+  return spawnSync(process.execPath, [...antes, 'herramientas/crear_admin.js', ...args],
     { cwd: a.CONTROLADOR, env, encoding: 'utf8', timeout: 60000, ...opciones });
 }
 const tuberia = (...lineas) => ejecutar(a.entorno(BD), { input: `${lineas.join('\n')}\n` });
@@ -47,6 +47,17 @@ module.exports = async function bateriaDeCrearAdmin() {
     ok('modo consola: la contraseña no se muestra en pantalla',
       !r.stdout.includes(dos) && r.stdout.includes('Contraseña') && r.stdout.includes('Repite'), r.stdout);
 
+    const conCorreo = (usuario, clave) => ejecutar(a.entorno(BD), {
+      input: [usuario, clave, clave, ''].join('\n')
+    }, [], ['--correo', 'jefa@ejemplo.es']);
+    const alta = conCorreo('jefa', uno);
+    const antes = await filas('SELECT * FROM administrador ORDER BY id');
+    for (const nombre of ['admin', 'nueva']) {
+      const intento = conCorreo(nombre, dos);
+      ok(`correo ajeno al guardar ${nombre}: error claro y ninguna cuenta modificada`,
+        alta.status === 0 && intento.status === 1 && intento.stderr.includes('otro administrador')
+        && a.igual(antes, await filas('SELECT * FROM administrador ORDER BY id')));
+    }
     servidor = new a.Servidor(BD);
     if (!await servidor.esperar()) throw new Error(`el servidor no arranca: ${servidor.texto}`);
     const entrar = (usuario, contrasena) =>

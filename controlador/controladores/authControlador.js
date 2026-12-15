@@ -1,5 +1,4 @@
 // Autenticación. Roles en sesión: req.session.usuario = { id, nombre, rol: 'administrador' | 'cliente' }
-// (el cliente lleva además visitante_id, que no sale del servidor). El visitante no tiene sesión de usuario.
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const administradores = require('../modelos/administradorModelo');
@@ -36,6 +35,7 @@ exports.loginAdmin = async (req, res) => {
     const admin = usuario.length <= 50 ? await administradores.buscarPorUsuario(usuario) : null;
     const correcta = await bcrypt.compare(contrasena, admin ? admin.contrasena_hash : HASH_DE_RELLENO);
     if (!admin || !correcta) return fallo(res, 'Usuario o contraseña incorrectos.', 401);
+    await administradores.anotarAcceso(admin.id);
     // Aquí un acierto sí borra los fallos del equipo: para aprovecharlo habría que saber ya la contraseña de
     // un administrador. (En los clientes no se hace: cualquiera puede crearse una cuenta propia.)
     olvidar(clave);
@@ -52,14 +52,14 @@ exports.loginAdmin = async (req, res) => {
   }
 };
 
-// Abre la sesión de un cliente con una sesión nueva (evita la fijación de sesión). Lo que el visitante ya
+// Abre la sesión de un cliente con una sesión nueva (evita la fijación de sesión). Lo que el usuario ya
 // tenía —carrito, pedidos y chat— se conserva: registrarse o entrar a mitad de una compra no la pierde.
 function abrirSesionDeCliente(req, res, c, estado = 200) {
   const previo = { carrito: req.session.carrito, pedidos: req.session.pedidos, chatToken: req.session.chatToken };
   req.session.regenerate((err) => {
     if (err) { registrar(err); return fallo(res, 'No se pudo iniciar sesión'); }
     for (const [clave, valor] of Object.entries(previo)) if (valor !== undefined) req.session[clave] = valor;
-    req.session.usuario = { id: c.id, nombre: c.nombre, rol: 'cliente', visitante_id: c.visitante_id };
+    req.session.usuario = { id: c.id, nombre: c.nombre, rol: 'cliente' };
     req.session.inicio = Date.now(); // para la caducidad máxima (middleware/caducidad.js)
     exito(res, { id: c.id, nombre: c.nombre, rol: 'cliente' }, estado);
   });
@@ -106,6 +106,7 @@ exports.loginCliente = async (req, res) => {
     if (!devolverCuenta) { devolverEquipo(); return fallo(res, DEMASIADOS, 429); }
     const correcta = await bcrypt.compare(contrasena, cliente ? cliente.contrasena_hash : HASH_DE_RELLENO);
     if (!cliente || !correcta) return fallo(res, 'Correo o contraseña incorrectos.', 401);
+    await clientes.anotarAcceso(cliente.id);
     devolverEquipo(); devolverCuenta(); // el acierto no cuenta; los fallos de antes siguen contando
     // La conversación de chat que tuviera abierta como visitante pasa a la cuenta, igual que al registrarse
     // (solo si aún no tiene dueño): así el equipo ve quién escribe y la recupera desde otro navegador
