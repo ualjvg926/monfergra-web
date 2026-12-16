@@ -6,9 +6,10 @@ const plazos = require('../logica/plazos');
 
 async function retirarPedidos(con, archivos) {
   // Se bloquean el pedido y todas sus líneas. Basta una línea abierta o reciente para salvar todo el pedido.
+  // Solo se confirma tras el pago y solo se cancela sin pagar. Las pendientes del cancelado ya no están abiertas.
   const [filas] = await con.query(
     `SELECT p.id, s.id AS solicitud_id,
-       (s.estado IN ('pendiente', 'confirmada') OR
+       ((p.estado <> 'cancelado' AND s.estado IN ('pendiente', 'confirmada')) OR
         GREATEST(COALESCE(s.fecha_confirmacion, p.fecha), COALESCE(s.fecha_rechazo, p.fecha),
                  COALESCE(s.fecha_completada, p.fecha), COALESCE(s.devuelta_en, p.fecha))
           >= NOW() - INTERVAL ? YEAR) AS conservar
@@ -43,9 +44,12 @@ async function borrarCaducados() {
       `DELETE FROM conversacion WHERE COALESCE(
          (SELECT MAX(m.fecha) FROM mensaje_chat m WHERE m.conversacion_id = conversacion.id), fecha_inicio)
        < NOW() - INTERVAL ? YEAR`, plazos.chats);
-    const acciones = await quitar('DELETE FROM actividad WHERE fecha < NOW() - INTERVAL ? YEAR', plazos.registros);
+    const acciones = await quitar(
+      "DELETE FROM actividad WHERE accion <> 'documento.anular' AND fecha < NOW() - INTERVAL ? YEAR", plazos.registros);
+    const anulaciones = await quitar(
+      "DELETE FROM actividad WHERE accion = 'documento.anular' AND fecha < NOW() - INTERVAL ? YEAR", plazos.anulaciones);
     const correos = await quitar('DELETE FROM correo_enviado WHERE fecha < NOW() - INTERVAL ? YEAR', plazos.registros);
-    const recuentos = { pedidos, contactos, chats, actividad: acciones, correos };
+    const recuentos = { pedidos, contactos, chats, actividad: acciones + anulaciones, correos };
     if (Object.values(recuentos).some(Boolean)) {
       const detalle = Object.entries(recuentos).map(([k, v]) => `${k}=${v}`).join(' ');
       await actividad.anotar(con, { accion: 'retencion.borrar', entidad: 'sistema', detalle });

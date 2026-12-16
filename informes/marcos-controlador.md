@@ -299,10 +299,12 @@ Claude comprobó en MariaDB que `probar_10A.js` dio 247 comprobaciones y 0 fallo
 
 La web anota las devoluciones hechas fuera del sistema. Solo un administrador puede marcar una solicitud rechazada y cobrada. Se conservan el importe y el justificante originales. El panel ve la fecha y el responsable. En «Mi área» se muestra solo la fecha.
 
-El controlador aplica los plazos al arrancar y cada hora. Los pedidos cerrados se conservan seis años desde la fecha más reciente. Los contactos, chats y registros se conservan un año. Se excluyen cuentas, encuestas y obras. Los detalles de cómputo quedan para la revisión de Juan.
+El controlador aplica los plazos al arrancar y cada hora. Los pedidos cerrados se conservan seis años desde la fecha más reciente. Los contactos, chats, correos y la actividad ordinaria se conservan un año. Se excluyen cuentas, encuestas y obras.
+
+Juan aceptó los criterios de conservación y confirmó que las devoluciones no llevan aviso por correo. En la Tarea 11B se corrigieron dos detalles. Las solicitudes pendientes de pedidos cancelados por impago ya no impiden el borrado al superar los seis años. La actividad `documento.anular` se conserva seis años para explicar los números anulados de la serie de justificantes. Se añadieron pruebas y las mutaciones R12 y R13.
 
 El justificante muestra «Total (IVA incluido)». Si falla el guardado del PDF se anota el número anulado y el motivo. Las valoraciones siguen abiertas y solo cuentan las publicadas.
 
 ChatGPT actualizó el esquema, el controlador y el modelo de Workbench. Preparó la actualización del 16/12 para las v2 ya instaladas y regeneró la migración desde v1 y el SQL de hosting. Añadió pruebas de devolución simultánea, conservación, archivos, actualización y privacidad de `/auth/yo`, junto con las mutaciones R1 a R11.
 
-**Pruebas del 16/12.** Claude pasó `npm test`: 644 comprobaciones y 0 fallos. `npm run mutaciones` cazó 106 de 106. No quedaron bases ni usuarios de prueba.
+**Pruebas del 16/12.** Claude pasó `npm test`: 644 comprobaciones y 0 fallos, y `npm run mutaciones` cazó 106 de 106. Tras los arreglos de conservación que señaló Juan (cancelados por impago y `documento.anular`), 647 comprobaciones, 0 fallos, y 108 de 108 mutaciones. No quedaron bases ni usuarios de prueba.

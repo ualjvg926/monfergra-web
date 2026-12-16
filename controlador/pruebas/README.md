@@ -12,7 +12,7 @@ npm install
 npm test
 ```
 
-El 15/12 tardaron aproximadamente 1 min 28 s en el equipo de Marcos. El resultado de esa versión fue `606 comprobaciones, 0 fallos`. Cada fallo se marca con `MAL`. El proceso termina solo. El 16/12 dieron `644 comprobaciones, 0 fallos`.
+El 15/12 tardaron aproximadamente 1 min 28 s en el equipo de Marcos. El resultado de esa versión fue `606 comprobaciones, 0 fallos`. Cada fallo se marca con `MAL`. El proceso termina solo. El 16/12, tras los arreglos de conservación, dieron `647 comprobaciones, 0 fallos`.
 
 Para pasar solo una parte: `npm test -- api`, `npm test -- cuentas`, `npm test -- admin`, `npm test -- hosting` o `npm test -- arreglos`. Dentro de `arreglos` y de `cuentas`, `$env:PRUEBAS_PARTES = 'fechasDeCitas'; npm test -- arreglos` pasa solo esa parte (los nombres son los de las funciones de `arreglos.js` o `cuentas_y_documentos.js`, separados por comas); después, `Remove-Item Env:PRUEBAS_PARTES`. En `cuentas`, `arranqueYConfiguracion` prepara su propia v1 temporal.
 
@@ -60,7 +60,8 @@ Para pasar solo una parte: `npm test -- api`, `npm test -- cuentas`, `npm test -
 
 - Antes pasa las mismas partes sin estropear nada; si eso ya falla, se para.
 - `npm run mutaciones -- --lista` enseña las 106 sin pasar nada, y `npm run mutaciones -- C3a,M4b` pasa solo esas.
-- El 16/12 se añadieron R1 a R11 para las devoluciones, los plazos, el borrado de archivos, el IVA, la anulación y la limpieza inicial. El 16/12 se cazaron **106 de 106**.
+- El 16/12 se añadieron R1 a R11 para las devoluciones, los plazos, el borrado de archivos, el IVA, la anulación y la limpieza inicial. Con R12 y R13, el 16/12 se cazaron **108 de 108**.
+- En `conservacion`, R12 deja que una solicitud pendiente impida borrar un pedido cancelado por impago y R13 borra `documento.anular` al año en vez de conservarlo seis años.
 - El 15/12 se adaptaron 17 de las 82 anteriores y se añadieron 13 (`V2a` a `V2m`). Incluyen fechas y cobros, series, datos personales, correo, acceso, simulación y desglose. Las tres últimas quitan un `CHECK` cada una de la copia de `modelo/monfergra.sql`. Otras modifican la copia de `modelo/migrar_a_v2.sql`.
 - No toca tus archivos: copia `controlador/` (sin `node_modules`, `subidas` ni `.env`), `modelo/` y `vista/` a la carpeta temporal del sistema y la borra al terminar. Los registros de cada pasada quedan en la carpeta `monfergra-mutaciones` de esa carpeta temporal.
 - Usa los puertos 3113 y 3114. Necesita MySQL arrancado y **no se puede pasar a la vez que `npm test`**, porque comparten el usuario de pruebas de la base.

@@ -12,7 +12,7 @@ El nuevo modelo separa el perfil del cliente, los datos de cada pedido y el cont
 | --- | --- |
 | Modelo | 20 tablas de negocio, 168 columnas y 34 claves externas. La tabla técnica `sesion` se instala aparte. |
 | Integridad | 20 claves primarias, 14 claves únicas, 38 índices adicionales y 33 restricciones `CHECK`. |
-| Pruebas del 16/12 | 644 comprobaciones de la aplicación, con 0 fallos, y 106 de 106 mutaciones cazadas. El 15/12, 247 del esquema y la migración, con 0 fallos. |
+| Pruebas del 16/12 | 647 comprobaciones de la aplicación, con 0 fallos, y 108 de 108 mutaciones cazadas. El 15/12, 247 del esquema y la migración, con 0 fallos. |
 
 **Instalación nueva.** En local se importan `monfergra.sql` y `sesiones.sql`, en ese orden. En una base vacía del panel se usa `monfergra_hosting.sql`, que reúne las dos estructuras. Para actualizar una v1 ya en uso, sigue el apartado 5.
 
@@ -85,8 +85,8 @@ El nuevo modelo separa el perfil del cliente, los datos de cada pedido y el cont
 | Prueba en MariaDB 10.4.32 de XAMPP | Resultado del 15/12 |
 | --- | --- |
 | `probar_10A.js` | 247 comprobaciones, 0 fallos. Restricciones, datos migrados, copias, bloqueos y segundo intento. |
-| `npm test` | 644 comprobaciones, 0 fallos el 16/12 (606 el 15/12). El proceso termina solo. |
-| `npm run mutaciones` | 106 de 106 mutaciones cazadas el 16/12 (95 de 95 el 15/12). Las pruebas detectaron cada cambio deliberado. |
+| `npm test` | 647 comprobaciones, 0 fallos el 16/12 (606 el 15/12). El proceso termina solo. |
+| `npm run mutaciones` | 108 de 108 mutaciones cazadas el 16/12 (95 de 95 el 15/12). Las pruebas detectaron cada cambio deliberado. |
 
 En una copia de la base real, la migración se detuvo con `ck_falta_actualizar_14_12`. Tras aplicar las dos actualizaciones en orden, la copia migró bien. Se comprobó también que repetir la migración se detiene sin alterar las tablas ni sus filas.
 
@@ -104,12 +104,12 @@ Las pruebas incluyen pagos simultáneos, series por tipo y año, permisos mínim
 ## 8. Respuestas de Juan (16/12)
 
 1. **IVA.** Los importes incluyen IVA. El justificante muestra «Total (IVA incluido)». No se guardan por separado la base imponible y el impuesto. La cita no muestra importes.
-2. **Devoluciones.** Tras devolver el dinero fuera de la web, el administrador usa `PATCH /api/admin/solicitudes/:id/devolver`. Se anota una vez y queda actividad con el importe. El cliente ve la fecha. Se conserva el justificante y no se envía aviso.
-3. **Conservación.** Seis años para pedidos, pagos y documentos. Un año para contactos, chats, actividad y correos. La limpieza se ejecuta al arrancar y cada hora.
+2. **Devoluciones.** Tras devolver el dinero fuera de la web, el administrador usa `PATCH /api/admin/solicitudes/:id/devolver`. Se anota una vez y queda actividad con el importe. El cliente ve la fecha. Se conserva el justificante y no se envía aviso por correo.
+3. **Conservación.** Seis años para pedidos, pagos y documentos. Un año para contactos, chats, el resto de la actividad y correos. La limpieza se ejecuta al arrancar y cada hora.
 4. **Valoraciones.** Cualquiera puede valorar un servicio. Solo se cuentan las valoraciones publicadas.
-5. **Numeración.** Se mantiene «Justificante de pago». Si falla el guardado, `documento.anular` registra el número y el motivo. El contador no retrocede.
+5. **Numeración.** Se mantiene «Justificante de pago». Si falla el guardado, `documento.anular` registra el número y el motivo. El contador no retrocede. Esa anotación se conserva seis años, como la serie.
 
-**Criterios pendientes de revisión por Juan.** Solo se borran pedidos pagados o cancelados sin solicitudes pendientes ni confirmadas. Cuenta la fecha más reciente del pedido, pago, cancelación, confirmación, rechazo, finalización o devolución. Tras el borrado en la base se eliminan PDF y fotos. En contactos cuenta la última respuesta o el mensaje más reciente. En chats cuenta el último mensaje o el inicio del hilo vacío. Se conservan cuentas, encuestas y obras.
+**Criterios aceptados por Juan (16/12).** Se borran los pedidos pagados o cancelados con más de seis años desde su fecha más reciente (pedido, pago, cancelación, confirmación, rechazo, finalización o devolución). En los pagados lo impide una solicitud pendiente o confirmada; en los cancelados por impago, no. Después se borran sus PDF y fotos. Contactos y chats cuentan desde la última respuesta o mensaje. Cuentas, encuestas y obras no se borran.
 
 ## 9. Anexo · Diagrama entidad-relación
 

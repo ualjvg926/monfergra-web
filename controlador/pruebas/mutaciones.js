@@ -257,7 +257,11 @@ const MUTACIONES = [
   m('R10', 'No registra el número anulado', 'arreglos', 'numeroAnulado',
     ["modelos/documentoModelo.js","    await actividad.anotar(con, { accion: 'documento.anular', entidad: 'documento', entidadId: id,\n      detalle: `numero=${doc.numero} motivo=fallo_pdf` });",""]),
   m('R11', 'Omite la limpieza inicial', 'arreglos', 'conservacion',
-    ["servidor.js","    await limpiarAntiguos().catch(registrar);",""])
+    ["servidor.js","    await limpiarAntiguos().catch(registrar);",""]),
+  m('R12', 'Las solicitudes pendientes de un pedido cancelado lo conservan para siempre', 'arreglos', 'conservacion',
+    ["modelos/conservacionModelo.js","p.estado <> 'cancelado' AND ",""]),
+  m('R13', 'La anulación de un número se borra al año', 'arreglos', 'conservacion',
+    ["modelos/conservacionModelo.js","accion <> 'documento.anular' AND ",""])
 ];
 
 // Copia lo que necesitan las pruebas: controlador/ (sin node_modules, subidas ni .env), modelo/ y vista/

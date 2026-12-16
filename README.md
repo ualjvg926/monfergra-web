@@ -80,8 +80,8 @@ La base real aún necesita las dos actualizaciones. En una copia, la migración 
 
 Con el esquema al día, al arrancar y cada hora se aplican los plazos del 16/12. Comprueba las fechas y las copias antes del primer arranque.
 
-- Se eliminan los pedidos pagados o cancelados que lleven **más de seis años** sin cambios y sin solicitudes pendientes o confirmadas. Cuenta la fecha más reciente entre pedido, pago, cancelación, confirmación, rechazo, finalización y devolución. Se eliminan también pagos, solicitudes y documentos. Tras confirmar los cambios se borran sus PDF y fotos. Si falla un archivo, el servidor registra el error y continúa.
-- Se borran los contactos con más de un año desde el mensaje o la respuesta más reciente y los chats con más de un año desde el último mensaje o, si están vacíos, desde su inicio. Los registros de correo y actividad caducan al superar un año. Cada pasada que borra datos deja un único resumen de recuentos en `actividad`.
+- Se eliminan los pedidos pagados o cancelados que lleven **más de seis años** sin cambios y sin solicitudes abiertas. En pedidos pagados se consideran abiertas las solicitudes pendientes o confirmadas. En pedidos cancelados, las pendientes no cuentan como abiertas. Cuenta la fecha más reciente entre pedido, pago, cancelación, confirmación, rechazo, finalización y devolución. Se eliminan también pagos, solicitudes y documentos. Tras confirmar los cambios se borran sus PDF y fotos. Si falla un archivo, el servidor registra el error y continúa.
+- Se borran los contactos con más de un año desde el mensaje o la respuesta más reciente y los chats con más de un año desde el último mensaje o, si están vacíos, desde su inicio. Los registros de correo y actividad caducan al superar un año, salvo `documento.anular`, que se conserva seis años para explicar los huecos en la serie de justificantes. Cada pasada que borra datos deja un único resumen de recuentos en `actividad`.
 - Cuentas, encuestas y obras quedan fuera de esta limpieza. Las copias externas y las tablas `v1_*` se gestionan por separado.
 
 **Sesiones, límites y seguridad**

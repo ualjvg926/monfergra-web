@@ -1068,6 +1068,12 @@ async function conservacion() {
     return p.insertId;
   };
   const cancelado = await crear('rechazada','',true);
+  const impago = async (anios) => {
+    const id = await crear('pendiente','fecha_solicitud=NOW()-INTERVAL 7 YEAR',true);
+    await filas("UPDATE pedido SET motivo_cancelacion='sin_pagar', fecha_cancelacion=NOW()-INTERVAL ? YEAR WHERE id=?", [anios,id]);
+    return id;
+  };
+  const impagoAntiguo = await impago(7), impagoReciente = await impago(2);
   const conservar = [await crear('confirmada','fecha_confirmacion=NOW()-INTERVAL 7 YEAR'), await crear('pendiente'),
     await crear('completada','fecha_completada=NOW()-INTERVAL 1 YEAR'),
     await crear('rechazada','devuelta_en=NOW()-INTERVAL 1 YEAR, devuelta_por=1'),
@@ -1085,7 +1091,10 @@ async function conservacion() {
   await filas(`INSERT INTO mensaje_chat (conversacion_id,emisor,contenido,fecha)
     VALUES (?,'visitante','1',NOW()-INTERVAL 13 MONTH),(?,'visitante','2',NOW()-INTERVAL 13 MONTH),(?,'visitante','3',NOW())`,
     [viejo,activo,activo]);
-  const accion = await filas("INSERT INTO actividad (fecha,accion,entidad) VALUES (NOW()-INTERVAL 13 MONTH,'prueba','sistema'),(NOW(),'reciente','sistema')");
+  const accion = await filas("INSERT INTO actividad (fecha,accion,entidad) VALUES (NOW()-INTERVAL 2 YEAR,'prueba','sistema'),(NOW(),'reciente','sistema')");
+  const anular = async (anios) => (await filas(
+    "INSERT INTO actividad (fecha,accion,entidad) VALUES (NOW()-INTERVAL ? YEAR,'documento.anular','documento')", [anios])).insertId;
+  const anulacionReciente = await anular(2), anulacionAntigua = await anular(7);
   const correo = await filas(`INSERT INTO correo_enviado (fecha,tipo,destinatario,asunto,modo,enviado)
     VALUES (NOW()-INTERVAL 13 MONTH,'otro','a@b.es','Prueba','archivo',1)`);
   const ligado = await filas(`INSERT INTO correo_enviado (tipo,destinatario,asunto,modo,enviado,pedido_id,solicitud_id,documento_id)
@@ -1093,7 +1102,7 @@ async function conservacion() {
   const recuentos = async () => Promise.all(['cliente','administrador','obra_realizada','encuesta'].map((t) => n('SELECT COUNT(*) FROM ' + t)));
   const antes = await recuentos();
   const resumen = () => filas("SELECT entidad, entidad_id, detalle FROM actividad WHERE accion='retencion.borrar'");
-  const espera = [{ entidad: 'sistema', entidad_id: null, detalle: 'pedidos=2 contactos=1 chats=2 actividad=1 correos=1' }];
+  const espera = [{ entidad: 'sistema', entidad_id: null, detalle: 'pedidos=3 contactos=1 chats=2 actividad=2 correos=1' }];
   await arrancar();
   ok('se retiran el pagado cerrado y el cancelado antiguos y sus dependencias',
     await n('SELECT COUNT(*) FROM pedido WHERE id IN (?)',[[pid,cancelado]]) === 0
@@ -1102,14 +1111,21 @@ async function conservacion() {
     && await n('SELECT COUNT(*) FROM solicitud WHERE id=?',[sid]) === 0
     && await n('SELECT COUNT(*) FROM foto_solicitud WHERE solicitud_id=?',[sid]) === 0);
   ok('se borran los dos PDF y la carpeta de fotos', rutas.every((p) => !fs.existsSync(p)) && !fs.existsSync(carpeta));
-  ok('se conservan pendientes, confirmadas y todas las fechas recientes',
+  ok('se borra el pedido cancelado por impago hace siete años aunque tenga una solicitud pendiente',
+    await n('SELECT COUNT(*) FROM pedido WHERE id=?',[impagoAntiguo]) === 0);
+  ok('se conserva el pedido cancelado por impago hace dos años',
+    await n('SELECT COUNT(*) FROM pedido WHERE id=?',[impagoReciente]) === 1);
+  ok('se conservan las solicitudes abiertas de pedidos pagados y todas las fechas recientes',
     await n('SELECT COUNT(*) FROM pedido WHERE id IN (?)',[conservar]) === conservar.length);
   ok('se respeta la última respuesta del contacto', await n('SELECT COUNT(*) FROM mensaje_contacto WHERE id=?',[antiguo]) === 0
     && await n('SELECT COUNT(*) FROM mensaje_contacto WHERE id=?',[atendido]) === 1);
   ok('chat vacío y antiguo borrados, chat activo intacto', await n('SELECT COUNT(*) FROM conversacion WHERE id IN (?)',[[vacio,viejo]]) === 0
     && await n('SELECT COUNT(*) FROM mensaje_chat WHERE conversacion_id=?',[viejo]) === 0
     && await n('SELECT COUNT(*) FROM mensaje_chat WHERE conversacion_id=?',[activo]) === 2);
-  ok('solo caducan registros antiguos, el correo reciente pierde sus referencias',
+  ok('se conserva la anulación de hace dos años y se borra la de hace siete',
+    await n('SELECT COUNT(*) FROM actividad WHERE id=?',[anulacionReciente]) === 1
+    && await n('SELECT COUNT(*) FROM actividad WHERE id=?',[anulacionAntigua]) === 0);
+  ok('se borra la actividad ordinaria de hace dos años y el correo reciente pierde sus referencias',
     await n('SELECT COUNT(*) FROM actividad WHERE id=?',[accion.insertId]) === 0
     && await n("SELECT COUNT(*) FROM actividad WHERE accion='reciente'") === 1
     && await n('SELECT COUNT(*) FROM correo_enviado WHERE id=?',[correo.insertId]) === 0
