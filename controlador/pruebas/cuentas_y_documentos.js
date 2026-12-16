@@ -262,7 +262,7 @@ async function documentosYCorreo() {
     && pdf.toString('latin1').includes(`/Title <feff${Buffer.from(`Justificante de pago ${doc.numero}`, 'utf16le').swap16().toString('hex')}>`), texto);
   ok('detalla cada solicitud con su importe en euros y el total',
     texto.includes('Reserva de visita técnica') && texto.includes('Roquetas de Mar') && texto.includes('Reserva de socorrista')
-    && texto.includes('C/ Mar 3, Aguadulce') && texto.includes('Total: 100,00 €'), texto);
+    && texto.includes('C/ Mar 3, Aguadulce') && texto.includes('Total (IVA incluido): 100,00 €'), texto);
   ok('lleva los datos de la empresa del .env', texto.includes('B04123456') && texto.includes('Tel. 950 123 456'), texto);
   ok('avisa de que el pago es simulado', texto.includes('Pago simulado'), texto);
 
@@ -355,7 +355,7 @@ async function documentosYCorreo() {
   const textoP2 = textoDelPdf((await v.pedir('GET', `/pedidos/${p2}/factura`))[1]);
   ok('el justificante no lista la rechazada y su total es lo cobrado',
     textoP2.includes(conceptoDe(completable)) && !textoP2.includes(conceptoDe(rechazable))
-    && textoP2.includes(`Total: ${Number(queda).toFixed(2).replace('.', ',')} €`), textoP2);
+    && textoP2.includes(`Total (IVA incluido): ${Number(queda).toFixed(2).replace('.', ',')} €`), textoP2);
 
   // Ya pagado: se confirma y se completa
   ok('pagado el pedido, ya se confirma', (await adm.pedir('PATCH', `/admin/solicitudes/${completable.id}/confirmar`, {}))[1].data?.estado === 'confirmada');
@@ -583,6 +583,14 @@ async function correoAdministrador() {
   const [estado, yo] = await adm.pedir('GET', '/auth/yo');
   ok('crear-admin --correo guarda el correo y /auth/yo lo devuelve al administrador',
     alta.codigo === 0 && await guardado() === correo && estado === 200 && yo.data?.correo === correo, yo);
+  const sinCorreo = async (c) => {
+    const [codigo, cuerpo] = await c.pedir('GET', '/auth/yo');
+    // La serialización incluye las claves y los valores de todos los niveles.
+    return codigo === 401 && !/correo/i.test(JSON.stringify(cuerpo)) && !JSON.stringify(cuerpo).includes(correo);
+  };
+  ok('/auth/yo sin sesión da 401 sin correo', await sinCorreo(nuevo()));
+  ok('/auth/yo tras salir del panel da 401 sin correo',
+    await adm.estado('POST', '/auth/logout') === 200 && await sinCorreo(adm));
   const [sin, respuesta] = await (await admin()).pedir('GET', '/auth/yo');
   ok('el administrador sin correo recibe correo: null', sin === 200 && respuesta.data?.correo === null, respuesta);
 
@@ -699,12 +707,12 @@ async function documentosLargos() {
   const texto = textoDelPdf(largo);
   ok('60 líneas ocupan varias páginas, con la cabecera de la tabla y el pie en cada una',
     paginasDelPdf(largo) >= 2 && texto.split('Concepto').length - 1 === paginasDelPdf(largo) && texto.includes(`Página ${paginasDelPdf(largo)} de ${paginasDelPdf(largo)}`), paginasDelPdf(largo));
-  ok('el total suma todas las líneas', texto.includes('Total: 3000,00 €'));
+  ok('el total suma todas las líneas', texto.includes('Total (IVA incluido): 3000,00 €'));
   ok('una palabra interminable se parte en vez de salirse de la página', estructuraValida(largo) && texto.includes('Ñandú Ñ'));
   ok('un pedido que no es simulado no lleva el aviso', !texto.includes('Pago simulado'));
   const unaLinea = { ...base, pago: { ...base.pago, importe: '50.00' }, solicitudes: lineas.slice(0, 1) };
   const unica = justificante(unaLinea);
-  ok('con una sola línea cabe en una página', paginasDelPdf(unica) === 1 && textoDelPdf(unica).includes('Total: 50,00 €'));
+  ok('con una sola línea cabe en una página', paginasDelPdf(unica) === 1 && textoDelPdf(unica).includes('Total (IVA incluido): 50,00 €'));
   const citaVacia = cita({ numero: 'PRE-2026-000001', fechaEmision: '2026-12-09 10:00:00',
     solicitud: { id: 1, servicio: 'Piscinas', tipo_solicitud: 'presupuesto', visitante_nombre: 'A', visitante_correo: 'a@b.es' } });
   ok('una cita con datos que faltan no rompe el PDF', estructuraValida(citaVacia));
@@ -1047,7 +1055,7 @@ async function probarMigracion(intenta) {
     const [codigo, pdf] = await cliente.pedir('GET', '/pedidos/1/factura');
     const texto = codigo === 200 ? textoDelPdf(pdf) : '';
     ok('el justificante migrado mantiene la factura y las líneas cobradas', codigo === 200
-      && ['Comunidad Los Pinos','H04111222','C/ Pinos 2','pinos@comunidad.es','Total: 120,00 €'].every((t) => texto.includes(t))
+      && ['Comunidad Los Pinos','H04111222','C/ Pinos 2','pinos@comunidad.es','Total (IVA incluido): 120,00 €'].every((t) => texto.includes(t))
       && !texto.includes('Pedro Gil'), texto);
     ok('Mi área conserva los pedidos, solicitudes, perfil y justificante',
       igual((await cliente.pedir('GET','/mi/pedidos'))[1].data.map((p) => p.id), [2,1])

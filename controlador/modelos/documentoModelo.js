@@ -5,7 +5,7 @@
 //     uq_documento_pedido (tipo, pedido_id) y uq_documento_solicitud (tipo, solicitud_id). Si ya existe, la base
 //     rechaza el segundo con ER_DUP_ENTRY (ver documentoControlador.emitir).
 //     Reserva el número (FAC-2026-000007 / PRE-2026-000012, por tipo y año) y la ruta 'documentos/<numero>.pdf'.
-//   borrar(id)
+//   anular(id) -> anota el fallo de guardado y elimina la fila sin reutilizar el número
 //   buscarPorOrigen(tipo, { pedidoId | solicitudId }) -> fila | null
 //   buscarPorId(id) -> fila | null
 //   delCliente(clienteId) -> [ fila ]   documentos de sus pedidos y solicitudes, más recientes primero
@@ -13,6 +13,7 @@
 //     fila = { id, tipo, numero, solicitud_id, pedido_id, ruta_pdf, fecha_emision }
 const bd = require('./conexion');
 const actividad = require('./actividadModelo');
+const { transaccion } = require('./transaccion');
 
 const COLUMNAS = 'd.id, d.tipo, d.numero, d.solicitud_id, d.pedido_id, d.ruta_pdf, d.fecha_emision';
 const PREFIJO = { factura: 'FAC', presupuesto: 'PRE' };
@@ -40,8 +41,15 @@ async function crear({ tipo, solicitudId = null, pedidoId = null, emitidoPor = n
   finally { con.release(); }
 }
 
-// Si falla el PDF, no reutilizamos un número ya emitido. Queda acordar con Juan cómo tratar esos huecos.
-async function borrar(id) { await bd.query('DELETE FROM documento WHERE id = ?', [id]); }
+async function anular(id) {
+  await transaccion(async (con) => {
+    const [[doc]] = await con.query('SELECT numero, tipo FROM documento WHERE id = ? FOR UPDATE', [id]);
+    if (!doc) return;
+    await actividad.anotar(con, { accion: 'documento.anular', entidad: 'documento', entidadId: id,
+      detalle: `numero=${doc.numero} motivo=fallo_pdf` });
+    await con.query('DELETE FROM documento WHERE id = ?', [id]);
+  });
+}
 
 async function buscarPorOrigen(tipo, { pedidoId, solicitudId }) {
   const [f] = pedidoId
@@ -72,4 +80,4 @@ async function deCliente(id, clienteId) {
   const [f] = await bd.query(`SELECT ${COLUMNAS} ${DEL_CLIENTE} AND d.id = ?`, [clienteId, clienteId, id]);
   return f[0] || null;
 }
-module.exports = { crear, borrar, buscarPorOrigen, buscarPorId, delCliente, deCliente };
+module.exports = { crear, anular, buscarPorOrigen, buscarPorId, delCliente, deCliente };

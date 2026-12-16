@@ -39,7 +39,7 @@ async function emitir({ tipo, origen, emitidoPor, importe, maquetar }) {
   if (!creado && await almacen.existe(documento.ruta_pdf)) return { documento, creado, buffer: null };
   const buffer = maquetar(documento);
   try { await almacen.guardar(documento.ruta_pdf, buffer); }
-  catch (e) { if (creado) await documentos.borrar(documento.id); throw e; }
+  catch (e) { if (creado) await documentos.anular(documento.id); throw e; }
   return { documento, creado, buffer };
 }
 

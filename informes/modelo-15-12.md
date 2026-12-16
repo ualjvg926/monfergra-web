@@ -1,20 +1,22 @@
-# Base de datos v2 · 15 de diciembre de 2026
+# Base de datos v2 · 16 de diciembre de 2026
 
 MONFERGRA · Equipo 10 · Marcos · Controlador y modelo
 
 ## 1. Resumen
 
-**La v2 está probada en una copia. La base real sigue en v1.** Antes de cambiarla hay que parar la web y hacer una copia de seguridad externa. Faltan las dos actualizaciones previas a la migración.
+**El 15/12 se probó la v2 en una copia. La base real sigue en v1.** Antes de cambiarla hay que parar la web y hacer una copia de seguridad externa. Faltan las dos actualizaciones previas a la migración.
 
 El nuevo modelo separa el perfil del cliente, los datos de cada pedido y el contacto de cada solicitud. Permite reconstruir qué se reservó, cuánto se cobró y quién cambió el estado. La vista conserva los campos y las rutas que ya utilizaba.
 
 | Alcance | Resultado |
 | --- | --- |
-| Modelo | 20 tablas de negocio, 166 columnas y 33 claves externas. La tabla técnica `sesion` se instala aparte. |
-| Integridad | 20 claves primarias, 14 claves únicas, 37 índices adicionales y 32 restricciones `CHECK`. |
-| Validación local | 606 comprobaciones de la aplicación y 247 del esquema y la migración, con 0 fallos en ambas pasadas. Se cazaron 95 de 95 mutaciones. |
+| Modelo | 20 tablas de negocio, 168 columnas y 34 claves externas. La tabla técnica `sesion` se instala aparte. |
+| Integridad | 20 claves primarias, 14 claves únicas, 38 índices adicionales y 33 restricciones `CHECK`. |
+| Pruebas del 16/12 | 644 comprobaciones de la aplicación, con 0 fallos, y 106 de 106 mutaciones cazadas. El 15/12, 247 del esquema y la migración, con 0 fallos. |
 
 **Instalación nueva.** En local se importan `monfergra.sql` y `sesiones.sql`, en ese orden. En una base vacía del panel se usa `monfergra_hosting.sql`, que reúne las dos estructuras. Para actualizar una v1 ya en uso, sigue el apartado 5.
+
+**Si ya se instaló la v2 del 15/12**, para la web, haz una copia y selecciona la base. Importa `actualizar_16-12.sql` una sola vez. Una segunda importación se detiene antes de modificar la tabla. Las instalaciones nuevas y la migración desde v1 ya llevan las columnas.
 
 ## 2. Qué fallaba en la v1
 
@@ -34,7 +36,7 @@ El nuevo modelo separa el perfil del cliente, los datos de cada pedido y el cont
 | servicio | Nombre único, tipo de solicitud e importe de reserva positivo. El importe corresponde a la reserva. |
 | oferta | Servicio, título, descuento, vigencia y autor. El valor es positivo, el porcentaje inferior a 100 y el orden va de 1 a 99. El fin no precede al inicio. |
 | pedido | Cliente opcional, facturación, teléfono, condiciones y estado. Solo admite fecha de pago si está pagado y datos de cancelación si está cancelado. |
-| solicitud | Línea del pedido con contacto obligatorio, servicio, oferta, cobro y cambios de estado. La base es positiva y el importe es la base menos el descuento. Ninguno puede ser negativo. |
+| solicitud | Contacto, servicio, importe base menos descuento, cobro y estados. Solo una línea rechazada y cobrada admite devolución. `devuelta_en` guarda la fecha y `devuelta_por` identifica al administrador. |
 | solicitud_presupuesto | Una fila por solicitud de visita. Guarda localidad, descripción y cita en hora local con `DATETIME`. |
 | solicitud_socorrismo | Una fila por reserva. Guarda piscina, horario y observaciones. El fin no puede ser anterior al inicio. |
 | obra_realizada | Servicio, título, autor y última edición. Si se indica un año, va de 1950 a 2100. La marca de destacada vale 0 o 1. |
@@ -59,7 +61,7 @@ El nuevo modelo separa el perfil del cliente, los datos de cada pedido y el cont
 | Ejemplo con dos líneas de 70 y 50 € | Total del justificante |
 | --- | --- |
 | Se rechaza la de 50 € antes de pagar. | 70 €. Solo se cobra la primera. |
-| Se rechaza la de 50 € después de pagar. | 120 €. Se conserva lo cobrado. La web no tramita devoluciones. |
+| Se rechaza la de 50 € después de pagar. | 120 €. Se conserva lo cobrado. La devolución se hace fuera de la web. |
 
 **Seguimiento.** El sistema fecha la cancelación por impago a los siete días. Guarda el último acceso, las revisiones de encuestas y las ediciones de obras. Permite distinguir cobros simulados nuevos y comprobar si se envió cada aviso. Un fallo del registro de correo no invalida un pago.
 
@@ -83,8 +85,8 @@ El nuevo modelo separa el perfil del cliente, los datos de cada pedido y el cont
 | Prueba en MariaDB 10.4.32 de XAMPP | Resultado del 15/12 |
 | --- | --- |
 | `probar_10A.js` | 247 comprobaciones, 0 fallos. Restricciones, datos migrados, copias, bloqueos y segundo intento. |
-| `npm test` | 606 comprobaciones, 0 fallos. Aproximadamente 1 min 28 s. El proceso termina solo. |
-| `npm run mutaciones` | 95 de 95 mutaciones cazadas en 10 min 10 s. Las pruebas detectaron cada cambio deliberado. |
+| `npm test` | 644 comprobaciones, 0 fallos el 16/12 (606 el 15/12). El proceso termina solo. |
+| `npm run mutaciones` | 106 de 106 mutaciones cazadas el 16/12 (95 de 95 el 15/12). Las pruebas detectaron cada cambio deliberado. |
 
 En una copia de la base real, la migración se detuvo con `ck_falta_actualizar_14_12`. Tras aplicar las dos actualizaciones en orden, la copia migró bien. Se comprobó también que repetir la migración se detiene sin alterar las tablas ni sus filas.
 
@@ -92,18 +94,22 @@ Las pruebas incluyen pagos simultáneos, series por tipo y año, permisos mínim
 
 **Qué se conserva al migrar.** Se mantienen los identificadores, las rutas de las fotos y los números de los documentos. Las series continúan desde el máximo de cada tipo y año. La fecha de pago se toma del primer cobro aceptado. El importe de la factura se reconstruye sumando los cobros aceptados y queda vacío si no constan.
 
+**16/12 · Pendiente de ejecución.** Las pruebas nuevas cubren devoluciones simultáneas, conservación, archivos, actualización de la v2, IVA y números anulados. Se añadieron 11 mutaciones y dos casos de `/auth/yo` que exigen 401 sin correo, antes de entrar y tras cerrar sesión.
+
 ## 7. Límites
 
 - **Facturación anterior.** Si un pedido carecía de factura propia, se usan los datos disponibles del visitante. No se pueden recuperar datos que ya se habían sobrescrito en la v1.
 - **Entorno.** Queda probar MySQL 8 y un hosting real. El XML del modelo se comparó con el SQL, pero no se abrió el archivo `.mwb` en Workbench. Los `CHECK` aparecen como comentarios en el modelo. Para instalar se usa el SQL.
 
-## 8. Preguntas para Juan
+## 8. Respuestas de Juan (16/12)
 
-1. ¿Los importes incluyen IVA? ¿Guardamos la base imponible y el IVA en cada documento?
-2. Si se rechaza una solicitud ya cobrada, ¿se devuelve el dinero? ¿Cómo registramos la devolución?
-3. ¿Cuánto tiempo conservamos los datos personales de pedidos, mensajes de contacto y chats? ¿Qué plazo aplicamos a los registros de correo y actividad?
-4. ¿Exigimos haber contratado el servicio para poder valorarlo?
-5. ¿Los justificantes serán facturas legales? Si falla el guardado del PDF, el número ya reservado no se reutiliza. ¿Cómo documentamos esos huecos?
+1. **IVA.** Los importes incluyen IVA. El justificante muestra «Total (IVA incluido)». No se guardan por separado la base imponible y el impuesto. La cita no muestra importes.
+2. **Devoluciones.** Tras devolver el dinero fuera de la web, el administrador usa `PATCH /api/admin/solicitudes/:id/devolver`. Se anota una vez y queda actividad con el importe. El cliente ve la fecha. Se conserva el justificante y no se envía aviso.
+3. **Conservación.** Seis años para pedidos, pagos y documentos. Un año para contactos, chats, actividad y correos. La limpieza se ejecuta al arrancar y cada hora.
+4. **Valoraciones.** Cualquiera puede valorar un servicio. Solo se cuentan las valoraciones publicadas.
+5. **Numeración.** Se mantiene «Justificante de pago». Si falla el guardado, `documento.anular` registra el número y el motivo. El contador no retrocede.
+
+**Criterios pendientes de revisión por Juan.** Solo se borran pedidos pagados o cancelados sin solicitudes pendientes ni confirmadas. Cuenta la fecha más reciente del pedido, pago, cancelación, confirmación, rechazo, finalización o devolución. Tras el borrado en la base se eliminan PDF y fotos. En contactos cuenta la última respuesta o el mensaje más reciente. En chats cuenta el último mensaje o el inicio del hilo vacío. Se conservan cuentas, encuestas y obras.
 
 ## 9. Anexo · Diagrama entidad-relación
 
@@ -137,6 +143,7 @@ erDiagram
         int confirmada_por FK
         int rechazada_por FK
         int completada_por FK
+        int devuelta_por FK
     }
     solicitud_presupuesto {
         int solicitud_id PK,FK
@@ -212,6 +219,7 @@ erDiagram
     solicitud }o--o| administrador : "confirmada_por"
     solicitud }o--o| administrador : "rechazada_por"
     solicitud }o--o| administrador : "completada_por"
+    solicitud }o--o| administrador : "devuelta_por"
     solicitud_presupuesto |o--|| solicitud : "solicitud_id"
     solicitud_socorrismo |o--|| solicitud : "solicitud_id"
     obra_realizada }o--|| servicio : "servicio_id"

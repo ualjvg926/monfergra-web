@@ -294,3 +294,15 @@ Claude diseñó la v2 y revisó cada fase. ChatGPT preparó el esquema, la migra
 Claude comprobó en MariaDB que `probar_10A.js` dio 247 comprobaciones y 0 fallos. `npm test` terminó solo con 606 comprobaciones y 0 fallos en unos 1 min 28 s. `npm run mutaciones` cazó 95 de 95 en 10 min 10 s.
 
 **La base real sigue en v1.** Claude probó una copia. Se detuvo con `ck_falta_actualizar_14_12` porque faltaban las dos actualizaciones. Tras aplicarlas, migró bien. En la real hay que parar la web, hacer una copia externa, aplicar `actualizar_09-12.sql` y `actualizar_14-12.sql`, y después `migrar_a_v2.sql`. Se cierran las sesiones y se pierden los carritos abiertos. Detalles y límites en [el informe del 15/12](modelo-15-12.md).
+
+## 16 de diciembre · Respuestas de Juan sobre la v2
+
+La web anota las devoluciones hechas fuera del sistema. Solo un administrador puede marcar una solicitud rechazada y cobrada. Se conservan el importe y el justificante originales. El panel ve la fecha y el responsable. En «Mi área» se muestra solo la fecha.
+
+El controlador aplica los plazos al arrancar y cada hora. Los pedidos cerrados se conservan seis años desde la fecha más reciente. Los contactos, chats y registros se conservan un año. Se excluyen cuentas, encuestas y obras. Los detalles de cómputo quedan para la revisión de Juan.
+
+El justificante muestra «Total (IVA incluido)». Si falla el guardado del PDF se anota el número anulado y el motivo. Las valoraciones siguen abiertas y solo cuentan las publicadas.
+
+ChatGPT actualizó el esquema, el controlador y el modelo de Workbench. Preparó la actualización del 16/12 para las v2 ya instaladas y regeneró la migración desde v1 y el SQL de hosting. Añadió pruebas de devolución simultánea, conservación, archivos, actualización y privacidad de `/auth/yo`, junto con las mutaciones R1 a R11.
+
+**Pruebas del 16/12.** Claude pasó `npm test`: 644 comprobaciones y 0 fallos. `npm run mutaciones` cazó 106 de 106. No quedaron bases ni usuarios de prueba.

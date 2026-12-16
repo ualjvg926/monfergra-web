@@ -23,7 +23,7 @@ const HASH_SEMILLA_ANTIGUA = '$2b$10$pGoDhIk1Oan6IwY8v/RGSO/9594lJiUc2pgQkYOCcH.
 // (cambios posteriores a la primera versión), con el script de modelo/ que lo trae a una base que ya existe.
 // Las sesiones se comprueban aparte.
 const A_09_12 = 'actualizar_09-12.sql', A_14_12 = 'actualizar_14-12.sql';
-const V2 = 'migrar_a_v2.sql';
+const V2 = 'migrar_a_v2.sql', A_16_12 = 'actualizar_16-12.sql';
 const nuevas = {
   administrador: ['activo', 'fecha_alta', 'ultimo_acceso'],
   cliente: ['nif', 'direccion', 'ultimo_acceso'],
@@ -53,6 +53,7 @@ const ESQUEMA_NECESARIO = [
   { tabla: 'documento', indice: 'uq_documento_solicitud', columnas: ['tipo', 'solicitud_id'], script: A_14_12 },
   { tabla: 'documento', indice: 'uq_documento_serie', columnas: ['tipo', 'anio', 'secuencia'], script: V2 },
   { tabla: 'administrador', indice: 'uq_administrador_correo', columnas: ['correo'], script: V2 },
+  ...['devuelta_en', 'devuelta_por'].map((columna) => ({ tabla: 'solicitud', columna, script: A_16_12 })),
   ...Object.entries(nuevas).flatMap(([tabla, columnas]) => columnas.map((columna) => ({ tabla, columna, script: V2 })))
 ];
 // «solicitud.contacto_nombre», «solicitud_presupuesto.fecha_hora_visita (datetime)», «documento: clave uq_…»
@@ -84,7 +85,8 @@ async function comprobarEsquema() {
   const lista = faltan.map(requisito);
   if (hayV1) lista.push('todavía existe la tabla ' + anterior.tabla);
   const previa = faltan.some((r) => (hayV1 || r.columna) && (r.script === A_09_12 || r.script === A_14_12));
-  const importar = previa
+  const soloDevoluciones = !hayV1 && faltan.every((r) => r.script === A_16_12);
+  const importar = soloDevoluciones ? `Importa modelo/${A_16_12}.` : previa
     ? `Importa primero modelo/${A_09_12} y modelo/${A_14_12}, y después modelo/${V2}.`
     : `Importa modelo/${V2}.`;
   const aviso = `la base de datos no está al día (${lista.join(', ')}). ${importar}`;
@@ -101,6 +103,15 @@ async function comprobarAdministradores() {
     + 'historial del repositorio. Cámbiala con npm run crear-admin.';
   if (PRODUCCION) throw new Error(aviso);
   console.warn(`Aviso: ${aviso}`);
+}
+
+async function limpiarAntiguos() {
+  const { archivos } = await require('./modelos/conservacionModelo').borrarCaducados();
+  const pdf = require('./almacen/documentos');
+  const fotos = require('./almacen/fotos');
+  // La transacción ya terminó. Un archivo inaccesible no impide borrar los demás.
+  for (const ruta of archivos.pdf) await pdf.borrar(ruta).catch(registrar);
+  for (const id of archivos.solicitudes) await fotos.borrarDeSolicitud(id).catch(registrar);
 }
 
 // Pedidos sin pagar en DIAS_PARA_PAGAR días: se cancelan y se borran sus fotos. Así no se guardan para siempre
@@ -152,6 +163,8 @@ async function arrancar() {
   }
   if (alDia) {
     await cancelarSinPagar().catch(registrar);
+    await limpiarAntiguos().catch(registrar);
+    setInterval(() => limpiarAntiguos().catch(registrar), 60 * 60 * 1000).unref();
     setInterval(() => cancelarSinPagar().catch(registrar), 60 * 60 * 1000).unref();
   }
   if (require('./logica/pasarela').demoEnProduccion())

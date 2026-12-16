@@ -83,7 +83,7 @@ exports.solicitudes = async (req, res) => {
     const offset = Math.min(Math.max(parseInt(req.query.offset, 10) || 0, 0), 1000000);
     const { filas, total } = await solicitudes.delCliente(req.session.usuario.id, { estado, limite, offset });
     // Sin datos internos: quién la confirmó no se muestra, y de las fotos solo cuántas hay
-    const items = filas.map(({ confirmada_por, rechazada_por, completada_por, fotos, ...s }) => ({ ...s, total_fotos: fotos.length }));
+    const items = filas.map(({ confirmada_por, rechazada_por, completada_por, devuelta_por, fotos, ...s }) => ({ ...s, total_fotos: fotos.length }));
     exito(res, { total, limite, offset, items });
   } catch (e) { registrar(e); fallo(res, 'No se pudieron leer tus solicitudes'); }
 };

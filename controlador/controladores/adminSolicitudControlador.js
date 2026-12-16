@@ -81,6 +81,20 @@ exports.rechazar = async (req, res) => {
   } catch (e) { registrar(e); fallo(res, 'No se pudo rechazar la solicitud'); }
 };
 
+// Solo registra la devolución ya realizada fuera de la web. El justificante conserva el cobro.
+exports.devolver = async (req, res) => {
+  try {
+    const id = entero(req.params.id);
+    const resultado = id && await solicitudes.devolver(id, req.session.usuario.id);
+    if (resultado) return exito(res, publica(resultado));
+    // Leer después del UPDATE para distinguir el conflicto incluso con dos peticiones simultáneas.
+    const actual = id && await solicitudes.buscarPorId(id);
+    if (!actual) return fallo(res, 'Solicitud no encontrada', 404);
+    if (actual.devuelta_en) return fallo(res, 'La solicitud ya consta como devuelta', 409);
+    return fallo(res, 'Solo se puede devolver una solicitud rechazada y cobrada', 409);
+  } catch (e) { registrar(e); fallo(res, 'No se pudo anotar la devolución'); }
+};
+
 // PATCH /api/admin/solicitudes/:id/completar   (solo si está confirmada: el servicio ya se ha prestado)
 exports.completar = async (req, res) => {
   try {

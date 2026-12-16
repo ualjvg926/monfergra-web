@@ -502,7 +502,7 @@ async function justificanteConservaLoCobrado() {
     ok(`rechazo ${momento}: se regenera el mismo número`, e === 200 && actuales.length === 1
       && actuales[0].numero === doc.numero && texto.includes(doc.numero) && fs.existsSync(archivo));
     ok(`rechazo ${momento}: conceptos y total del PDF`, texto.includes('Reserva de visita técnica')
-      && texto.includes('Reserva de socorrista') === despues && texto.includes(`Total: ${total.replace('.', ',')} €`), texto);
+      && texto.includes('Reserva de socorrista') === despues && texto.includes(`Total (IVA incluido): ${total.replace('.', ',')} €`), texto);
   }
 }
 
@@ -960,6 +960,203 @@ async function piezasSueltas() {
   ok('package.json dice qué Node necesita', paquete.engines && paquete.engines.node === '>=22.2', paquete.engines);
 }
 
+async function devoluciones() {
+  seccion('Devolución externa de una solicitud rechazada y cobrada');
+  await arrancar();
+  const adm = await admin(), otro = await admin(), c = nuevo();
+  await c.pedir('POST', '/auth/registro', { nombre: 'Inés', correo: 'ines.devolucion@ejemplo.es', privacidad: true, contrasena: CLAVE });
+  const { pedido_id: pid } = await pedidoDe(c, [LINEA, SOCORRO, { ...LINEA, localidad: 'Almería' }]);
+  const [sin, primera, doble] = await filas('SELECT id, importe FROM solicitud WHERE pedido_id=? ORDER BY id', [pid]);
+  const ruta = (s) => `/admin/solicitudes/${s.id}/devolver`;
+  const rechazar = (s) => adm.estado('PATCH', `/admin/solicitudes/${s.id}/rechazar`);
+  const conflicto = async (s, mensaje = 'Solo se puede devolver una solicitud rechazada y cobrada') => {
+    const [codigo, r] = await adm.pedir('PATCH', ruta(s));
+    return codigo === 409 && r.error === mensaje;
+  };
+  ok('sin sesión da 401 y como cliente da 403', await nuevo().estado('PATCH', ruta(primera)) === 401
+    && await c.estado('PATCH', ruta(primera)) === 403);
+  ok('una solicitud inexistente da 404', await adm.estado('PATCH', ruta({ id: 2147483647 })) === 404);
+  ok('rechazo previo al pago', await rechazar(sin) === 200);
+  ok('pago de las otras dos líneas', (await pagar(c, pid))[0] === 201);
+  ok('una pendiente cobrada da 409', await conflicto(primera));
+  ok('una rechazada sin cobrar da 409', await conflicto(sin));
+  for (const id of [primera.id, sin.id]) {
+    let error;
+    await consultas.beginTransaction();
+    try { await filas('UPDATE solicitud SET devuelta_en=NOW(), devuelta_por=1 WHERE id=?', [id]); }
+    catch (e) { error = e; }
+    finally { await consultas.rollback(); }
+    ok('el CHECK impide una devolución inválida', error?.errno === 4025 && error.message.includes('ck_solicitud_devolucion'), error?.message);
+  }
+  ok('rechazo tras pagar', await rechazar(primera) === 200 && await rechazar(doble) === 200);
+  const pdf = async () => (await c.pedir('GET', `/pedidos/${pid}/factura`))[1];
+  const original = await pdf();
+  const factura = async () => (await filas('SELECT id, numero, importe FROM documento WHERE pedido_id=?', [pid]))[0];
+  const antes = await factura();
+  const correos = () => n('SELECT COUNT(*) FROM correo_enviado WHERE pedido_id=?', [pid]);
+  ok('constan el justificante y los tres avisos de rechazo', await a.hasta(async () => await correos() === 4));
+  const [codigo, r] = await adm.pedir('PATCH', ruta(primera));
+  ok('primera devolución 200 con fecha, responsable y cobro original', codigo === 200 && r.data.id === primera.id
+    && r.data.devuelta_en && r.data.devuelta_por === 1 && r.data.cobrada === true && r.data.importe === primera.importe, r);
+  ok('segunda devolución 409', await conflicto(primera, 'La solicitud ya consta como devuelta'));
+  const dos = await Promise.all([adm, otro].map((a) => a.pedir('PATCH', ruta(doble))));
+  ok('dos sesiones concurrentes dan un 200 y un 409', igual(dos.map(([e]) => e).sort(), [200,409])
+    && dos.find(([e]) => e === 409)[1].error === 'La solicitud ya consta como devuelta', dos);
+  for (const s of [primera,doble]) {
+    const registros = await filas("SELECT administrador_id, detalle FROM actividad WHERE accion='solicitud.devolver' AND entidad='solicitud' AND entidad_id=?", [s.id]);
+    ok('una sola actividad con administrador e importe', igual(registros, [{ administrador_id: 1, detalle: s.importe }]), registros);
+  }
+  const panel = (await adm.pedir('GET','/admin/solicitudes?estado=rechazada'))[1].data.find((s) => s.id === primera.id);
+  const mia = (await c.pedir('GET','/mi/solicitudes'))[1].data.items.find((s) => s.id === primera.id);
+  ok('fecha en ambos listados y responsable solo en el panel', panel.devuelta_por === 1 && panel.devuelta_en
+    && panel.devuelta_en === mia.devuelta_en && !('devuelta_por' in mia));
+  ok('la devolución conserva el PDF y el importe y no genera avisos',
+    Buffer.isBuffer(original) && original.equals(await pdf()) && igual(antes, await factura()) && await correos() === 4);
+}
+
+async function numeroAnulado() {
+  seccion('Fallo al guardar el PDF y anulación del número');
+  const raiz = fs.mkdtempSync(path.join(a.carpetaDeSubidas(), 'fallo-pdf-'));
+  const obstaculo = path.join(raiz, 'documentos');
+  // Un archivo en lugar del directorio fuerza el error incluso con permisos de administrador.
+  fs.writeFileSync(obstaculo, 'prueba');
+  await arrancar({ CARPETA_SUBIDAS: raiz });
+  const c = nuevo(), { pedido_id: id } = await pedidoDe(c);
+  const ultimo = () => n("SELECT ultimo FROM contador_documento WHERE tipo='factura' AND anio=YEAR(NOW())");
+  const perdido = await ultimo() + 1;
+  const anio = await n('SELECT YEAR(NOW())');
+  const numero = (i) => `FAC-${anio}-${String(i).padStart(6,'0')}`;
+  try {
+    ok('el pago se acepta sin dejar documento huérfano', (await pagar(c,id))[0] === 201
+      && await n('SELECT COUNT(*) FROM documento WHERE pedido_id=?',[id]) === 0 && await ultimo() === perdido);
+    ok('queda constancia del número y del motivo en la misma entidad emitida', await n(
+      `SELECT COUNT(*) FROM actividad a JOIN actividad e ON e.entidad_id=a.entidad_id AND e.entidad=a.entidad
+       WHERE a.accion='documento.anular' AND e.accion='documento.emitir' AND a.entidad='documento' AND a.detalle=?`,
+      [`numero=${numero(perdido)} motivo=fallo_pdf`]) === 1);
+  } finally { fs.unlinkSync(obstaculo); }
+  const [estado, pdf] = await c.pedir('GET', `/pedidos/${id}/factura`);
+  ok('al reemitir usa el número siguiente y el total con IVA incluido', estado === 200
+    && textoDelPdf(pdf).includes(numero(perdido + 1)) && textoDelPdf(pdf).includes('Total (IVA incluido):')
+    && await ultimo() === perdido + 1);
+}
+
+async function conservacion() {
+  seccion('Conservación al arrancar, ficheros y segunda pasada');
+  await arrancar();
+  const adm = await admin();
+  const [v, lid] = await conLinea();
+  await conFotos(v, lid);
+  const pid = (await v.pedir('POST','/pedidos',FACTURA))[1].data.pedido_id;
+  const sid = await n('SELECT id FROM solicitud WHERE pedido_id=?',[pid]);
+  const ruta = `/admin/solicitudes/${sid}`;
+  ok('preparar un pedido con dos PDF, pago y foto', (await pagar(v,pid))[0] === 201
+    && await adm.estado('PATCH', ruta + '/confirmar', { fecha_hora: enDias(3) + 'T09:00' }) === 200
+    && await adm.estado('PATCH', ruta + '/completar') === 200);
+  const docs = await filas('SELECT id, ruta_pdf FROM documento WHERE pedido_id=? OR solicitud_id=?',[pid,sid]);
+  const rutas = docs.map((d) => path.join(a.carpetaDeSubidas(),d.ruta_pdf));
+  const carpeta = path.join(a.carpetaDeSubidas(),'solicitudes',String(sid));
+  ok('los archivos existen antes del borrado', rutas.length === 2 && rutas.every((p) => fs.existsSync(p)) && fs.readdirSync(carpeta).length > 0);
+  await parar();
+  await filas('UPDATE pedido SET fecha=NOW()-INTERVAL 7 YEAR, fecha_pago=NOW()-INTERVAL 7 YEAR WHERE id=?',[pid]);
+  await filas('UPDATE solicitud SET fecha_confirmacion=NOW()-INTERVAL 7 YEAR, fecha_completada=NOW()-INTERVAL 7 YEAR WHERE id=?',[sid]);
+  const crear = async (estado, cambio = '', cancelado = false) => {
+    const p = await filas(`INSERT INTO pedido (fecha,estado,factura_nombre,factura_correo,factura_direccion)
+      VALUES (NOW()-INTERVAL 7 YEAR,?,'Ana','a@b.es','C/ Sol')`, [cancelado ? 'cancelado' : 'pagado']);
+    const s = await filas(`INSERT INTO solicitud (pedido_id,servicio_id,importe_base,importe,estado,cobrada,contacto_nombre,contacto_correo,contacto_telefono)
+      VALUES (?,2,50,50,?,?,'Ana','a@b.es','600123456')`,[p.insertId,estado,cancelado ? 0 : 1]);
+    if (cambio) await filas('UPDATE solicitud SET ' + cambio + ' WHERE id=?',[s.insertId]);
+    return p.insertId;
+  };
+  const cancelado = await crear('rechazada','',true);
+  const conservar = [await crear('confirmada','fecha_confirmacion=NOW()-INTERVAL 7 YEAR'), await crear('pendiente'),
+    await crear('completada','fecha_completada=NOW()-INTERVAL 1 YEAR'),
+    await crear('rechazada','devuelta_en=NOW()-INTERVAL 1 YEAR, devuelta_por=1'),
+    await crear('rechazada','fecha_rechazo=NOW()-INTERVAL 1 YEAR'), await crear('completada','fecha_confirmacion=NOW()-INTERVAL 1 YEAR')];
+  const pagado = await crear('completada'), reciente = await crear('rechazada','',true);
+  await filas('UPDATE pedido SET fecha_pago=NOW()-INTERVAL 1 YEAR WHERE id=?',[pagado]);
+  await filas('UPDATE pedido SET fecha_cancelacion=NOW()-INTERVAL 1 YEAR WHERE id=?',[reciente]);
+  conservar.push(pagado,reciente);
+  const contacto = async () => (await filas(`INSERT INTO mensaje_contacto (nombre,contacto,mensaje,fecha)
+    VALUES ('Ana','a@b.es','Prueba',NOW()-INTERVAL 13 MONTH)`)).insertId;
+  const antiguo = await contacto(), atendido = await contacto();
+  await filas("UPDATE mensaje_contacto SET estado='respondido', fecha_respuesta=NOW(), atendido_por=1 WHERE id=?", [atendido]);
+  const chat = async () => (await filas('INSERT INTO conversacion (fecha_inicio) VALUES (NOW()-INTERVAL 13 MONTH)')).insertId;
+  const vacio = await chat(), viejo = await chat(), activo = await chat();
+  await filas(`INSERT INTO mensaje_chat (conversacion_id,emisor,contenido,fecha)
+    VALUES (?,'visitante','1',NOW()-INTERVAL 13 MONTH),(?,'visitante','2',NOW()-INTERVAL 13 MONTH),(?,'visitante','3',NOW())`,
+    [viejo,activo,activo]);
+  const accion = await filas("INSERT INTO actividad (fecha,accion,entidad) VALUES (NOW()-INTERVAL 13 MONTH,'prueba','sistema'),(NOW(),'reciente','sistema')");
+  const correo = await filas(`INSERT INTO correo_enviado (fecha,tipo,destinatario,asunto,modo,enviado)
+    VALUES (NOW()-INTERVAL 13 MONTH,'otro','a@b.es','Prueba','archivo',1)`);
+  const ligado = await filas(`INSERT INTO correo_enviado (tipo,destinatario,asunto,modo,enviado,pedido_id,solicitud_id,documento_id)
+    VALUES ('otro','a@b.es','Prueba','archivo',1,?,?,?)`,[pid,sid,docs[0].id]);
+  const recuentos = async () => Promise.all(['cliente','administrador','obra_realizada','encuesta'].map((t) => n('SELECT COUNT(*) FROM ' + t)));
+  const antes = await recuentos();
+  const resumen = () => filas("SELECT entidad, entidad_id, detalle FROM actividad WHERE accion='retencion.borrar'");
+  const espera = [{ entidad: 'sistema', entidad_id: null, detalle: 'pedidos=2 contactos=1 chats=2 actividad=1 correos=1' }];
+  await arrancar();
+  ok('se retiran el pagado cerrado y el cancelado antiguos y sus dependencias',
+    await n('SELECT COUNT(*) FROM pedido WHERE id IN (?)',[[pid,cancelado]]) === 0
+    && await n('SELECT COUNT(*) FROM documento WHERE pedido_id=? OR solicitud_id=?',[pid,sid]) === 0
+    && await n('SELECT COUNT(*) FROM pago WHERE pedido_id=?',[pid]) === 0
+    && await n('SELECT COUNT(*) FROM solicitud WHERE id=?',[sid]) === 0
+    && await n('SELECT COUNT(*) FROM foto_solicitud WHERE solicitud_id=?',[sid]) === 0);
+  ok('se borran los dos PDF y la carpeta de fotos', rutas.every((p) => !fs.existsSync(p)) && !fs.existsSync(carpeta));
+  ok('se conservan pendientes, confirmadas y todas las fechas recientes',
+    await n('SELECT COUNT(*) FROM pedido WHERE id IN (?)',[conservar]) === conservar.length);
+  ok('se respeta la última respuesta del contacto', await n('SELECT COUNT(*) FROM mensaje_contacto WHERE id=?',[antiguo]) === 0
+    && await n('SELECT COUNT(*) FROM mensaje_contacto WHERE id=?',[atendido]) === 1);
+  ok('chat vacío y antiguo borrados, chat activo intacto', await n('SELECT COUNT(*) FROM conversacion WHERE id IN (?)',[[vacio,viejo]]) === 0
+    && await n('SELECT COUNT(*) FROM mensaje_chat WHERE conversacion_id=?',[viejo]) === 0
+    && await n('SELECT COUNT(*) FROM mensaje_chat WHERE conversacion_id=?',[activo]) === 2);
+  ok('solo caducan registros antiguos, el correo reciente pierde sus referencias',
+    await n('SELECT COUNT(*) FROM actividad WHERE id=?',[accion.insertId]) === 0
+    && await n("SELECT COUNT(*) FROM actividad WHERE accion='reciente'") === 1
+    && await n('SELECT COUNT(*) FROM correo_enviado WHERE id=?',[correo.insertId]) === 0
+    && await n('SELECT COUNT(*) FROM correo_enviado WHERE id=? AND pedido_id IS NULL AND solicitud_id IS NULL AND documento_id IS NULL',[ligado.insertId]) === 1);
+  ok('cuentas, obras y encuestas intactas', igual(antes,await recuentos()));
+  ok('una sola actividad con los recuentos exactos', igual(await resumen(),espera),await resumen());
+  const cuenta = async () => Promise.all(['pedido','documento','pago','solicitud','actividad','correo_enviado','mensaje_contacto','conversacion','mensaje_chat'].map((t) => n('SELECT COUNT(*) FROM '+t)));
+  const tras = await cuenta();
+  await arrancar();
+  ok('la segunda pasada no borra ni anota nada', igual(tras,await cuenta()) && igual(await resumen(),espera));
+}
+
+async function actualizarDevoluciones() {
+  seccion('Actualización de una v2 anterior al 16/12');
+  await parar();
+  const archivo = path.join(a.RAIZ,'modelo','actualizar_16-12.sql');
+  const script = a.guion(archivo, BD);
+  const con = await a.conectar({ database: BD, multipleStatements: true, dateStrings: true });
+  const sql = async (q) => (await con.query(q))[0];
+  const estructura = async () => (await sql('SHOW CREATE TABLE solicitud'))[0]['Create Table'];
+  const datos = () => sql('SELECT * FROM solicitud ORDER BY id');
+  try {
+    await sql('ALTER TABLE solicitud DROP FOREIGN KEY fk_solicitud_devuelta_por');
+    await sql('ALTER TABLE solicitud DROP CONSTRAINT ck_solicitud_devolucion');
+    await sql('ALTER TABLE solicitud DROP KEY idx_solicitud_devuelta_por, DROP COLUMN devuelta_por, DROP COLUMN devuelta_en');
+    const previas = await datos();
+    const s = await arrancar();
+    ok('v2 anterior pide la actualización del 16/12 sin repetir la migración', s.texto.includes('actualizar_16-12.sql')
+      && !s.texto.includes('migrar_a_v2.sql'), s.texto);
+    await parar();
+    await sql(script);
+    const ddl = await estructura(), despues = await datos();
+    ok('la actualización añade ambas columnas a NULL sin perder datos',
+      igual(despues, previas.map((r) => ({ ...r, devuelta_en: null, devuelta_por: null }))));
+    ok('crea el índice, la clave externa y el CHECK', ['idx_solicitud_devuelta_por','fk_solicitud_devuelta_por','ck_solicitud_devolucion']
+      .every((k) => ddl.includes(k)) && await n(`SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS
+        WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='fk_solicitud_devuelta_por'
+        AND REFERENCED_TABLE_NAME='administrador' AND DELETE_RULE='RESTRICT'`) === 1);
+    let error;
+    try { await sql(script); } catch (e) { error = e; }
+    ok('segunda importación bloqueada sin alterar esquema ni datos', error?.errno === 4025
+      && error.message.includes('ck_ya_existe_devuelta_en') && await estructura() === ddl && igual(await datos(),despues), error?.message);
+    const actualizado = await arrancar();
+    ok('el servidor ya no pide actualizar la v2', !actualizado.texto.includes('actualizar_16-12.sql') && !actualizado.texto.includes('migrar_a_v2.sql'));
+  } finally { await con.end(); }
+}
+
 module.exports = async function bateriaDeArreglos() {
   const subidasDelRepositorio = path.join(a.CONTROLADOR, 'subidas');
   const antes = a.contenido(subidasDelRepositorio);
@@ -970,7 +1167,8 @@ module.exports = async function bateriaDeArreglos() {
       importeConfirmado, justificanteConservaLoCobrado,
       pedidosYPagos, subidaDeFotos, privacidadYCondiciones, valoraciones, fechasDeCitas, ofertasEImportes, chatAlEntrar,
       variasPeticionesALaVez, pedidosSinPagar, fotosSinMetadatos, peticionesDeOtrasWebs, facturaConDosProcesos,
-      administradorAntiguo, buscadores, registrosSinDatos, zonaHoraria, piezasSueltas];
+      administradorAntiguo, buscadores, registrosSinDatos, zonaHoraria, piezasSueltas,
+      devoluciones, numeroAnulado, conservacion, actualizarDevoluciones];
     const pedidas = (process.env.PRUEBAS_PARTES || '').split(',').filter(Boolean);
     const desconocidas = pedidas.filter((n) => !todas.some((p) => p.name === n));
     if (desconocidas.length) ok(`PRUEBAS_PARTES solo nombra partes que existen`, false, desconocidas);

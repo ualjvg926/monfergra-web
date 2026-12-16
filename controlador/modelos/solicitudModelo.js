@@ -6,6 +6,7 @@
 //   rutaFoto(solicitudId, orden) -> ruta guardada en foto_solicitud | null
 //   confirmar(id, adminId, fechaHora) -> fila actualizada | null   (solo si estaba 'pendiente')
 //   rechazar(id, adminId) -> fila actualizada | null (solo si estaba pendiente)
+//   devolver(id, adminId) -> fila actualizada | null (rechazada, cobrada y sin devolución previa)
 //   completar(id, adminId) -> fila actualizada | null (solo si estaba confirmada)
 //   delCliente(clienteId, { estado?, limite, offset }) -> { filas, total }
 //   Cada fila lleva el contacto de la solicitud, cobrada y la fecha y responsable de cada cambio.
@@ -16,7 +17,7 @@ const { parecido } = require('./buscar');
 
 const CONSULTA = `
   SELECT s.id, s.estado, s.importe, s.fecha_solicitud, s.fecha_confirmacion, s.confirmada_por,
-         s.fecha_rechazo, s.rechazada_por, s.fecha_completada, s.completada_por, s.cobrada,
+         s.fecha_rechazo, s.rechazada_por, s.fecha_completada, s.completada_por, s.cobrada, s.devuelta_en, s.devuelta_por,
          p.id AS pedido_id, p.estado AS pedido_estado,
          sv.id AS servicio_id, sv.nombre AS servicio, sv.tipo_solicitud,
          s.contacto_nombre AS visitante_nombre,
@@ -125,6 +126,20 @@ async function rechazar(id, adminId) {
   return buscarPorId(id);
 }
 
+async function devolver(id, adminId) {
+  const cambio = await transaccion(async (con) => {
+    const [r] = await con.query(
+      `UPDATE solicitud SET devuelta_en = NOW(), devuelta_por = ?
+       WHERE id = ? AND estado = 'rechazada' AND cobrada = 1 AND devuelta_en IS NULL`, [adminId, id]);
+    if (!r.affectedRows) return false;
+    const [[fila]] = await con.query('SELECT importe FROM solicitud WHERE id = ?', [id]);
+    await actividad.anotar(con, { administradorId: adminId, accion: 'solicitud.devolver',
+      entidad: 'solicitud', entidadId: id, detalle: fila.importe });
+    return true;
+  });
+  return cambio ? buscarPorId(id) : null;
+}
+
 async function completar(id, adminId) {
   const cambio = await transaccion(async (con) => {
     const [r] = await con.query(
@@ -148,4 +163,4 @@ async function delCliente(clienteId, { estado, limite, offset }) {
     `SELECT COUNT(*) AS n FROM solicitud s JOIN pedido p ON p.id = s.pedido_id WHERE ${where}`, params);
   return { filas: await conFotos(filas), total: t[0].n };
 }
-module.exports = { listarPorEstado, historicoPresupuestos, buscarPorId, rutaFoto, confirmar, rechazar, completar, delCliente };
+module.exports = { listarPorEstado, historicoPresupuestos, buscarPorId, rutaFoto, confirmar, rechazar, devolver, completar, delCliente };

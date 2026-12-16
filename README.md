@@ -37,7 +37,7 @@ Ambos trabajan sobre esta carpeta. Una herramienta cambia la pantalla y la otra 
 
 **Encargo para Claude Code:** «Revisa la pantalla que acaba de cambiar Codex y compárala con la maqueta. Prueba la navegación, el teclado y cada error de formulario. Dime qué pasos seguiste, qué ocurrió y qué habría que corregir».
 
-## Controlador y modelo (Marcos) · estado a 15/12
+## Controlador y modelo (Marcos) · estado a 16/12
 
 El controlador de `controlador/` (Node.js y Express) usa la **base v2** de `modelo/`. Conserva la API de la vista. Cada pedido guarda su facturación y cada solicitud conserva el importe, la oferta aplicada y si se cobró. Consulta [el informe de la v2](informes/modelo-15-12.md) y [el diario del controlador](informes/marcos-controlador.md).
 
@@ -46,6 +46,7 @@ El controlador de `controlador/` (Node.js y Express) usa la **base v2** de `mode
 - **Cliente (registro, acceso y «Mi área»):** cuenta con correo y contraseña. Sus pedidos, solicitudes, facturas y chat quedan en la cuenta y los ve desde cualquier navegador. Lo que hizo antes de registrarse (pedidos y chat de esa sesión) pasa a la cuenta.
 - **Administrador:** pendientes, buscador, confirmar, rechazar y completar solicitudes, chat, contacto, encuestas, ofertas, obras e históricos (con la suma de los pagos). Las solicitudes de pedidos sin pagar salen en pendientes con `pedido_estado: "pendiente_pago"`: se pueden rechazar, pero no confirmar hasta que se paguen. Las de pedidos cancelados no salen.
 - **PDF:** el justificante de pago (se titula «Justificante de pago», no «Factura») se emite al aceptarse el pago y la confirmación de cita al confirmarla el administrador. Se guardan en `controlador/subidas/documentos/` con su número (`FAC-2026-000007`, `PRE-2026-000012`).
+- Los justificantes nuevos muestran «Total (IVA incluido)». La confirmación de cita no lleva importe. No se guarda un desglose fiscal. Si falla el guardado de un PDF nuevo, `documento.anular` deja constancia del número y del motivo. El número no se reutiliza.
 - **Correo:** justificante de pago y confirmación de cita al cliente (con el PDF adjunto), aviso de rechazo y avisos internos de contactos y pagos. Sin configurar, no se envía nada y todo lo demás funciona igual.
 
 **Entorno**
@@ -55,13 +56,17 @@ El controlador de `controlador/` (Node.js y Express) usa la **base v2** de `mode
 - Solo para desarrollo, importa desde `controlador/bd/`, en orden, `usuario_local.sql`, `semilla_local.sql` y `semilla_solicitudes_local.sql`. Crea el administrador con `npm run crear-admin`. Después importa `semilla_chat_local.sql`, que usa al administrador número 1. Los datos son ficticios y los importes de 50 € son de prueba.
 - Para indicar el correo que se verá en la cabecera del administrador, usa `npm run crear-admin -- --correo DIRECCIÓN`. Sustituye DIRECCIÓN por el correo real. Si omites la opción al cambiar la contraseña, se conserva el correo anterior. También puedes combinarla con `--sql`.
 
+**Si ya tienes una v2 del 15/12**
+
+Para la web y haz una copia de seguridad. Selecciona la base local o la del panel e importa el bloque completo de `modelo/actualizar_16-12.sql` una sola vez. Necesita permisos de instalación y tablas temporales. Si ya existe `devuelta_en`, el control `ck_ya_existe_devuelta_en` detiene la segunda importación. Comprueba el esquema antes de volver a arrancar. La instalación nueva ya incluye las devoluciones.
+
 **Si ya tienes una base v1**
 
 La base real aún necesita las dos actualizaciones. En una copia, la migración se detuvo con `ck_falta_actualizar_14_12`. Tras aplicar ambas en orden, la copia migró bien. La base real sigue pendiente.
 
 1. Para la web. **Haz una copia de seguridad externa** con `mysqldump` o «Exportar» de phpMyAdmin. Comprueba que se puede restaurar. Conserva también los archivos de `controlador/subidas/`.
 2. Comprueba que existe `sesion`. Si falta en local, importa `modelo/sesiones.sql`. Aplica las actualizaciones que falten, primero `modelo/actualizar_09-12.sql` y después `modelo/actualizar_14-12.sql`. Revisa los pagos dudosos y los documentos repetidos. Si hay errores, detente. Si faltan las zonas horarias, el segundo script usa `+01:00` en invierno. En verano cambia ese valor por `+02:00`.
-3. En una conexión nueva, selecciona la base e importa `modelo/migrar_a_v2.sql` una sola vez. Usa una cuenta de instalación con permisos para cambiar la estructura y crear tablas temporales. Detente al primer error, sin `--force`. Se cierran todas las sesiones y se pierden los carritos abiertos.
+3. En una conexión nueva, selecciona la base e migra directamente con `modelo/migrar_a_v2.sql` una sola vez. Ya contiene las dos columnas de devolución. Omite `actualizar_16-12.sql` en este caso. Usa una cuenta de instalación con permisos para cambiar la estructura y crear tablas temporales. Detente al primer error, sin `--force`. Se cierran todas las sesiones y se pierden los carritos abiertos.
 4. Comprueba los pedidos, cobros, documentos y «Mi área». La migración conserva 18 tablas `v1_*`. Bórralas a mano solo cuando todo esté comprobado, siguiendo el orden indicado al final del script. Conserva la copia externa.
 
 **Arranque y pruebas**
@@ -70,6 +75,14 @@ La base real aún necesita las dos actualizaciones. En una copia, la migración 
 - Pasarela de pago: `PASARELA=simulada` en `.env` (solo desarrollo). Con `NODE_ENV=production`, `POST /api/pagos` responde 501 mientras no haya una pasarela real, diga lo que diga el `.env`. Excepción: con `PASARELA_DEMO=si` el pago sigue siendo simulado también en producción (no se cobra nada, la factura lo dice y el servidor avisa al arrancar). Sirve para enseñar la demostración en el hosting; se quita cuando haya pasarela real.
 - Correo y facturas: variables `CORREO_*`, `SMTP_*` y `EMPRESA_*` del `.env` (ver `.env.ejemplo`). Con `CORREO_MODO=archivo` los correos se guardan como `.eml` en `controlador/subidas/correos/`, para ver cómo quedan sin servidor de correo. El envío por SMTP no usa librerías nuevas: admite el puerto 587 (STARTTLS) y el 465 (TLS directo), comprueba siempre el certificado y no manda la contraseña sin cifrar. Para probar el envío de verdad: `npm run probar-correo -- tucorreo@ejemplo.es` manda un correo con dos PDF de ejemplo usando esa misma configuración y, si falla, dice en español qué revisar (nunca escribe la contraseña). En producción, el servidor avisa al arrancar si el correo no está en modo `smtp`.
 - **Pruebas automáticas:** con MySQL arrancado, `npm test` en `controlador/` (comprobaciones sobre bases temporales, con el servidor funcionando con un usuario de la base que solo puede `SELECT`, `INSERT`, `UPDATE` y `DELETE`; no tocan `monfergra`). Conviene pasarlas antes de subir cambios del controlador o del modelo. Detalles en `controlador/pruebas/README.md`. El 15/12 se completaron 606 comprobaciones con 0 fallos y se cazaron 95 de 95 mutaciones.
+
+**Conservación de datos**
+
+Con el esquema al día, al arrancar y cada hora se aplican los plazos del 16/12. Comprueba las fechas y las copias antes del primer arranque.
+
+- Se eliminan los pedidos pagados o cancelados que lleven **más de seis años** sin cambios y sin solicitudes pendientes o confirmadas. Cuenta la fecha más reciente entre pedido, pago, cancelación, confirmación, rechazo, finalización y devolución. Se eliminan también pagos, solicitudes y documentos. Tras confirmar los cambios se borran sus PDF y fotos. Si falla un archivo, el servidor registra el error y continúa.
+- Se borran los contactos con más de un año desde el mensaje o la respuesta más reciente y los chats con más de un año desde el último mensaje o, si están vacíos, desde su inicio. Los registros de correo y actividad caducan al superar un año. Cada pasada que borra datos deja un único resumen de recuentos en `actividad`.
+- Cuentas, encuestas y obras quedan fuera de esta limpieza. Las copias externas y las tablas `v1_*` se gestionan por separado.
 
 **Sesiones, límites y seguridad**
 - Las sesiones se guardan en la base y sobreviven a un reinicio. Caducan tras 8 h sin actividad (administrador) o 24 h (visitante y cliente), y como mucho a las 12 h (administrador) o a los 7 días (visitante y cliente) aunque se usen sin parar; la cookie se borra al cerrar el navegador. Cambiar la contraseña cierra las demás sesiones de esa cuenta.
@@ -115,6 +128,7 @@ La base real aún necesita las dos actualizaciones. En una copia, la migración 
 | `GET /api/mi/pedidos`, `GET /api/mi/solicitudes?estado=&limite=&offset=` | Cliente | Sus pedidos y solicitudes. En la lista de pedidos, cada solicitud lleva `cobrada` y el `total` de un pedido pagado conserva lo cobrado |
 | `GET /api/mi/documentos`, `GET /api/mi/documentos/:id/pdf` | Cliente | Sus facturas y citas, y el PDF de cada una (`url` en cada fila) |
 | `GET /api/admin/solicitudes?estado=&q=`, `PATCH /api/admin/solicitudes/:id/confirmar` | Admin | Pendientes, buscador y confirmación de cita. Cada fila trae `pedido_id`, `pedido_estado` (`pagado` o `pendiente_pago`: confirmar una sin pagar responde 409) y `fotos: [{ orden, url }]`; el nombre, correo y teléfono son los de esa solicitud |
+| `PATCH /api/admin/solicitudes/:id/devolver` | Admin | Anota la devolución externa de una solicitud rechazada y cobrada. Devuelve 200 con la solicitud, 404 si falta y 409 si no procede o ya se anotó. El panel recibe `devuelta_en` y `devuelta_por`. «Mi área» solo recibe la fecha. No mueve dinero, cambia el justificante ni envía correo. |
 | `PATCH /api/admin/solicitudes/:id/rechazar`, `PATCH /api/admin/solicitudes/:id/completar` | Admin | Rechazar una pendiente, aunque su pedido no esté pagado (avisa al cliente; no devuelve el dinero ni modifica el justificante de un pedido pagado), y completar una confirmada. Con el pedido cancelado, 409 |
 | `GET /api/admin/solicitudes/:id/documento`, `GET /api/admin/pedidos/:id/factura` | Admin | PDF de la confirmación de cita y de la factura |
 | `GET /api/admin/solicitudes/:id/fotos/:orden` | Admin | Una foto de la solicitud (se puede usar como `src` de una imagen) |
@@ -148,7 +162,7 @@ La base real aún necesita las dos actualizaciones. En una copia, la migración 
 
 **Para Jose**
 - Todo el SQL está en `controlador/modelos/`; basta sustituir el cuerpo de las funciones manteniendo lo que reciben y devuelven (está documentado al inicio de cada archivo).
-- **Modelo v2 (15/12).** `monfergra.sql` define el esquema. `monfergra.mwb` reproduce sus tablas y relaciones. Los `CHECK` figuran en los comentarios de cada tabla. Falta abrir el modelo en Workbench.
+- **Modelo v2 (16/12).** `monfergra.sql` define el esquema. `monfergra.mwb` reproduce sus tablas y relaciones. Los `CHECK` figuran en los comentarios de cada tabla. Falta abrir el modelo en Workbench.
 - `cliente` guarda el perfil. `pedido.cliente_id` puede quedar vacío si no hay cuenta. Cada solicitud guarda su contacto y separa confirmación, rechazo, finalización y cobro.
 - `documento` guarda el número y la ruta del PDF. `contador_documento` separa las series por tipo y año.
 - Por decidir entre todos: adjuntos en `mensaje_chat`, teléfono en `conversacion` y técnico en la cita.
@@ -157,12 +171,10 @@ La base real aún necesita las dos actualizaciones. En una copia, la migración 
 - Nueva tabla `sesion` en `modelo/sesiones.sql`, aparte del diseño de Workbench: es técnica y la usa solo el servidor.
 
 **Pendiente**
-- **Vista (Juan):** enviar `importe` en `POST /api/pagos` (sin él se recibe 400). Ante un 409 con `importe`, actualizar el desglose y pedir confirmación. Una rechazada con `cobrada: true` requiere gestionar la devolución fuera de la web. Quedan el acceso, registro y «Mi área» y completar los textos legales.
+- **Vista (Juan):** enviar `importe` en `POST /api/pagos` (sin él se recibe 400). Ante un 409 con `importe`, actualizar el desglose y pedir confirmación. Si está rechazada, `cobrada` es verdadero y `devuelta_en` es nulo, el administrador puede anotar la devolución una vez realizada fuera de la web. Quedan el acceso, registro y «Mi área» y completar los textos legales.
 - **Accesibilidad (Javi y Juan):** no consta que se haya pasado TAW, WAVE o Lighthouse, ni una prueba solo con teclado o con lector de pantalla. Javi: informe de `index.html` y de `admin.html?demo=1`, y recorrido con teclado en móvil y en escritorio. Juan: el gris del indicador de pasos del pedido (`#767676`, `vista/estilo.css` línea 45) tiene un contraste de 4,35 a 1 sobre el fondo de la página y el mínimo es 4,5 a 1; subirlo a `#595959`.
 - **Pruebas (Javi):** repetir con XAMPP el recorrido de «Pruebas para el equipo» de `informes/entrega-frontend-fase1.md` (es del 7/12) y añadir lo nuevo del 9/12: abrir la factura en PDF tras pagar (`factura_url`); con `CORREO_MODO=archivo`, abrir los `.eml` de `controlador/subidas/correos/` y ver el PDF adjunto; rechazar y completar una solicitud (hoy solo por la API: los botones los pone Juan). Anotar qué se probó y qué falló. Además, repetir con la versión del 12/12 las pruebas de la revisión del 10/12: acceso de clientes (C3), topes de pedidos y pagos (I1), subida de fotos (I2) y envíos desde otra web (M14).
 - **Seguridad (Hiba y Javi):** la hoja pide «al menos 5 elementos de seguridad» y el servidor ya tiene más: contraseñas con bcrypt, SQL con parámetros, validación en el servidor, roles y propiedad de pedidos y PDF, cookie `httpOnly` con `SameSite=Lax` y sesión nueva al entrar, freno de intentos por equipo y por cuenta, caducidad máxima de las sesiones, envíos solo desde la propia web, cabeceras de seguridad, fotos validadas por su firma real y sin metadatos, y usuario de la base con permisos mínimos. Falta contrastarlos con la lista que se hizo en clase (no está en el repositorio) y preparar cómo enseñarlos, con los mensajes reales: acceso incorrecto, 401 «Usuario o contraseña incorrectos.» (clientes: «Correo o contraseña incorrectos.»); sexto intento fallido del administrador, 429 «Demasiados intentos. Espera 15 minutos.»; sin sesión, 401 «Debes iniciar sesión»; con otro rol, 403 «No tienes permiso para esto». Limitación conocida: el registro responde «Ya existe una cuenta con este correo. Inicia sesión.», así que deja saber si un correo tiene cuenta (está frenado a 5 registros por equipo y hora). Se ha decidido dejarlo así y anotarlo en la lista de seguridad.
 - **Con datos que no tenemos:** pasarela de pago real (necesita las claves de la entidad; el punto donde enchufarla es `cobrar()` de `pagoControlador.js`), cuenta de correo del dominio, y NIF y dirección de la empresa para los PDF. Hasta entonces: pago y facturas de pruebas.
-- **Facturas:** los PDF son justificantes de pago de reservas, sin desglose de IVA ni numeración fiscal, y desde el 12/12 el PDF se titula así («Justificante de pago FAC-…»). Si deben valer como factura, hay que decidir con la empresa cómo se numeran y qué datos llevan.
-- **Rechazar solicitudes** no devuelve el dinero: la devolución se haría con la pasarela real o a mano.
 - **Despliegue** (Hiba): su informe de hosting, que se pasó por chat, se contrastó con el controlador el 9/12 (ver `informes/marcos-controlador.md`), pero no está en el repositorio: falta subirlo a `sistemas/` y poner al día `sistemas/revision-seguridad.md` (sus puntos 1, 3, 4, 5 y 7 ya están hechos). Quedan contratar el hosting, importar `modelo/monfergra_hosting.sql` y `controlador/bd/servicios_produccion.sql` (con los importes reales), HTTPS, copia de seguridad y variables de producción (lista de arriba), y comprobar que el panel deja usar `controlador/` como carpeta raíz con `npm start`.
 - **Decisiones:** el 12/12 se decidió que la nota media cuenta solo las valoraciones publicadas, que las solicitudes de pedidos sin pagar se ven marcadas y no se confirman hasta el pago, que un pedido sin pagar se cancela a los 7 días y que las citas y reservas se admiten como mucho a un año vista. Falta decidir en equipo qué cinco tareas de valor añadido se declaran: de las 8 de la hoja solo cuentan 5, y la revisión del 09/12 recomienda AJAX y JSON, pago, cita, responsive, y PDF y correo.

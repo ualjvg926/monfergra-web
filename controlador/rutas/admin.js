@@ -8,6 +8,7 @@ router.get('/solicitudes', solicitudes.listar);
 router.get('/solicitudes/:id/fotos/:orden', solicitudes.foto);
 router.patch('/solicitudes/:id/confirmar', solicitudes.confirmar);
 router.patch('/solicitudes/:id/rechazar', solicitudes.rechazar);
+router.patch('/solicitudes/:id/devolver', solicitudes.devolver);
 router.patch('/solicitudes/:id/completar', solicitudes.completar);
 const documentos = require('../controladores/documentoControlador');
 router.get('/solicitudes/:id/documento', documentos.adminCita);

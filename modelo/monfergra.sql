@@ -121,6 +121,8 @@ CREATE TABLE `solicitud` (
   `fecha_completada` DATETIME DEFAULT NULL,
   `completada_por` int DEFAULT NULL,
   `cobrada` tinyint(1) NOT NULL DEFAULT 0,
+  `devuelta_en` DATETIME DEFAULT NULL,
+  `devuelta_por` int DEFAULT NULL,
   PRIMARY KEY (id),
   KEY idx_solicitud_estado (estado, fecha_solicitud),
   KEY idx_solicitud_pedido (pedido_id),
@@ -129,6 +131,7 @@ CREATE TABLE `solicitud` (
   KEY idx_solicitud_confirmada_por (confirmada_por),
   KEY idx_solicitud_rechazada_por (rechazada_por),
   KEY idx_solicitud_completada_por (completada_por),
+  KEY idx_solicitud_devuelta_por (devuelta_por),
   CONSTRAINT ck_solicitud_base CHECK (importe_base > 0),
   CONSTRAINT ck_solicitud_descuento CHECK (descuento >= 0),
   CONSTRAINT ck_solicitud_importe CHECK (importe >= 0),
@@ -137,11 +140,15 @@ CREATE TABLE `solicitud` (
   CONSTRAINT ck_solicitud_rechazo CHECK (fecha_rechazo IS NULL OR estado = 'rechazada'),
   CONSTRAINT ck_solicitud_completada CHECK (fecha_completada IS NULL OR estado = 'completada'),
   CONSTRAINT ck_solicitud_cobrada CHECK (cobrada IN (0,1)),
+  CONSTRAINT ck_solicitud_devolucion CHECK (
+    (devuelta_en IS NULL AND devuelta_por IS NULL)
+    OR (devuelta_en IS NOT NULL AND estado = 'rechazada' AND cobrada = 1)),
   CONSTRAINT fk_solicitud_pedido_id FOREIGN KEY (pedido_id) REFERENCES pedido (id) ON DELETE CASCADE,
   CONSTRAINT fk_solicitud_servicio_id FOREIGN KEY (servicio_id) REFERENCES servicio (id) ON DELETE RESTRICT,
   CONSTRAINT fk_solicitud_oferta_id FOREIGN KEY (oferta_id) REFERENCES oferta (id) ON DELETE RESTRICT,
   CONSTRAINT fk_solicitud_confirmada_por FOREIGN KEY (confirmada_por) REFERENCES administrador (id) ON DELETE RESTRICT,
   CONSTRAINT fk_solicitud_rechazada_por FOREIGN KEY (rechazada_por) REFERENCES administrador (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_solicitud_devuelta_por FOREIGN KEY (devuelta_por) REFERENCES administrador (id) ON DELETE RESTRICT,
   CONSTRAINT fk_solicitud_completada_por FOREIGN KEY (completada_por) REFERENCES administrador (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

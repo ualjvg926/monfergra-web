@@ -4,7 +4,7 @@
 // alguna comprobación falla («cazada») o si pasan todas («SOBREVIVE»: a esa regla le falta una prueba).
 // Tus archivos no se tocan: copia controlador/ (sin node_modules, subidas ni .env), modelo/ y vista/ a una
 // carpeta temporal y la borra al terminar; las dependencias se leen de controlador/node_modules (NODE_PATH).
-//   npm run mutaciones                las 95, con una pasada limpia antes
+//   npm run mutaciones                las 106, con una pasada limpia antes
 //   npm run mutaciones -- C3a,M4b     solo esas
 //   npm run mutaciones -- --lista     la lista, sin pasar nada
 // Igual que npm test, necesita MySQL arrancado y NO se puede pasar a la vez que npm test: comparten el usuario de
@@ -234,7 +234,30 @@ const MUTACIONES = [
   m('V2l', 'Quita ck_pago_importe', 'arreglos', 'restriccionesV2',
     ["../modelo/monfergra.sql","  CONSTRAINT ck_pago_importe CHECK (importe > 0),\n",""]),
   m('V2m', 'Quita ck_solicitud_desglose', 'arreglos', 'restriccionesV2',
-    ["../modelo/monfergra.sql","  CONSTRAINT ck_solicitud_desglose CHECK (importe = importe_base - descuento),\n",""])
+    ["../modelo/monfergra.sql","  CONSTRAINT ck_solicitud_desglose CHECK (importe = importe_base - descuento),\n",""]),
+  // 16/12 · Respuestas de Juan
+  m('R1', 'Quita el CHECK de devolución', 'arreglos', 'devoluciones',
+    ["../modelo/monfergra.sql","  CONSTRAINT ck_solicitud_devolucion CHECK (\n    (devuelta_en IS NULL AND devuelta_por IS NULL)\n    OR (devuelta_en IS NOT NULL AND estado = 'rechazada' AND cobrada = 1)),\n",""]),
+  m('R2', 'Permite devolver una solicitud sin cobrar', 'arreglos', 'devoluciones',
+    ["modelos/solicitudModelo.js"," AND cobrada = 1 AND devuelta_en IS NULL"," AND devuelta_en IS NULL"]),
+  m('R3', 'Permite anotar dos veces la misma devolución', 'arreglos', 'devoluciones',
+    ["modelos/solicitudModelo.js"," AND devuelta_en IS NULL",""]),
+  m('R4', 'Omite la actividad de la devolución', 'arreglos', 'devoluciones',
+    ["modelos/solicitudModelo.js","    await actividad.anotar(con, { administradorId: adminId, accion: 'solicitud.devolver',\n      entidad: 'solicitud', entidadId: id, detalle: fila.importe });",""]),
+  m('R5', 'Borra pedidos cerrados antes de seis años', 'arreglos', 'conservacion',
+    ["logica/plazos.js","pedidos: 6","pedidos: 0"]),
+  m('R6', 'Borra las solicitudes confirmadas', 'arreglos', 'conservacion',
+    ["modelos/conservacionModelo.js","s.estado IN ('pendiente', 'confirmada')","s.estado = 'pendiente'"]),
+  m('R7', 'El chat caduca desde el inicio aunque haya mensajes recientes', 'arreglos', 'conservacion',
+    ["modelos/conservacionModelo.js","COALESCE(\n         (SELECT MAX(m.fecha) FROM mensaje_chat m WHERE m.conversacion_id = conversacion.id), fecha_inicio)","fecha_inicio"]),
+  m('R8', 'Deja los PDF en disco', 'arreglos', 'conservacion',
+    ["servidor.js","  for (const ruta of archivos.pdf) await pdf.borrar(ruta).catch(registrar);",""]),
+  m('R9', 'El justificante omite el IVA', 'arreglos', 'justificanteConservaLoCobrado',
+    ["logica/documentos.js","Total (IVA incluido):","Total:"]),
+  m('R10', 'No registra el número anulado', 'arreglos', 'numeroAnulado',
+    ["modelos/documentoModelo.js","    await actividad.anotar(con, { accion: 'documento.anular', entidad: 'documento', entidadId: id,\n      detalle: `numero=${doc.numero} motivo=fallo_pdf` });",""]),
+  m('R11', 'Omite la limpieza inicial', 'arreglos', 'conservacion',
+    ["servidor.js","    await limpiarAntiguos().catch(registrar);",""])
 ];
 
 // Copia lo que necesitan las pruebas: controlador/ (sin node_modules, subidas ni .env), modelo/ y vista/
