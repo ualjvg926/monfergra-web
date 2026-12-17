@@ -96,7 +96,9 @@ const tipo = s => s.tipo_solicitud === 'presupuesto' ? 'Visita' : 'Reserva';
 // El servidor solo confirma solicitudes de pedidos pagados (adminSolicitudControlador.js, 409 si no). Las de pedidos
 // sin pagar se listan marcadas y se pueden rechazar; las de pedidos cancelados (7 días sin pagar) ya no se listan.
 const sinPagar = s => s.estado === 'pendiente' && s.pedido_estado !== 'pagado';
-const estadoSolicitud = s => s.estado + (sinPagar(s) ? (s.pedido_estado === 'cancelado' ? ' · pedido cancelado' : ' · sin pagar') : '');
+const porDevolver = s => s.estado === 'rechazada' && Boolean(s.cobrada) && !s.devuelta_en;
+const estadoSolicitud = s => s.estado + (sinPagar(s) ? (s.pedido_estado === 'cancelado' ? ' · pedido cancelado' : ' · sin pagar')
+  : porDevolver(s) ? ' · por devolver' : s.devuelta_en ? ' · devuelta' : '');
 async function volverA(clave, mensaje) {
   await abrir(clave);
   estado.textContent = mensaje;
@@ -228,8 +230,16 @@ function detalle(s, regreso) {
       if (!confirm('¿Marcar la solicitud nº ' + s.id + ' como completada? Indica que el servicio ya se ha prestado y no se puede deshacer.')) return;
       await transicion('completar', undefined, 'Solicitud nº ' + s.id + ' completada.');
     }));
+  } else if (porDevolver(s)) {
+    nodos.push(nuevo('p', 'Solicitud rechazada y cobrada. Haz la devolución fuera de la web y anótala aquí después.'),
+      boton('Marcar como devuelta', async () => {
+        if (!confirm('¿Ya has devuelto ' + euros(s.importe) + ' de la solicitud nº ' + s.id + '? ' +
+          'Esto solo lo anota: no mueve dinero, no avisa al cliente y no se puede deshacer.')) return;
+        await transicion('devolver', undefined, 'Devolución de la solicitud nº ' + s.id + ' anotada.');
+      }));
   } else {
-    nodos.push(nuevo('p', s.estado === 'rechazada' ? 'Solicitud rechazada: no admite más cambios.' : 'Solicitud completada: no admite más cambios.'));
+    nodos.push(nuevo('p', s.devuelta_en ? 'Solicitud rechazada. Devolución anotada el ' + fecha(s.devuelta_en) + '.'
+      : s.estado === 'rechazada' ? 'Solicitud rechazada: no admite más cambios.' : 'Solicitud completada: no admite más cambios.'));
   }
 
   nodos.push(nuevo('h3', 'Documentos'));

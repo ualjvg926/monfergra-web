@@ -207,3 +207,24 @@ El panel de administración toma el correo de la cuenta autenticada. En una base
 En Edge y con MariaDB temporal se comprobaron las cabeceras a 320, 375 y 1280 px, la entrada por teclado, los errores de acceso, la recarga con sesión, el cierre y el correo de demostración. La API devolvió el correo solo al administrador de la cuenta. También se comprobó el acceso con el esquema anterior y la aplicación repetida de la migración.
 
 La suite general reprodujo siete fallos de PDF que también se obtuvieron al ejecutarla sobre la revisión anterior.
+
+## 16 de diciembre de 2026 — Devoluciones en el panel (controlador del 16/12)
+Con ayuda de Claude Code, a partir de la respuesta del equipo del 16/12. He integrado `origin/main` (commit de Marcos `25a17a3`, avance rápido, sin conflictos). Motivo: el servidor ya permite anotar que una solicitud rechazada y cobrada se ha devuelto (`PATCH /api/admin/solicitudes/:id/devolver`) y faltaba el botón.
+
+Cambios en la vista (`vista/panel.js`):
+- El detalle de una solicitud rechazada, cobrada y sin `devuelta_en` muestra «Marcar como devuelta», con una confirmación que aclara que no mueve dinero, no avisa al cliente y no se puede deshacer.
+- Una vez anotada se ve la fecha de la devolución y desaparece el botón.
+- En los listados, el estado añade «por devolver» o «devuelta».
+
+Comprobado en el navegador integrado, con el servidor real contra una copia temporal de la base local ya migrada a v2 (borrada al terminar):
+- Solicitud 18: confirmación, mensaje «Devolución de la solicitud nº 18 anotada.», estado «rechazada · devuelta» y fecha en el detalle.
+- Repetir la petición devuelve 409 «La solicitud ya consta como devuelta».
+- Una rechazada sin cobrar no muestra el botón.
+
+No probado: móvil, teclado, lector de pantalla. El panel de demostración no tiene solicitudes cobradas, así que allí no aparece el botón.
+
+Mi aportación fue traer la respuesta del equipo. El análisis, el código y las pruebas los hizo la herramienta.
+
+**Pendiente.**
+- Base local migrada a v2 el 16/12 (copia de seguridad previa fuera del repositorio, `actualizar_09-12.sql`, `actualizar_14-12.sql` y `migrar_a_v2.sql`). Mismo número de pedidos, solicitudes, pagos y documentos. Las tablas `v1_*` se conservan hasta revisarla a mano. El pedido 2, de prueba, consta pagado sin ningún pago.
+- Avisar a Marcos: los pedidos cancelados por impago conservan sus solicitudes en `pendiente` y por eso la limpieza de los 6 años no los borra.
