@@ -1,5 +1,5 @@
 // Datos ficticios del panel (admin.html?demo=1): imita las rutas de la API sin servidor.
-const catalogoDemo = SERVICIOS.map((nombre, i) => ({ id: i + 1, nombre, tipo_solicitud: nombre === 'Socorrismo' ? 'socorrismo' : 'presupuesto', importe_fijo: 0 }));
+const catalogoDemo = SERVICIOS.map((nombre, i) => ({ id: i + 1, nombre, tipo_solicitud: nombre === 'Socorrismo' ? 'socorrismo' : 'presupuesto', importe_fijo: '50.00' }));
 const ficticios = {
   solicitudes: [
     { id: 1, servicio: 'Piscinas', visitante_nombre: 'Comunidad de ejemplo', localidad: 'Roquetas', descripcion: 'Revisión de piscina', tipo_solicitud: 'presupuesto', estado: 'pendiente', pedido_estado: 'pagado', fecha_solicitud: hoyISO() + ' 09:00:00' },
@@ -31,6 +31,29 @@ async function respuestaDemo(ruta, metodo, datos) {
   if (camino === 'auth/yo') return { rol: 'administrador', correo: 'admin@ejemplo.es' };
   if (camino === 'auth/logout') return location.replace('admin.html');
   if (camino === 'servicios') return catalogoDemo;
+  if (partes[1] === 'servicios') {
+    const pendientes = s => ficticios.ofertas.filter(o => Number(o.servicio_id) === s.id && o.activa && o.fecha_fin >= hoyISO());
+    const resumen = s => ({ ...s, ofertas_activas: pendientes(s).length });
+    if (metodo === 'GET') return catalogoDemo.map(resumen);
+    if (metodo !== 'PATCH') throw Object.assign(new Error('Método no permitido'), { codigo: 405 });
+    if (!/^\d+$/.test(partes[2]) || !id) throw Object.assign(new Error('Identificador no válido'), { codigo: 400 });
+    const servicio = catalogoDemo.find(s => s.id === id);
+    if (!servicio) throw Object.assign(new Error('Servicio no encontrado'), { codigo: 404 });
+    const invalido = mensaje => Object.assign(new Error('Datos no válidos'), { codigo: 400, campos: { importe_fijo: mensaje } });
+    const valor = String(datos?.importe_fijo ?? '').trim().replace(',', '.');
+    if (!/^\d{1,6}(\.\d{1,2})?$/.test(valor) || Number(valor) <= 0)
+      throw invalido('Escribe un importe entre 0,01 y 999999,99 € con dos decimales como máximo.');
+    const base = Math.round(Number(valor) * 100);
+    for (const o of pendientes(servicio)) {
+      const v = Math.round(Number(o.valor) * 100);
+      const porcentaje = o.tipo_descuento === 'porcentaje';
+      const queda = porcentaje ? Math.round(base * (10000 - v) / 10000) : base - v;
+      const descuento = porcentaje ? String(o.valor).replace('.', ',') + ' %' : euros(o.valor);
+      if (queda <= 0) throw invalido('La oferta «' + o.titulo + '» con un descuento de ' + descuento + ' dejaría la reserva gratis. Aumenta el importe.');
+    }
+    servicio.importe_fijo = Number(valor).toFixed(2);
+    return resumen(servicio);
+  }
 
   if (partes[1] === 'solicitudes') {
     if (metodo === 'GET') return ficticios.solicitudes.filter(s => s.estado === filtro.get('estado'));

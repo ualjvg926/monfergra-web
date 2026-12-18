@@ -1,11 +1,24 @@
 <!doctype html>
-<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inicio · MONFERGRA</title><link rel="stylesheet" href="estilo.css"><script defer src="demo.js"></script><script defer src="vista.js"></script><script defer src="carrito-api.js"></script><script defer src="visitante.js"></script><script defer src="aviso-cookies.js"></script>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inicio · MONFERGRA</title><link rel="stylesheet" href="estilo.css"><script defer src="idioma.js"></script>
+<script defer src="demo.js"></script><script defer src="formatos.js"></script><script defer src="vista.js"></script><script defer src="carrito-api.js"></script><script defer src="visitante.js"></script><script defer src="aviso-cookies.js"></script>
 <a class="saltar" href="#contenido">Saltar al contenido</a>
 <header class="cabecera-visitante"><a class="marca" href="#inicio">MONFERGRA</a>
 <button type="button" id="menu-boton" aria-expanded="false" aria-controls="menu-principal" hidden>Menú</button>
+<a id="carrito-movil" href="#carrito"><span role="status" aria-atomic="true">Carrito (<span id="cantidad-movil">0</span>)</span></a>
 <nav id="menu-principal" aria-label="Menú principal"><a href="#empresa">Quiénes somos</a><a href="#obras">Obras y mantenimiento</a><a href="#piscinas">Piscinas</a><a href="#socorrismo">Socorrismo</a><a href="#opiniones">Opiniones y encuesta</a><a href="#contacto">Contacto</a><a href="#carrito">Carrito (<span id="cantidad">0</span>)</a></nav>
-<a class="action acceso-cliente" id="enlace-cliente" href="cliente.html">Iniciar sesión</a></header>
+<a class="action acceso-cliente" id="enlace-cliente" href="cliente.html">Iniciar sesión</a>
+<div class="idiomas" role="group" aria-label="Idioma" hidden>
+  <button type="button" lang="es" aria-pressed="true">Español</button>
+  <button type="button" lang="en" aria-pressed="false">English</button>
+</div></header>
 <main id="contenido"><nav id="pasos" aria-label="Pasos del pedido" hidden><ol></ol></nav>
+<noscript>
+  <aside><h2>Servicios y contacto</h2>
+    <p>MONFERGRA ofrece obras y mantenimiento, mantenimiento de piscinas y socorrismo para comunidades en Roquetas.</p>
+    <p>Para enviar una consulta, activa JavaScript y abre Contacto. Puedes indicar un correo o teléfono para recibir la respuesta. El carrito y el área de cliente también requieren JavaScript.</p>
+    <a href="privacidad.html">Privacidad y cookies</a>
+  </aside>
+</noscript>
 <section id="inicio">
 <div class="portada"><div><h1 tabindex="-1">Cuidando tu comunidad como nuestra casa</h1><p>Trabajamos junto al cliente para mantener y dar una segunda vida a lo que es suyo.</p><a class="action" href="#servicios">Pedir presupuesto</a></div>
 <img src="imagenes/equipo.webp" alt="Reunión de trabajo" width="740" height="522"></div>
@@ -84,7 +97,7 @@
 <small class="aviso-datos">Tus datos se tratan según nuestra <a href="privacidad.html#privacidad" target="_blank" rel="noopener">política de privacidad<span class="oculto"> (se abre en otra pestaña)</span></a>.</small><button>Enviar valoración</button><p role="status"></p></form></section>
 <section id="contacto" hidden><a href="#inicio">Inicio</a><h1 tabindex="-1">Contacto</h1><form id="mensaje" novalidate>
 <label for="contacto-nombre">Nombre</label><input type="text" name="nombre" id="contacto-nombre" maxlength="100" autocomplete="name" required aria-describedby="aviso-contacto-nombre" data-error="Escribe tu nombre."><small class="error" id="aviso-contacto-nombre"></small>
-<label for="contacto-respuesta">Correo o teléfono de respuesta</label><input type="text" name="contacto" id="contacto-respuesta" maxlength="150" pattern="[^\s@]+@[^\s@]+\.[^\s@]+|(?=(?:[^0-9]*[0-9]){9,15}[^0-9]*$)\+?[0-9 ]+" required aria-describedby="aviso-contacto-respuesta" data-error="Escribe un correo válido o un teléfono de 9 a 15 cifras."><small class="error" id="aviso-contacto-respuesta"></small>
+<label for="contacto-respuesta">Correo o teléfono de respuesta</label><input type="text" name="contacto" id="contacto-respuesta" required aria-describedby="aviso-contacto-respuesta" data-error="Escribe un correo válido o un teléfono de 9 a 15 cifras."><small class="error" id="aviso-contacto-respuesta"></small>
 <label for="contacto-mensaje">Mensaje</label><textarea id="contacto-mensaje" name="mensaje" maxlength="2000" rows="4" required aria-describedby="aviso-contacto-mensaje" data-error="Escribe tu mensaje."></textarea><small class="error" id="aviso-contacto-mensaje"></small>
 <label><input type="checkbox" id="contacto-privacidad" name="privacidad" required aria-describedby="aviso-contacto-privacidad" data-error="Acepta la política de privacidad para continuar."> Acepto la <a href="privacidad.html#privacidad" target="_blank" rel="noopener">política de privacidad<span class="oculto"> (se abre en otra pestaña)</span></a></label><small class="error" id="aviso-contacto-privacidad"></small>
 <button>Enviar mensaje</button><p role="status"></p></form></section>

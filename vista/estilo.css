@@ -74,6 +74,10 @@ footer a { margin-inline: .3rem; }
 /* Menú principal: objetivos táctiles de al menos 24 px y menú plegable en móvil y tablet vertical */
 header nav a, main :is(section, article, div) > a, footer a { display: inline-block; padding-block: .45rem; }
 input[type=checkbox] { width: 1.5rem; height: 1.5rem; vertical-align: middle; }
+#formularios-cliente { align-items: start; }
+#formularios-cliente form { min-width: 0; }
+#cuenta-cliente { overflow-wrap: anywhere; }
+#carrito-movil { display: none; }
 #menu-boton { margin: 0; min-height: 2.75rem; }
 .cabecera-visitante { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
 .acceso-cliente { grid-column: 3; grid-row: 1; margin: 0; justify-self: end; }
@@ -86,6 +90,24 @@ input[type=checkbox] { width: 1.5rem; height: 1.5rem; vertical-align: middle; }
   .cabecera-visitante { gap: .5rem; }
   .cabecera-visitante :is(#menu-boton, .acceso-cliente) { padding-inline: .55rem; }
   #menu-boton { grid-row: 1; grid-column: 2; justify-self: end; }
-  #menu-principal { grid-column: 1 / -1; grid-row: 2; flex-direction: column; align-items: stretch; gap: 0; }
+  #menu-boton[aria-expanded="true"] + #carrito-movil { visibility: hidden; }
+  #carrito-movil { display: inline-block; grid-row: 1; grid-column: 3; padding-block: .65rem; }
+  .acceso-cliente { grid-row: 2; grid-column: 1 / -1; }
+  #menu-principal { grid-column: 1 / -1; grid-row: 3; flex-direction: column; align-items: stretch; gap: 0; }
   #menu-principal a { padding: .8rem .5rem; border-top: 1px solid #ddd; }
 }
+
+@media (max-width: 24rem) {
+  #menu-boton { grid-row: 2; grid-column: 1; justify-self: start; }
+  #carrito-movil { grid-row: 2; grid-column: 2 / -1; justify-self: end; }
+  .acceso-cliente { grid-row: 1; grid-column: 3; }
+  .cabecera-visitante .marca { grid-column: 1 / 3; }
+}
+@media (scripting: none) {
+  #menu-principal, #carrito-movil, .acceso-cliente, #inicio a { display: none; }
+}
+
+.idiomas { display: flex; flex-wrap: wrap; gap: .25rem; grid-column: 1 / -1; justify-self: end; }
+.idiomas button { margin: 0; padding: .45rem .8rem; border: 1px solid #202020; }
+.idiomas button[aria-pressed=false] { color: #202020; background: white; }
+.idiomas button[aria-pressed=true] { text-decoration: underline; text-underline-offset: .2em; }

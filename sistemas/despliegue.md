@@ -16,7 +16,7 @@ Responsable: Hiba (sistemas). 13/12/2026. Guía para publicar la web en el hosti
 
 1. **Contratar** el plan y registrar el dominio a nombre de MONFERGRA, con el centro de datos en Europa.
 2. **Base de datos:** crearla desde el panel con un usuario que solo tenga `SELECT, INSERT, UPDATE, DELETE` y una contraseña única. En un hosting no se pueden crear bases ni usar otro nombre, así que **no** se importa `monfergra.sql`:
-   1. `modelo/monfergra_hosting.sql`: 18 tablas más la de sesiones, sin `CREATE DATABASE` (se regenera con `npm run sql-hosting` si cambia el modelo).
+   1. `modelo/monfergra_hosting.sql`: 20 tablas más la de sesiones, sin `CREATE DATABASE` (se regenera con `npm run sql-hosting` si cambia el modelo).
    2. `controlador/bd/servicios_produccion.sql`, después de sustituir los marcadores `__IMPORTE_…__` por los importes reales. Con un marcador sin sustituir, la importación falla a propósito.
    3. **Nunca** las semillas `*_local.sql` ni `usuario_local.sql`.
 3. **Código:** subirlo desde GitHub (rama `main`), carpeta raíz `controlador/`, `npm ci` y `npm start`.

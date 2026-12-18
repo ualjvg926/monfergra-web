@@ -13,9 +13,10 @@ async function recurso(ruta, metodo = 'GET', cuerpo) {
       headers: cuerpo && !archivos ? { 'Content-Type': 'application/json' } : {},
       body: !cuerpo || archivos ? cuerpo : JSON.stringify(cuerpo)
     });
-  } catch { throw new Error('No se pudo conectar con el servidor. Inténtalo de nuevo.'); }
-  const json = await respuesta.json().catch(() => ({ ok: false, error: 'No se pudo completar la operación.' }));
-  if (!json.ok) throw Object.assign(new Error(json.error), { campos: json.campos, codigo: respuesta.status, importe: json.importe });
+  } catch { throw new Error(t('No se pudo conectar con el servidor. Inténtalo de nuevo.')); }
+  const json = await respuesta.json().catch(() => null);
+  if (!json) throw new Error(t('No se pudo completar la operación.'));
+  if (!json.ok) throw Object.assign(new Error(traducirServidor(json.error)), { campos: traducirCampos(json.campos), codigo: respuesta.status, importe: json.importe });
   return json.data;
 }
 
@@ -37,7 +38,7 @@ const modoServidor = (async () => {
   try {
     catalogo = await recurso('servicios');
     await sincronizarCarrito();
-  } catch { avisoCarrito.textContent = 'No se pudo cargar el catálogo o el carrito. Recarga para reintentar.'; }
+  } catch { avisoCarrito.textContent = t('No se pudo cargar el catálogo o el carrito. Recarga para reintentar.'); }
   return true;
 })();
 
@@ -45,7 +46,7 @@ async function actualizarAccesoCliente() {
   const enlace = document.querySelector('#enlace-cliente');
   if (!await modoServidor) return;
   const sesion = await recurso('auth/yo').catch(() => null);
-  enlace.textContent = sesion?.rol === 'cliente' ? 'Mi área' : 'Iniciar sesión';
+  enlace.textContent = sesion?.rol === 'cliente' ? t('Mi área') : t('Iniciar sesión');
 }
 actualizarAccesoCliente();
 window.addEventListener('pageshow', event => { if (event.persisted) actualizarAccesoCliente(); });
@@ -54,7 +55,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) actualizarAc
 async function guardarLinea(form, datos) {
   if (!await modoServidor) return false;
   const servicio = catalogo?.find(s => s.nombre === form.dataset.servicio);
-  if (!servicio) throw new Error('Servicio no disponible. Recarga la página.');
+  if (!servicio) throw new Error(t('Servicio no disponible. Recarga la página.'));
   const fotos = [...(form.elements.fotos?.files || [])];
   const cuerpo = Object.fromEntries(datos);
   delete cuerpo.fotos;
@@ -69,6 +70,6 @@ async function guardarLinea(form, datos) {
       throw error;
     }
   }
-  await sincronizarCarrito().catch(() => { avisoCarrito.textContent = 'Solicitud guardada. Recarga para ver el carrito.'; });
+  await sincronizarCarrito().catch(() => { avisoCarrito.textContent = t('Solicitud guardada. Recarga para ver el carrito.'); });
   return true;
 }

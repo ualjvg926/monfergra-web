@@ -143,16 +143,21 @@ function liberarPdf() {
 // Los errores del servidor (409 «todavía no…», 404) se muestran en el panel, no como JSON suelto.
 async function abrirPdf(url, nombre, descripcion, acceso) {
   const vez = ++pedidosPdf;
-  let respuesta;
-  try { respuesta = await fetch(url, { cache: 'no-store' }); }
-  catch { throw new Error(); } // sin código: fallo() muestra el aviso de conexión
-  if (!respuesta.ok) {
-    const json = await respuesta.json().catch(() => null);
-    throw Object.assign(new Error(json?.error || 'No se pudo obtener el documento (error ' + respuesta.status + ').'), { codigo: respuesta.status });
+  const vigente = () => vez === pedidosPdf && acceso.isConnected;
+  let pdf;
+  try {
+    const respuesta = await fetch(url, { cache: 'no-store' });
+    if (!respuesta.ok) {
+      const json = await respuesta.json().catch(() => null);
+      throw Object.assign(new Error(json?.error || 'No se pudo obtener el documento (error ' + respuesta.status + ').'), { codigo: respuesta.status });
+    }
+    pdf = await respuesta.blob();
+    if (pdf.type !== 'application/pdf') throw Object.assign(new Error('El servidor no ha devuelto un PDF.'), { codigo: respuesta.status });
+  } catch (error) {
+    if (!vigente()) return;
+    throw error.codigo ? error : new Error();
   }
-  const pdf = await respuesta.blob();
-  if (pdf.type !== 'application/pdf') throw Object.assign(new Error('El servidor no ha devuelto un PDF.'), { codigo: respuesta.status });
-  if (vez !== pedidosPdf || !acceso.isConnected) return; // se pidió otro documento o se cambió de pantalla
+  if (!vigente()) return;
   liberarPdf();
   const direccion = pdfPreparado = URL.createObjectURL(pdf);
   const abrirEnlace = nuevo('a', 'Abrir ' + descripcion, { href: direccion, target: '_blank', rel: 'noopener' });
@@ -272,10 +277,13 @@ const pendientesTabla = (lista, regreso, vacio = 'No hay solicitudes pendientes.
 
 const vistas = {
   async inicio() {
+    const mes = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 7);
+    const [anio, numero] = mes.split('-').map(Number);
+    const ultimo = new Date(Date.UTC(anio, numero, 0)).getUTCDate();
     const [pendientes, chats, contactos, pagos] = await Promise.all([
       api('admin/solicitudes?estado=pendiente'), api('admin/chats'), api('admin/contactos?estado=pendiente'),
       // `suma` la calcula el servidor con todos los pagos aceptados del filtro, no solo con las filas devueltas
-      api('admin/historicos/pagos?estado=aceptado&limite=1&desde=' + hoyISO().slice(0, 8) + '01')
+      api('admin/historicos/pagos?estado=aceptado&limite=1&desde=' + mes + '-01&hasta=' + mes + '-' + ultimo)
     ]);
     const tarjetas = nuevo('div', null, { className: 'servicios' });
     for (const [nombre, valor] of [
@@ -402,6 +410,47 @@ const vistas = {
       await api('admin/obras', 'POST', envio);
       await volverA('obras', 'Obra publicada.');
     }), boton('Cancelar', () => abrir('obras'))];
+  },
+
+  async servicios() {
+    const lista = await api('admin/servicios');
+    const editor = nuevo('div');
+    const filas = lista.map(s => {
+      const importe = nuevo('span', euros(s.importe_fijo));
+      const cantidad = nuevo('span', String(s.ofertas_activas));
+      const cerrar = () => {
+        editor.replaceChildren();
+        cambiar.focus();
+      };
+      const cambiar = boton('Cambiar importe', () => {
+        const form = formulario([
+          { name: 'importe_fijo', label: 'Importe de reserva en euros', inputMode: 'decimal', required: true,
+            value: Number(s.importe_fijo).toFixed(2).replace('.', ',') }
+        ], 'Guardar', async form => {
+          const campo = form.elements.importe_fijo;
+          const valor = campo.value.trim().replace(',', '.');
+          if (!/^\d{1,6}(\.\d{1,2})?$/.test(valor) || Number(valor) <= 0) {
+            errorCampo(campo, 'Escribe un importe entre 0,01 y 999999,99 € con dos decimales como máximo.');
+            return campo.focus();
+          }
+          const actualizado = await api('admin/servicios/' + s.id, 'PATCH', { importe_fijo: valor });
+          Object.assign(s, actualizado);
+          importe.textContent = euros(s.importe_fijo);
+          cantidad.textContent = String(s.ofertas_activas);
+          if (!form.isConnected) return;
+          cerrar();
+          estado.textContent = 'Importe de «' + s.nombre + '» actualizado: ' + importe.textContent + '.';
+        });
+        form.append(boton('Cancelar', cerrar));
+        editor.replaceChildren(nuevo('h3', 'Cambiar importe de «' + s.nombre + '»'), form);
+        form.elements.importe_fijo.select();
+        form.elements.importe_fijo.focus();
+      }, 'Cambiar importe de ' + s.nombre);
+      return [s.nombre, s.tipo_solicitud === 'presupuesto' ? 'Presupuesto' : 'Socorrismo', importe, cantidad, cambiar];
+    });
+    return [titulo('Servicios'),
+      nuevo('p', 'El importe nuevo se aplica a los pedidos nuevos. Lo ya pedido o pagado no cambia. El recuento incluye las ofertas programadas.'),
+      tabla(['Servicio', 'Tipo', 'Importe de reserva', 'Ofertas activas', 'Acción'], filas), editor];
   },
 
   async ofertas() {

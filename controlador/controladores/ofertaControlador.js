@@ -24,6 +24,9 @@ exports.adminListar = async (req, res) => {
   catch (e) { registrar(e); fallo(res, 'No se pudieron leer las ofertas'); }
 };
 
+// Lo detecta el modelo si el importe del servicio ha bajado entre esta validación y el guardado.
+const IMPORTE_CAMBIADO = 'El importe del servicio acaba de cambiar y con este descuento la reserva saldría gratis. Revisa el descuento.';
+
 async function validarCompleta(body) {
   const { datos, errores } = validar(body);
   if (datos.servicio_id && !errores.servicio_id) {
@@ -43,7 +46,9 @@ exports.crear = async (req, res) => {
   try {
     const { datos, errores } = await validarCompleta(req.body);
     if (Object.keys(errores).length) return invalido(res, errores);
-    exito(res, await ofertas.buscarPorId(await ofertas.crear(datos, req.session.usuario.id)), 201);
+    const id = await ofertas.crear(datos, req.session.usuario.id);
+    if (id === ofertas.GRATIS) return invalido(res, { valor: IMPORTE_CAMBIADO });
+    exito(res, await ofertas.buscarPorId(id), 201);
   } catch (e) { registrar(e); fallo(res, 'No se pudo crear la oferta'); }
 };
 
@@ -57,7 +62,9 @@ exports.actualizar = async (req, res) => {
     if (Object.keys(errores).length) return invalido(res, errores);
     // Si no se manda «activa», se conserva (antes, editar una oferta desactivada la volvía a activar)
     if (req.body.activa === undefined) datos.activa = Boolean(actual.activa);
-    exito(res, await ofertas.actualizar(id, datos, req.session.usuario.id));
+    const oferta = await ofertas.actualizar(id, datos, req.session.usuario.id);
+    if (oferta === ofertas.GRATIS) return invalido(res, { valor: IMPORTE_CAMBIADO });
+    exito(res, oferta);
   } catch (e) { registrar(e); fallo(res, 'No se pudo actualizar la oferta'); }
 };
 
@@ -67,6 +74,9 @@ exports.cambiarActiva = async (req, res) => {
     const id = entero(req.params.id);
     if (typeof req.body.activa !== 'boolean') return invalido(res, { activa: 'Indica true o false.' });
     const r = id && await ofertas.cambiarActiva(id, req.body.activa, req.session.usuario.id);
+    if (r === ofertas.GRATIS) {
+      return fallo(res, 'Con el importe actual del servicio, esta oferta dejaría la reserva gratis. Cambia el descuento antes de reactivarla.', 409);
+    }
     if (!r) return fallo(res, 'Oferta no encontrada', 404);
     exito(res, r);
   } catch (e) { registrar(e); fallo(res, 'No se pudo actualizar la oferta'); }

@@ -37,7 +37,7 @@ Descarga de XAMPP 8.2.12: https://sourceforge.net/projects/xampp/files/XAMPP%20W
    ```
    En el `.env`, cambiar `SESION_SECRETO` por uno propio: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 5. Base de datos (MySQL arrancado en XAMPP, phpMyAdmin → Importar), en este orden:
-   1. `modelo/monfergra.sql` (crea la base y sus 18 tablas).
+   1. `modelo/monfergra.sql` (crea la base y sus 20 tablas).
    2. `modelo/sesiones.sql` (tabla de sesiones).
    3. `controlador/bd/usuario_local.sql`, `semilla_local.sql` y `semilla_solicitudes_local.sql`.
    4. Crear el administrador: `npm run crear-admin` (pide usuario y contraseña; no se escriben en ningún archivo).

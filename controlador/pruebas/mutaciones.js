@@ -4,7 +4,7 @@
 // alguna comprobación falla («cazada») o si pasan todas («SOBREVIVE»: a esa regla le falta una prueba).
 // Tus archivos no se tocan: copia controlador/ (sin node_modules, subidas ni .env), modelo/ y vista/ a una
 // carpeta temporal y la borra al terminar; las dependencias se leen de controlador/node_modules (NODE_PATH).
-//   npm run mutaciones                las 106, con una pasada limpia antes
+//   npm run mutaciones                todas, con una pasada limpia antes
 //   npm run mutaciones -- C3a,M4b     solo esas
 //   npm run mutaciones -- --lista     la lista, sin pasar nada
 // Igual que npm test, necesita MySQL arrancado y NO se puede pasar a la vez que npm test: comparten el usuario de
@@ -24,6 +24,12 @@ const REGISTROS = path.join(os.tmpdir(), 'monfergra-mutaciones');
 //   [archivo desde controlador/, texto original, texto estropeado]...). Los del modelo van con «../modelo/…».
 const m = (id, nombre, bateria, partes, ...cambios) => ({ id, nombre, bateria, partes, cambios });
 const MUTACIONES = [
+  m('S15a', 'Se admiten milésimas en la reserva', 'arreglos', 'serviciosAdmin',
+    ['validadores/servicio.js', '{1,2}', '{1,3}']),
+  m('S15b', 'Se permite una reserva gratis al cambiar el importe', 'arreglos', 'serviciosAdmin',
+    ['modelos/servicioModelo.js', 'importeConOferta(importe, o) <= 0', 'importeConOferta(importe, o) < 0']),
+  m('S15c', 'Se reactiva una oferta que deja la reserva gratis', 'arreglos', 'serviciosAdmin',
+    ['modelos/ofertaModelo.js', 'const comprobar = activa ?', 'const comprobar = false ?']),
   m('C1a', 'Se cobra sin comparar el importe confirmado', 'arreglos', 'importeConfirmado',
     ['modelos/pagoModelo.js', 'if (sumar([importeConfirmado]) !== importe)', 'if (false)']),
   m('C1b1', 'Un rechazo posterior al pago borra el cobro', 'arreglos', 'justificanteConservaLoCobrado',

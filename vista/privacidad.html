@@ -5,11 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Privacidad y cookies · MONFERGRA</title>
 <link rel="stylesheet" href="estilo.css">
+<script defer src="idioma.js"></script>
 </head>
 <body>
 <a class="saltar" href="#contenido">Saltar al contenido</a>
 <header><a class="marca" href="index.html">MONFERGRA</a>
-<nav aria-label="Menú de esta página"><a href="#privacidad">Política de privacidad</a><a href="#cookies">Política de cookies</a><a href="index.html">Volver a la web</a></nav></header>
+<nav aria-label="Menú de esta página"><a href="#privacidad">Política de privacidad</a><a href="#cookies">Política de cookies</a><a href="index.html">Volver a la web</a></nav>
+<div class="idiomas" role="group" aria-label="Idioma" hidden>
+  <button type="button" lang="es" aria-pressed="true">Español</button>
+  <button type="button" lang="en" aria-pressed="false">English</button>
+</div></header>
 <main id="contenido">
 <h1>Privacidad y cookies</h1>
 <p class="pendiente"><strong>Borrador académico, no definitivo.</strong> Los datos marcados en amarillo los tiene que facilitar MONFERGRA S.L. y el texto debe revisarlo el cliente antes de publicar la web. Hasta entonces, esta página no es una política apta para publicación.</p>
@@ -88,6 +93,7 @@
 <thead><tr><th scope="col">Nombre</th><th scope="col">Tipo</th><th scope="col">Para qué sirve</th><th scope="col">Cuánto dura</th><th scope="col">De quién es</th></tr></thead>
 <tbody>
 <tr><th scope="row"><code>connect.sid</code></th><td>Cookie técnica</td><td>Reconoce tu visita para mantener el carrito, el pedido en curso y la sesión iniciada (clientes y administración)</td><td>Se borra al cerrar el navegador. En el servidor caduca a las 24 horas sin actividad (8 horas en administración)</td><td>Propia</td></tr>
+<tr><th scope="row"><code>idioma</code></th><td>Cookie técnica de personalización</td><td>Recuerda el idioma que has elegido</td><td>Un año</td><td>Propia</td></tr>
 <tr><th scope="row"><code>monfergra-pedido</code></th><td>Almacenamiento de sesión del navegador</td><td>Recuerda el pedido en curso al pasar de una pantalla a otra</td><td>Se borra al cerrar la pestaña</td><td>Propia</td></tr>
 <tr><th scope="row"><code>monfergra-demo-*</code></th><td>Almacenamiento de sesión del navegador</td><td>Solo en el modo demostración: guarda datos ficticios (solicitudes, mensajes y opiniones de prueba) para enseñar la web sin servidor</td><td>Se borra al cerrar la pestaña</td><td>Propia</td></tr>
 <tr><th scope="row"><code>monfergra-aviso-cookies</code></th><td>Almacenamiento local del navegador</td><td>Recuerda que ya has leído el aviso de cookies, para no enseñártelo otra vez</td><td>Hasta que lo borres</td><td>Propia</td></tr>
@@ -95,10 +101,10 @@
 </div>
 
 <h3>¿Tienes que aceptar las cookies?</h3>
-<p>No. La ley (artículo 22.2 de la Ley 34/2002, de servicios de la sociedad de la información) permite usar sin pedir permiso las cookies estrictamente necesarias para el servicio que pides, como mantener tu carrito. Por eso solo te informamos. Si algún día añadimos otras cookies, por ejemplo de estadísticas, te pediremos permiso antes y actualizaremos esta tabla.</p>
+<p>No. La ley (artículo 22.2 de la Ley 34/2002, de servicios de la sociedad de la información) permite usar sin pedir permiso las cookies estrictamente necesarias para el servicio que pides, como mantener tu carrito. La cookie de idioma tampoco necesita permiso porque la pones tú al elegir el idioma. Por eso solo te informamos. Si algún día añadimos otras cookies, por ejemplo de estadísticas, te pediremos permiso antes y actualizaremos esta tabla.</p>
 
 <h3>Cómo borrarlas o bloquearlas</h3>
-<p>En los ajustes de tu navegador (apartado de privacidad o de cookies) puedes borrarlas o bloquearlas. Si bloqueas la cookie técnica, el carrito y el pedido dejarán de funcionar.</p>
+<p>En los ajustes de tu navegador (apartado de privacidad o de cookies) puedes borrarlas o bloquearlas. Si bloqueas la cookie de sesión, el carrito y el pedido dejarán de funcionar.</p>
 </section>
 </main>
 <footer>MONFERGRA S.L. · Roquetas · <a href="privacidad.html#privacidad">Privacidad</a> · <a href="privacidad.html#cookies">Cookies</a></footer>

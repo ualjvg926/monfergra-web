@@ -1,21 +1,18 @@
 const forms = document.querySelectorAll('form[data-servicio]');
 const requests = [];
 const messages = {
-  nombre: 'Escribe tu nombre y apellidos.',
-  telefono: 'Escribe un teléfono válido: de 9 a 15 cifras, con espacios y un + inicial si lo necesitas (máximo 20 caracteres).',
-  correo: 'Escribe un correo completo, por ejemplo, nombre@dominio.es.',
-  localidad: 'Escribe la localidad del servicio.',
-  descripcion: 'Cuéntanos qué necesitas para poder preparar el presupuesto.',
-  privacidad: 'Acepta la política de privacidad para continuar.',
-  direccion_piscina: 'Indica la dirección de la piscina.',
-  fecha_inicio: 'Elige una fecha de inicio entre hoy y dentro de un año.',
-  fecha_fin: 'Elige una fecha final igual o posterior al inicio y como máximo dentro de un año.',
-  horario: 'Indica el horario para el que necesitas socorrista.',
-  fotos: 'Adjunta como máximo 5 fotos JPG, PNG o WebP de hasta 5 MB cada una.'
+  nombre: t('Escribe tu nombre y apellidos.'),
+  telefono: t('Escribe un teléfono válido: de 9 a 15 cifras, con espacios y un + inicial si lo necesitas (máximo 20 caracteres).'),
+  correo: t('Escribe un correo completo, por ejemplo, nombre@dominio.es.'),
+  localidad: t('Escribe la localidad del servicio.'),
+  descripcion: t('Cuéntanos qué necesitas para poder preparar el presupuesto.'),
+  privacidad: t('Acepta la política de privacidad para continuar.'),
+  direccion_piscina: t('Indica la dirección de la piscina.'),
+  fecha_inicio: t('Elige una fecha de inicio entre hoy y dentro de un año.'),
+  fecha_fin: t('Elige una fecha final igual o posterior al inicio y como máximo dentro de un año.'),
+  horario: t('Indica el horario para el que necesitas socorrista.'),
+  fotos: t('Adjunta como máximo 5 fotos JPG, PNG o WebP de hasta 5 MB cada una.')
 };
-
-// Misma regla que el servidor (validadores/comun.js): 9 a 15 cifras; solo cifras, espacios y un + inicial; máx. 20 caracteres
-const PATRON_TELEFONO = /^(?=(?:[^0-9]*[0-9]){9,15}[^0-9]*$)\+?[0-9 ]+$/;
 
 function validate(field) {
   let valid = field.checkValidity();
@@ -35,23 +32,26 @@ function drawCart() {
   const list = document.querySelector('#lista');
   document.querySelector('#tramitar').hidden = !requests.length;
   list.replaceChildren();
-  document.querySelector('#cantidad').textContent = requests.length;
-  if (!requests.length) list.textContent = 'El carrito está vacío.';
+  for (const contador of document.querySelectorAll('#cantidad, #cantidad-movil')) {
+    contador.textContent = requests.length;
+  }
+  if (!requests.length) list.textContent = t('El carrito está vacío.');
   for (const request of requests) {
     const row = document.createElement('article');
     const title = document.createElement('h2');
-    title.textContent = 'Solicitud de ' + request.get('servicio');
+    title.textContent = t('Solicitud de {servicio}', { servicio: t(request.get('servicio')) });
     const detail = document.createElement('p');
+    detail.lang = 'es';
     detail.textContent = request.has('direccion_piscina')
-      ? [request.get('direccion_piscina'), request.get('fecha_inicio'), request.get('fecha_fin'), request.get('horario')].join(' · ')
+      ? [request.get('direccion_piscina'), fechaCorta(request.get('fecha_inicio')), fechaCorta(request.get('fecha_fin')), request.get('horario')].join(' · ')
       : request.get('localidad') + ' · ' + request.get('descripcion');
-    const importe = nuevo('p', !request.get('importe') ? 'Importe pendiente de confirmar.' :
-      'Importe: ' + euros(request.get('importe')) +
-      (Number(request.get('importe')) < Number(request.get('importe_original')) ? ' (oferta aplicada)' : ''));
+    const importe = nuevo('p', !request.get('importe') ? t('Importe pendiente de confirmar.') :
+      t('Importe: {importe}', { importe: euros(request.get('importe')) }) +
+      (Number(request.get('importe')) < Number(request.get('importe_original')) ? ' ' + t('(oferta aplicada)') : ''));
     const fotos = Number(request.get('total_fotos') ?? request.getAll('fotos').filter(foto => foto.size).length);
-    if (fotos) importe.textContent += ' · Fotos adjuntas: ' + fotos;
+    if (fotos) importe.textContent += ' · ' + t('Fotos adjuntas: {cantidad}', { cantidad: fotos });
     const remove = document.createElement('button');
-    remove.textContent = 'Quitar solicitud';
+    remove.textContent = t('Quitar solicitud');
     remove.onclick = async () => {
       remove.disabled = true;
       try {
@@ -71,7 +71,7 @@ function drawCart() {
     list.append(row);
   }
   if (requests.length && requests.every(request => request.get('importe'))) {
-    list.append(nuevo('p', 'Total: ' + euros(requests.reduce((suma, r) => suma + Number(r.get('importe')), 0)), { className: 'total' }));
+    list.append(nuevo('p', t('Total: {importe}', { importe: euros(requests.reduce((suma, r) => suma + Number(r.get('importe')), 0)) }), { className: 'total' }));
   }
 }
 
@@ -145,7 +145,7 @@ window.addEventListener('hashchange', () => showPage());
 drawCart();
 showPage(false);
 
-// Menú plegable en móvil: sin JS el menú queda siempre visible
+// Menú plegable en móvil: solo se activa con JavaScript
 {
   const boton = document.querySelector('#menu-boton');
   const menu = document.querySelector('#menu-principal');

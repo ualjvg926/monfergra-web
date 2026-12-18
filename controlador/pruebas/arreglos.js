@@ -649,6 +649,71 @@ async function fechasDeCitas() {
   ok('dentro del año, entra', await nuevo().estado('POST', '/carrito', { ...SOCORRO, fecha_inicio: enDias(300), fecha_fin: dentroDeUnAnio() }) === 201);
 }
 
+async function serviciosAdmin() {
+  seccion('Servicios del panel, importes de reserva y ofertas');
+  await arrancar();
+  const ruta = '/admin/servicios', id = LINEA.servicio_id;
+  const adm = await admin();
+  for (const [c, codigo] of [[nuevo(), 401], [await entrar('carla@ejemplo.es'), 403]]) {
+    ok('listar servicios sin permisos: ' + codigo, await c.estado('GET', ruta) === codigo);
+    ok('cambiar reserva sin permisos: ' + codigo, await c.estado('PATCH', ruta + '/' + id, { importe_fijo: 50 }) === codigo);
+  }
+  const cambiar = (importe_fijo, clave = id) => adm.pedir('PATCH', ruta + '/' + clave, { importe_fijo });
+  const base = () => n('SELECT importe_fijo FROM servicio WHERE id = ?', [id]);
+  const actividad = () => filas("SELECT administrador_id, detalle FROM actividad WHERE accion='servicio.importe' AND entidad='servicio' AND entidad_id=?", [id]);
+  const [estado, lista] = await adm.pedir('GET', ruta);
+  ok('los tres servicios con sus campos y el recuento', estado === 200 && lista.data.length === 3 &&
+    lista.data.every(s => s.id && s.nombre && s.tipo_solicitud && Number(s.importe_fijo) > 0 && Number.isInteger(s.ofertas_activas)), lista);
+  ok('id no numérico: 400', (await cambiar(60, 'abc'))[0] === 400);
+  ok('servicio inexistente: 404', (await cambiar(60, 999999))[0] === 404);
+
+  await conImporteDePrueba('50.00', async () => {
+    for (const valor of [0, -5, 'abc', '1.234', 10000000, '', null, [60]]) {
+      const [e, r] = await cambiar(valor);
+      ok('importe inválido ' + JSON.stringify(valor), e === 400 && Boolean(campos(r).importe_fijo), r);
+    }
+    const anterior = await pedidoDe(nuevo());
+    const carrito = nuevo();
+    ok('se abre otro carrito', await carrito.estado('POST', '/carrito', LINEA) === 201);
+    const [codigo, respuesta] = await cambiar('60,50');
+    ok('cambio con coma guardado y devuelto', codigo === 200 && respuesta.data.id === id &&
+      respuesta.data.importe_fijo === '60.50' && await base() === 60.5, respuesta);
+    const registros = await actividad();
+    ok('actividad con administrador, importe anterior y nuevo', igual(registros, [{ administrador_id: 1, detalle: '50.00 → 60.50' }]), registros);
+    const [s] = await filas('SELECT importe_base, importe FROM solicitud WHERE pedido_id = ?', [anterior.pedido_id]);
+    ok('lo ya pedido conserva ambos importes', s.importe_base === '50.00' && s.importe === '50.00', s);
+    const [e, pedido] = await carrito.pedir('POST', '/pedidos', FACTURA);
+    ok('el carrito abierto toma la reserva nueva al pedir', e === 201 && pedido.data.total === '60.50', pedido);
+    for (const valor of [60.5, 999999.99, 60]) {
+      ok('se acepta ' + valor, (await cambiar(valor))[0] === 200 && await base() === valor);
+    }
+
+    const oferta = { servicio_id: id, titulo: 'Verano', fecha_inicio: enDias(2), fecha_fin: enDias(10), tipo_descuento: 'importe', valor: 40 };
+    const [alta, creada] = await adm.pedir('POST', '/admin/ofertas', oferta);
+    ok('se programa el descuento', alta === 201, creada);
+    const url = '/admin/ofertas/' + creada.data.id;
+    try {
+      const recuento = async () => (await adm.pedir('GET', ruta))[1].data.find(s => s.id === id).ofertas_activas;
+      const antes = lista.data.find(s => s.id === id).ofertas_activas;
+      ok('cuenta la programada', await recuento() === antes + 1);
+      const total = (await actividad()).length;
+      const [error, r] = await cambiar(40);
+      ok('rechaza la reserva gratis e identifica oferta y descuento', error === 400 &&
+        /Verano.*40,00 €/.test(campos(r).importe_fijo) && await base() === 60 && (await actividad()).length === total, r);
+      ok('oferta vigente de porcentaje', await adm.estado('PUT', url, { ...oferta, fecha_inicio: enDias(0), tipo_descuento: 'porcentaje', valor: 99 }) === 200);
+      const [c, rechazo] = await cambiar('0,01');
+      ok('el porcentaje redondea a cero', c === 400 && /99,00 %/.test(campos(rechazo).importe_fijo) && await base() === 60, rechazo);
+      await adm.pedir('PATCH', url + '/activa', { activa: false });
+      ok('desactivada no cuenta ni bloquea', await recuento() === antes && (await cambiar('0,01'))[0] === 200);
+      const [r409, reactivar] = await adm.pedir('PATCH', url + '/activa', { activa: true });
+      ok('no se reactiva si con el importe nuevo dejaría la reserva gratis', r409 === 409 && /gratis/.test(reactivar.error) &&
+        await n('SELECT activa FROM oferta WHERE id = ?', [creada.data.id]) === 0, reactivar);
+      ok('con un importe mayor sí se reactiva', (await cambiar(60))[0] === 200 &&
+        await adm.estado('PATCH', url + '/activa', { activa: true }) === 200);
+    } finally { await adm.pedir('DELETE', url); }
+  });
+}
+
 async function ofertasEImportes() {
   seccion('Ofertas que no dejan la reserva gratis, ofertas desactivadas e importes al céntimo (M1, M2, X1)');
   await arrancar();
@@ -1181,7 +1246,7 @@ module.exports = async function bateriaDeArreglos() {
     consultas = await a.conectar({ database: BD });
     const todas = [cuentasDePrueba, datosV2, restriccionesV2, accesoDeClientes, cambioDeContrasena, caducidadDeSesiones, sesionesPagosYConfirmaciones,
       importeConfirmado, justificanteConservaLoCobrado,
-      pedidosYPagos, subidaDeFotos, privacidadYCondiciones, valoraciones, fechasDeCitas, ofertasEImportes, chatAlEntrar,
+      pedidosYPagos, subidaDeFotos, privacidadYCondiciones, valoraciones, fechasDeCitas, serviciosAdmin, ofertasEImportes, chatAlEntrar,
       variasPeticionesALaVez, pedidosSinPagar, fotosSinMetadatos, peticionesDeOtrasWebs, facturaConDosProcesos,
       administradorAntiguo, buscadores, registrosSinDatos, zonaHoraria, piezasSueltas,
       devoluciones, numeroAnulado, conservacion, actualizarDevoluciones];

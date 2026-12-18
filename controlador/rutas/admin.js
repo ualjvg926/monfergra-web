@@ -23,6 +23,11 @@ router.patch('/contactos/:id/respondido', contactos.adminRespondido);
 const encuestas = require('../controladores/encuestaControlador');
 router.get('/encuestas', encuestas.adminListar);
 router.patch('/encuestas/:id', encuestas.adminPublicar);
+// Cada servicio tiene página y formulario propios y data-servicio usa su nombre como clave.
+// Por eso solo se lista y cambia el importe, sin altas, bajas ni renombrados.
+const servicios = require('../controladores/servicioControlador');
+router.get('/servicios', servicios.adminListar);
+router.patch('/servicios/:id', servicios.cambiarImporte);
 const ofertas = require('../controladores/ofertaControlador');
 router.get('/ofertas', ofertas.adminListar);
 router.post('/ofertas', ofertas.crear);

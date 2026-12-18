@@ -5,30 +5,65 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Mi área · MONFERGRA</title>
   <link rel="stylesheet" href="estilo.css">
+  <script defer src="idioma.js"></script>
+<script defer src="formatos.js"></script>
   <script defer src="cliente.js"></script>
 </head>
 <body>
-  <header><a class="marca" href="index.html">MONFERGRA</a><a href="index.html">Vista de visitante</a></header>
+  <header><a class="marca" href="index.html">MONFERGRA</a><a href="index.html">Vista de visitante</a>
+<div class="idiomas" role="group" aria-label="Idioma" hidden>
+  <button type="button" lang="es" aria-pressed="true">Español</button>
+  <button type="button" lang="en" aria-pressed="false">English</button>
+</div></header>
   <main>
     <h1 id="titulo-cliente" tabindex="-1">Mi área</h1>
     <p id="estado-cliente" role="status">Comprobando la sesión…</p>
     <button id="reintentar-cliente" type="button" hidden>Volver a conectar</button>
-    <form id="acceso-cliente" hidden novalidate>
-      <h2>Iniciar sesión</h2>
-      <label for="correo-cliente">Correo electrónico</label>
-      <input id="correo-cliente" name="correo" type="email" autocomplete="username" maxlength="150" required aria-describedby="error-correo-cliente">
-      <small class="error" id="error-correo-cliente"></small>
-      <label for="clave-cliente">Contraseña</label>
-      <input id="clave-cliente" name="contrasena" type="password" autocomplete="current-password" required aria-describedby="error-clave-cliente">
-      <small class="error" id="error-clave-cliente"></small>
-      <button>Iniciar sesión</button>
-    </form>
+    <div id="formularios-cliente" class="fields" hidden>
+      <form id="acceso-cliente" method="post" novalidate>
+        <h2>Iniciar sesión</h2>
+        <label for="correo-cliente">Correo electrónico</label>
+        <input id="correo-cliente" name="correo" type="email" autocomplete="username" maxlength="150" required aria-describedby="error-correo-cliente">
+        <small class="error" id="error-correo-cliente"></small>
+        <label for="clave-cliente">Contraseña</label>
+        <input id="clave-cliente" name="contrasena" type="password" autocomplete="current-password" required aria-describedby="error-clave-cliente">
+        <small class="error" id="error-clave-cliente"></small>
+        <button>Iniciar sesión</button>
+      </form>
+      <form id="registro-cliente" method="post" novalidate>
+        <h2>Crear cuenta</h2>
+        <label for="alta-nombre">Nombre</label>
+        <input id="alta-nombre" name="nombre" autocomplete="name" required aria-describedby="error-alta-nombre">
+        <small class="error" id="error-alta-nombre"></small>
+        <label for="alta-correo">Correo electrónico</label>
+        <input id="alta-correo" name="correo" type="email" autocomplete="email" required aria-describedby="error-alta-correo">
+        <small class="error" id="error-alta-correo"></small>
+        <label for="alta-telefono">Teléfono (opcional)</label>
+        <input id="alta-telefono" name="telefono" type="tel" autocomplete="tel" aria-describedby="error-alta-telefono">
+        <small class="error" id="error-alta-telefono"></small>
+        <label for="alta-clave">Contraseña (mínimo 8 caracteres con letras y números)</label>
+        <input id="alta-clave" name="contrasena" type="password" autocomplete="new-password" required aria-describedby="error-alta-clave">
+        <small class="error" id="error-alta-clave"></small>
+        <label for="alta-repetir">Repetir contraseña</label>
+        <input id="alta-repetir" name="repetir" type="password" autocomplete="new-password" required aria-describedby="error-alta-repetir">
+        <small class="error" id="error-alta-repetir"></small>
+        <label><input id="alta-privacidad" name="privacidad" type="checkbox" required aria-describedby="error-alta-privacidad"> Acepto la <a href="privacidad.html#privacidad" target="_blank" rel="noopener">política de privacidad<span class="oculto"> (se abre en otra pestaña)</span></a></label>
+        <small class="error" id="error-alta-privacidad"></small>
+        <button>Crear cuenta</button>
+        <p id="aviso-registro" role="status" tabindex="-1"></p>
+        <button type="button" id="ver-sesion" hidden>Consultar sesión actual</button>
+      </form>
+    </div>
     <div id="panel-cliente" hidden>
       <p id="cuenta-cliente"></p>
       <button id="salir-cliente" type="button">Cerrar sesión</button>
       <section>
         <h2>Mis pedidos</h2>
         <div id="pedidos-cliente"></div>
+      </section>
+      <section>
+        <h2>Mis solicitudes</h2>
+        <div id="solicitudes-cliente"></div>
       </section>
       <section>
         <h2>Mis documentos</h2>

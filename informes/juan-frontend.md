@@ -228,3 +228,77 @@ Mi aportación fue traer la respuesta del equipo. El análisis, el código y las
 **Pendiente.**
 - Base local migrada a v2 el 16/12 (copia de seguridad previa fuera del repositorio, `actualizar_09-12.sql`, `actualizar_14-12.sql` y `migrar_a_v2.sql`). Mismo número de pedidos, solicitudes, pagos y documentos. Las tablas `v1_*` se conservan hasta revisarla a mano. El pedido 2, de prueba, consta pagado sin ningún pago.
 - Avisar a Marcos: los pedidos cancelados por impago conservan sus solicitudes en `pendiente` y por eso la limpieza de los 6 años no los borra.
+
+## 18 de diciembre de 2026 — Registro, Mi área y correcciones para el despliegue
+
+Por encargo de Marcos, el equipo de Marcos (Claude y ChatGPT) preparó esta entrega para el despliegue del fin de semana. Juan no realizó estos cambios. Claude preparó el encargo y ChatGPT implementó la vista y las comprobaciones locales.
+
+Cambios en la vista:
+- «Crear cuenta» junto al acceso, validación por campo, confirmación de contraseña y privacidad. El alta correcta abre «Mi área». Los errores conservan los datos y permiten consultar una sesión ya abierta.
+- «Mis solicitudes» consulta todas las páginas y muestra servicio, tipo, estado, fechas, cita y devolución. Cada pedido muestra el total que devuelve el servidor.
+- A-10, A-11 y A-13. El carrito presenta las fechas en día/mes/año y el contador queda visible con el menú móvil cerrado. Sin JavaScript se explican los servicios y cómo acceder a Contacto.
+- R-03, R-04 y R-05 seguían abiertos. Se acotaron las ventas al mes de Madrid, se descartaron respuestas y errores de PDF obsoletos y se ajustó Contacto para aceptar espacios exteriores.
+
+Comprobado sin navegador ni base de datos:
+- Sintaxis de los cinco JavaScript modificados o añadidos. Revisión de identificadores, etiquetas y referencias de accesibilidad en ambas páginas.
+- Con datos simulados en Node, validación y envío del registro, errores 400, 409 y 429, alta 201 y entrada al área. También formatos de contacto, fechas, cita, devoluciones, paginación, límites de mes y errores de PDF al cambiar de sección o pedir otro documento.
+
+Comprobado por Claude en el navegador integrado, con el servidor real y una base temporal con datos ficticios (borrada al terminar):
+- Alta vacía: aviso junto a cada campo y foco en el primero. Alta por teclado con un teléfono de 7 cifras: aviso en el teléfono y datos conservados. Con el teléfono vacío, `POST /api/auth/registro` 201 y entrada directa en «Mi área».
+- Pedido de dos solicitudes pagado en simulación. El panel confirmó la visita y rechazó la reserva cobrada. «Mi área» mostró el total, la cita, las fechas en dd/mm/aaaa, los dos PDF y «Rechazada · cobrada. La devolución se gestiona aparte».
+- A 375 px y solo con teclado, «Marcar como devuelta» en el panel: confirmación con el importe, aviso «Devolución de la solicitud nº 4 anotada.» y estado «rechazada · devuelta». La tabla se desplaza dentro de su caja y la página no se sale. Después «Mi área» mostró «Rechazada · importe devuelto el 18/12/2026».
+- A 375 px, «Carrito (1)» visible con el menú cerrado. Se abrió con Intro, mostró 01/07/2027 y 15/07/2027 y al quitar la línea los dos contadores pasaron a 0. El menú se abre con Intro y se cierra con Escape, con el foco de vuelta al botón.
+- Contacto con «  +34 600 123 456  »: 201 y guardado sin espacios exteriores.
+- Sin JavaScript (marco sin permiso de scripts): aviso con servicios, Contacto y privacidad. Menú oculto y ningún enlace visible a secciones ocultas.
+- «Ventas del mes» pide `desde=2026-12-01&hasta=2026-12-31`. Un pago del 1/1 no cuenta y uno del 31/12 a las 23:30 sí.
+- Un error tardío de PDF no aparece si se ha cambiado de sección. Sin cambiar, sí se muestra.
+
+**Pendiente.**
+- Lector de pantalla, zoom al 200 % y móvil físico.
+- Juan y el cliente deben confirmar los datos de contacto y completar los textos legales. No se añadieron datos ni condiciones provisionales.
+
+## 18 de diciembre de 2026 — Web pública en español e inglés
+
+Por encargo de Marcos, el equipo de Marcos (Claude y ChatGPT) preparó la versión en inglés. El equipo la había marcado como «ESTA» en la hoja de evaluación final, pero faltaba. Juan no realizó estos cambios. Claude preparó el encargo y revisó el resultado en el navegador. ChatGPT implementó la vista y un comprobador de traducciones (fuera del repositorio).
+
+Cambios en la vista:
+- `vista/idioma.js` (nuevo). Contiene un glosario y un diccionario cuya clave es el texto en español. Traduce el texto de la página, las etiquetas y los atributos accesibles (`aria-label`, `title`, `alt`, `placeholder`), además de los mensajes del servidor. También pone `lang` en la página y, en inglés, escribe los euros con formato británico.
+- Botones «Español» y «English» en la cabecera de `index.html`, `cliente.html` y `privacidad.html`, con `aria-pressed`. Al pulsar uno se recarga la página y se guarda la cookie técnica `idioma` durante un año. Mientras no se elige, la web sale en español y no se crea la cookie.
+- `vista.js`, `carrito-api.js`, `visitante.js`, `cliente.js` y `demo.js` pasan sus mensajes por la traducción. Los textos de la empresa y de los clientes (obras, ofertas y opiniones) se quedan en español con `lang="es"`.
+- Si se cambia de idioma en el resultado de un pago, la página vuelve a pedir el pago con GET y no lo repite.
+- `privacidad.html`: nueva fila para la cookie `idioma` y explicación de por qué no necesita consentimiento.
+
+Comprobado por ChatGPT sin navegador: el comprobador de traducciones (3 páginas, 8 scripts, 400 textos, 0 fallos) y `node --check`. Con datos simulados en Node revisó la cookie, los huecos de los textos, los importes y la recuperación del pago.
+
+Comprobado por Claude en el navegador integrado, con el servidor real y una base temporal con datos ficticios (borrada al terminar):
+- Sin cookie, la web sale en español. Al elegir «English» con el teclado se conserva la sección y la página pasa a `lang="en"`, con el título y el menú traducidos y sin textos sueltos en español.
+- Piscinas: los errores salen en inglés junto a cada campo. El carrito muestra «Amount: €45.00 (offer applied)» y el servidor sigue recibiendo el nombre del servicio en español.
+- Confirmación, pasarela y pago rechazado y aceptado en inglés. Al cambiar de idioma en el resultado solo se pide `GET /api/pagos/:id`, y el justificante se descarga en PDF (en español).
+- Área de cliente: errores de registro en inglés y «Order no. 4 · Paid · Total €45.00». Los enlaces a los PDF llevan `hreflang="es"`.
+- Política de privacidad en inglés con la fila de la cookie. A 320 px no hay desplazamiento lateral y el menú se abre con Intro y se cierra con Escape.
+- Encuesta, contacto y socorrismo muestran sus errores en inglés. En los recorridos normales no aparece ningún aviso «Sin traducción».
+
+**Pendiente.**
+- Por decisión de alcance, el panel, los PDF y los correos siguen en español. Tampoco se traducen los mensajes del servidor que solo ve el administrador.
+- Juan y el cliente deben revisar las traducciones y decidir si la política en inglés indica qué versión prevalece.
+- Falta probar con lector de pantalla, con zoom al 200 % y en un móvil físico.
+
+## 18 de diciembre de 2026 — Servicios e importes de reserva en el panel
+
+Por encargo de Marcos, el equipo de Marcos (Claude y ChatGPT) añadió esta sección. Juan no realizó estos cambios. Claude preparó el encargo, revisó el código y corrigió el caso de las ofertas en el controlador. ChatGPT implementó la sección. Motivo: la hoja de evaluación pide que el administrador modifique elementos, y los importes de reserva solo se podían cambiar en la base.
+
+Cambios en la vista:
+- `admin.html`: nueva entrada «Servicios» en el menú Contenidos.
+- `panel.js`: tabla con el servicio, el tipo, el importe de reserva y las ofertas activas. «Cambiar importe» abre un formulario con el valor ya seleccionado. Los errores salen junto al campo y, al guardar o cancelar, el foco vuelve al botón de la fila.
+- `demo-admin.js`: las dos rutas en la demostración. Claude cambió el importe ficticio de 0 a 50 € para que la demostración cumpla la misma regla que el servidor: una reserva no puede salir gratis.
+- `visitante.js` e `idioma.js`: cuando el total cambia entre el carrito y la pasarela, el aviso ahora nombra los precios además de las ofertas, en los dos idiomas.
+
+Comprobado por Claude en el navegador integrado, con el servidor real y la misma base temporal:
+- Con un importe de 0 aparece «Escribe un importe entre 0,01 y 999999,99 € con dos decimales como máximo.» junto al campo. Con 60,50 se guarda, sale «Importe de «Piscinas» actualizado: 60,50 €.» y el foco vuelve al botón.
+- Con una oferta de 40 € quitada y el importe bajado a 30 €, «Reactivar» responde 409. El panel muestra «Con el importe actual del servicio, esta oferta dejaría la reserva gratis. Cambia el descuento antes de reactivarla.»
+- En la demostración se rechaza una oferta de 50 € sobre una reserva de 50 €. Con una de 40 €, bajar el importe a 40 da un error que nombra la oferta, y 40,01 se guarda. A 375 px la tabla se desplaza dentro de su caja, la página no se sale de la pantalla y «Cancelar» devuelve el foco.
+- Un visitante tenía Piscinas en el carrito a 54,45 € y el administrador subió el importe a 70 €. La pasarela mostró «Total a pagar: 63,00 €» con el aviso, en español y en inglés. El pago simulado fue de 63,00 € y la base guardó 70,00 − 7,00 = 63,00.
+
+**Pendiente.**
+- Juan y el cliente deben fijar los importes reales, que ya se pueden cambiar desde el panel.
+- Falta probar con lector de pantalla y en un móvil físico.

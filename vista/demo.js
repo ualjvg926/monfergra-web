@@ -17,7 +17,9 @@ function nuevo(etiqueta, texto, propiedades) {
   if (texto !== undefined && texto !== null) elemento.textContent = texto;
   return Object.assign(elemento, propiedades);
 }
-const euros = valor => Number(valor).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+// El panel de administración carga demo.js sin idioma.js.
+const euros = valor => typeof formatoEuros === 'function' ? formatoEuros(valor)
+  : Number(valor).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 // 'AAAA-MM-DD HH:mm:ss' (formato del servidor) -> 'DD/MM/AAAA HH:mm'
 const fecha = texto => !texto ? '' : String(texto).slice(0, 10).split('-').reverse().join('/') +
   (String(texto).length > 10 ? ' ' + String(texto).slice(11, 16) : '');
@@ -29,7 +31,14 @@ const unAnioISO = () => { const f = new Date(); f.setFullYear(f.getFullYear() + 
 function mostrarObra(contenedor, obra) {
   const figura = nuevo('figure');
   const foto = nuevo('img', null, { src: obra.imagen, alt: obra.titulo, className: 'foto-servicio', loading: 'lazy' });
-  const pie = nuevo('figcaption', [obra.titulo, obra.servicio, obra.anio, obra.destacada ? 'Destacada' : ''].filter(Boolean).join(' · '));
+  const pie = nuevo('figcaption');
+  foto.lang = 'es';
+  pie.append(nuevo('span', obra.titulo, { lang: 'es' }));
+  const servicio = typeof t === 'function' ? t(obra.servicio) : obra.servicio;
+  const destacada = typeof t === 'function' ? t('Destacada') : 'Destacada';
+  for (const dato of [servicio, obra.anio, obra.destacada && destacada]) {
+    if (dato) pie.append(' · ', String(dato));
+  }
   figura.append(foto, pie);
   contenedor.append(figura);
 }
