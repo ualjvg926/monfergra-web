@@ -308,3 +308,15 @@ El justificante muestra «Total (IVA incluido)». Si falla el guardado del PDF s
 ChatGPT actualizó el esquema, el controlador y el modelo de Workbench. Preparó la actualización del 16/12 para las v2 ya instaladas y regeneró la migración desde v1 y el SQL de hosting. Añadió pruebas de devolución simultánea, conservación, archivos, actualización y privacidad de `/auth/yo`, junto con las mutaciones R1 a R11.
 
 **Pruebas del 16/12.** Claude pasó `npm test`: 644 comprobaciones y 0 fallos, y `npm run mutaciones` cazó 106 de 106. Tras los arreglos de conservación que señaló Juan (cancelados por impago y `documento.anular`), 647 comprobaciones, 0 fallos, y 108 de 108 mutaciones. No quedaron bases ni usuarios de prueba.
+
+## 18 de diciembre · Ensayo de despliegue en local
+
+Antes de publicar, Claude siguió `sistemas/despliegue.md` en una copia limpia de `main` (0333c8d), con base, usuario y carpeta de subidas temporales, borrados al terminar. ChatGPT escribió el script de comprobaciones (`encargo-chatgpt/ensayo_despliegue.js`, fuera del repositorio) y puso al día el README.
+
+- **Base:** `monfergra_hosting.sql` se importa en una base vacía. El usuario de la web solo tiene `SELECT, INSERT, UPDATE, DELETE` y no puede borrar tablas. `servicios_produccion.sql` falla a propósito con los marcadores y entra con importes de prueba.
+- **Código:** `npm ci` sin vulnerabilidades. En producción el servidor no arranca con un `SESION_SECRETO` débil ni con una base a la que su usuario no tiene acceso. Avisa de `PASARELA_DEMO=si` y del correo en modo archivo.
+- **Administrador:** se crea con `npm run crear-admin` y también con `--sql` importado con el usuario de permisos mínimos.
+- **Lista de después de publicar:** 54 comprobaciones y 0 fallos. Incluye salud, cabeceras (CSP, `nosniff`, HSTS con HTTPS), cookie `HttpOnly`, `Secure` y `SameSite=Lax`, archivos del controlador no accesibles, compra con pago de demostración y justificante, confirmación de una visita y una reserva con sus PDF, los correos `.eml` y el 401 y 429 del acceso. Con una contraseña mala el script falla, como debe.
+- **Copia de seguridad:** volcado de la base y copia de la carpeta de subidas, restaurados en otra base. Las tablas coinciden en filas y suma de control. Un servidor sobre la copia deja entrar al administrador y sirve los mismos PDF.
+
+**Queda para el hosting real:** certificado y redirección a HTTPS, correo SMTP de verdad (`npm run probar-correo`), copias del panel y MySQL 8, aún sin probar. Faltan las decisiones externas: quién contrata el hosting, los importes reales, la cuenta de correo y los datos de empresa y textos legales.
