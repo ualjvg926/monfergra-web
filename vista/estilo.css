@@ -111,3 +111,65 @@ input[type=checkbox] { width: 1.5rem; height: 1.5rem; vertical-align: middle; }
 .idiomas button { margin: 0; padding: .45rem .8rem; border: 1px solid #202020; }
 .idiomas button[aria-pressed=false] { color: #202020; background: white; }
 .idiomas button[aria-pressed=true] { text-decoration: underline; text-underline-offset: .2em; }
+
+/* Mi área */
+.mi-area { background: white; }
+.mi-area header { gap: .75rem 1.4rem; }
+.mi-area .marca { margin-right: auto; }
+#menu-area a { text-decoration: none; font-weight: 600; }
+#menu-area a:is(:hover, [aria-current]) { text-decoration: underline; text-decoration-thickness: .14em; }
+#salir-cliente, #panel-cliente .secundario {
+  background: white;
+  color: #202020;
+  border: 1px solid currentColor;
+}
+#salir-cliente { margin: 0; padding: .5rem .85rem; }
+.mi-area main { max-width: 70rem; margin-block: 2rem; }
+#panel-cliente h1 { margin: .55em 0 .35em; }
+#panel-cliente h2 { margin: 0 0 .6rem; font-size: 1.3rem; line-height: 1.3; }
+#panel-cliente .migas { justify-content: flex-start; gap: .55rem; color: #505050; }
+#panel-cliente a { display: inline-block; min-height: 24px; }
+#panel-cliente :is(button, .action) { margin: .75rem .4rem 0 0; padding: .7rem 1rem; }
+#panel-cliente :is(button, .action):hover:not(:disabled), #salir-cliente:hover { box-shadow: 0 0 0 2px #767676; }
+#panel-cliente button:disabled { color: #595959; background: #eee; cursor: not-allowed; }
+#panel-cliente :is(form, article, aside) { min-width: 0; border-color: #d3d3d3; border-radius: .7rem; }
+#panel-cliente .fields > *, .filtros-area > * { min-width: 0; }
+#panel-cliente :is(input, select) { min-width: 0; min-height: 3rem; max-width: 100%; }
+#panel-cliente input[readonly] { background: #f5f5f5; color: #484848; }
+#panel-cliente [role=status]:empty { margin: 0; }
+#cuenta-cliente { color: #505050; font-size: 1.15rem; }
+.opciones-area { margin-top: 2rem; gap: 1.4rem; }
+.opciones-area article { display: flex; flex-direction: column; align-items: flex-start; }
+.opciones-area p { margin: 0 0 1.4rem; color: #505050; }
+#panel-cliente .opciones-area .action { margin-top: auto; }
+/* El número oculto del PDF debe desplazarse con su tabla. */
+#panel-cliente .tabla { position: relative; }
+#panel-cliente table { min-width: 42rem; }
+#panel-cliente th { background: #f5f5f5; }
+#panel-cliente :is(th, td) { padding: .85rem; vertical-align: middle; }
+#panel-cliente td a { white-space: nowrap; }
+.estado-area { display: inline-block; padding: .15rem .65rem; border: 1px solid #929292; border-radius: 2rem; font-weight: 600; }
+.estado-area + div { margin-top: .35rem; }
+.filtros-area { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; }
+.paginas-area { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 1rem; margin-bottom: 1rem; }
+#panel-cliente .paginas-area button { margin: 0; }
+.incidencias-area { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; gap: 1.25rem; }
+#conversacion { overflow-y: auto; max-height: 24rem; overflow-wrap: anywhere; }
+#conversacion ul { margin: 0; padding: .3rem; list-style: none; }
+#conversacion li { width: fit-content; max-width: 90%; border: 1px solid #ddd; border-radius: .65rem; padding: .65rem 1rem; margin-bottom: .65rem; }
+#conversacion .propio { margin-left: auto; background: #f4f4f4; }
+#conversacion p { white-space: pre-wrap; margin: .25rem 0 0; }
+#cambio-clave { margin-top: 1.5rem; }
+#cambio-clave input { max-width: 30rem; }
+@media (max-width: 54rem) {
+  .filtros-area { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #menu-area { flex-basis: 100%; }
+}
+@media (max-width: 42rem) {
+  .mi-area header { gap: .65rem 1rem; }
+  .mi-area main { margin-block: 1rem; }
+  #menu-area { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; }
+  .incidencias-area, .filtros-area { grid-template-columns: minmax(0, 1fr); }
+  #panel-cliente .paginas-area { gap: .55rem; font-size: .9rem; }
+  #panel-cliente .paginas-area button { padding: .55rem; }
+}

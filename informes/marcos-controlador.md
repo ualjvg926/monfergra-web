@@ -333,3 +333,28 @@ Marcos pidió terminar todo lo que pide la hoja «EVALUACIÓN FINAL TEC WEB». C
 - **Base local migrada a la v2.** Con permiso de Marcos, Claude hizo antes una copia externa con `mysqldump`. La restauró en una base temporal y comprobó que las 19 tablas eran idénticas. En esa copia ensayó la actualización del 14/12 (la del 09/12 ya estaba) y `migrar_a_v2.sql`. Con el servidor arrancado contra la copia, solo avisó de la contraseña antigua del administrador. Después aplicó lo mismo a `monfergra`. No hubo errores, la estructura quedó idéntica a la de una instalación v2 nueva, todas las tablas conservan sus filas y se guardan las 18 tablas `v1_*`.
 
 **Queda:** que Marcos cambie la contraseña del administrador «admin» con `npm run crear-admin` y, cuando todo esté comprobado, borre a mano las tablas `v1_*`. Juan y el cliente tienen que dar los importes reales, los datos de la empresa y los textos legales. Hiba tiene pendientes el hosting y MySQL 8, y falta la cuenta SMTP. No se ha subido nada: el commit y el push los hace Marcos.
+
+## 18 de diciembre · Mi área del cliente como en los mockups
+
+Marcos pidió completar la ventana de cliente como en los mockups de Figma, «tanto vista como controlador, como modelo si hiciese falta». Claude leyó los mockups, escribió los encargos (Tareas 16 y 17) y revisó y probó el resultado. ChatGPT programó los cambios. Los de la vista están en el diario de Juan. El modelo no cambia.
+
+- **Controlador.** `GET /api/mi/solicitudes` admite además `servicio`, `desde` y `hasta` (AAAA-MM-DD, ambos días incluidos). Un valor no válido o un rango al revés responde 400 con `campos` (`clienteControlador.js`, `solicitudModelo.js`). `GET /api/mi/documentos` añade a cada documento la lista `servicios`: en el justificante, las solicitudes cobradas, y en la cita, su solicitud (`documentoModelo.js`, `documentoControlador.js`).
+- **Pagar un pedido pendiente desde Mi área.** No hizo falta tocar el servidor: `pedidoPropio` ya acepta el pedido del cliente con sesión aunque se creara en otra sesión, y sigue rechazando el de otra persona (404). La vista enlaza a `index.html?pagar=<id>#pago`.
+- **Pruebas.** `npm test`: 692 comprobaciones y 0 fallos (antes, 678). Mutaciones: 113 de 113 cazadas, incluidas las nuevas S16a (sin el filtro de servicio) y S16b (sin los servicios de los documentos).
+- **Navegador.** Claude probó Mi área en un servidor local (puerto 3222) con una base temporal `monfergra_pruebas_*`: presupuestos, histórico con filtros y páginas, documentos, chat, datos y contraseña, en los dos idiomas, a 375 px y con teclado. Encontró cinco fallos de la vista: el foco se perdía, el chat no avisaba, un error salía repetido, faltaba «Saltar al contenido» y el aviso de pago llevaba a un carrito vacío. ChatGPT los corrigió en la Tarea 17 y Claude repitió las pruebas, con un pago simulado completo desde Mi área. Todo pasó.
+
+**Queda:** que Marcos decida qué hacer con «Persona de contacto» del mockup (necesitaría una columna nueva en `cliente`) y que Juan diga si quiere publicar WhatsApp y un teléfono de urgencias. No se ha subido nada: el commit y el push los hace Marcos.
+
+## 18 de diciembre · Persona de contacto en Mis datos
+
+Marcos decidió añadir a Mis datos el campo «Persona de contacto» del mockup («Sí, añádelo»). Claude escribió el encargo (Tarea 18), revisó el código y lo probó. ChatGPT lo programó. Los cambios de la vista están en el diario de Juan.
+
+- **Modelo.** Nueva columna `cliente.persona_contacto` (`varchar(100)`, opcional), justo después de `nombre`. Para una v2 que ya existe está `modelo/actualizar_18-12.sql`: añade la columna y deja `NULL` en las cuentas que ya hay. Si se importa dos veces, el control `ck_ya_existe_persona_contacto` lo para antes de tocar la tabla. `monfergra.sql`, `migrar_a_v2.sql`, `monfergra_hosting.sql` y `monfergra.mwb` ya la traen (20 tablas y 169 columnas).
+- **Controlador.** `GET` y `PUT /api/mi/datos` admiten `persona_contacto`, con hasta 100 caracteres y sin espacios a los lados. Si se deja vacío, se guarda `NULL`. Solo lo ve el propio cliente: el panel no muestra perfiles. Al arrancar, `servidor.js` comprueba la columna y, si falta, dice qué actualizaciones importar y en qué orden. En producción no arranca. Claude solo retocó el estilo de dos líneas de `servidor.js`.
+- **Ensayo con la base de Marcos.** Claude copió `monfergra` con `mysqldump` en una base temporal, sin cambiar la original, y aplicó allí el script. La columna quedó en su sitio y los 2 clientes, con `NULL`. Las demás tablas no cambiaron (misma suma de comprobación). La segunda importación se paró sin tocar nada y el servidor volvió a arrancar sin avisos de esquema.
+- **Pruebas.** `npm test`: 706 comprobaciones y 0 fallos (antes, 692). Mutaciones: 119 de 119 cazadas (antes, 113), incluidas las nuevas S18a a S18f.
+- **Navegador.** Claude probó Mis datos en el puerto 3222 con una base temporal: guardar, recargar, Cancelar, vaciar, el límite de 100 caracteres, los dos idiomas, el teclado y 375 px. Todo pasó.
+
+- **Base local de Marcos.** Con su permiso, Claude hizo una copia (`copias_bd/monfergra_antes_18-12.sql`, fuera del repositorio) e importó `modelo/actualizar_18-12.sql` una vez en `monfergra`, sin errores. La columna quedó tras `nombre`, los 2 clientes con `NULL`, los pedidos y las solicitudes sin cambios, y el servidor de desarrollo arranca sin aviso de esquema.
+
+**Queda:** Juan debería revisar la fila de privacidad de la cuenta de cliente. No se ha subido nada: el commit y el push los hace Marcos.

@@ -21,9 +21,11 @@ const HASH_SEMILLA_ANTIGUA = '$2b$10$pGoDhIk1Oan6IwY8v/RGSO/9594lJiUc2pgQkYOCcH.
 
 // Lo que el controlador espera encontrar en la base de datos además de las tablas del modelo
 // (cambios posteriores a la primera versión), con el script de modelo/ que lo trae a una base que ya existe.
-// Las sesiones se comprueban aparte.
+// La migración incluye todas las actualizaciones de v2. Si la base ya es v2, solo se piden
+// las que falten, en orden de fecha. Las sesiones se comprueban aparte.
 const A_09_12 = 'actualizar_09-12.sql', A_14_12 = 'actualizar_14-12.sql';
 const V2 = 'migrar_a_v2.sql', A_16_12 = 'actualizar_16-12.sql';
+const A_18_12 = 'actualizar_18-12.sql';
 const nuevas = {
   administrador: ['activo', 'fecha_alta', 'ultimo_acceso'],
   cliente: ['nif', 'direccion', 'ultimo_acceso'],
@@ -54,6 +56,7 @@ const ESQUEMA_NECESARIO = [
   { tabla: 'documento', indice: 'uq_documento_serie', columnas: ['tipo', 'anio', 'secuencia'], script: V2 },
   { tabla: 'administrador', indice: 'uq_administrador_correo', columnas: ['correo'], script: V2 },
   ...['devuelta_en', 'devuelta_por'].map((columna) => ({ tabla: 'solicitud', columna, script: A_16_12 })),
+  { tabla: 'cliente', columna: 'persona_contacto', script: A_18_12 },
   ...Object.entries(nuevas).flatMap(([tabla, columnas]) => columnas.map((columna) => ({ tabla, columna, script: V2 })))
 ];
 // «solicitud.contacto_nombre», «solicitud_presupuesto.fecha_hora_visita (datetime)», «documento: clave uq_…»
@@ -85,8 +88,10 @@ async function comprobarEsquema() {
   const lista = faltan.map(requisito);
   if (hayV1) lista.push('todavía existe la tabla ' + anterior.tabla);
   const previa = faltan.some((r) => (hayV1 || r.columna) && (r.script === A_09_12 || r.script === A_14_12));
-  const soloDevoluciones = !hayV1 && faltan.every((r) => r.script === A_16_12);
-  const importar = soloDevoluciones ? `Importa modelo/${A_16_12}.` : previa
+  const actualizaciones = [A_16_12, A_18_12];
+  const soloActualizaciones = !hayV1 && faltan.every((r) => actualizaciones.includes(r.script));
+  const pendientes = actualizaciones.filter((script) => faltan.some((r) => r.script === script));
+  const importar = soloActualizaciones ? `Importa modelo/${pendientes.join(' y después modelo/')}.` : previa
     ? `Importa primero modelo/${A_09_12} y modelo/${A_14_12}, y después modelo/${V2}.`
     : `Importa modelo/${V2}.`;
   const aviso = `la base de datos no está al día (${lista.join(', ')}). ${importar}`;

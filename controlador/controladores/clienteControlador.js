@@ -5,6 +5,7 @@ const clientes = require('../modelos/clienteModelo');
 const solicitudes = require('../modelos/solicitudModelo');
 const { reservar } = require('../middleware/limite');
 const { validarDatos, validarCambioDeContrasena } = require('../validadores/cliente');
+const { entero, fechaReal } = require('../validadores/comun');
 const { registrar } = require('../logica/registro');
 const { exito, fallo, invalido } = require('../respuestas');
 
@@ -15,7 +16,7 @@ const INTENTOS_CAMBIO = 5, VENTANA_MS = 15 * 60 * 1000;
 const ESTADOS = ['pendiente', 'confirmada', 'rechazada', 'completada'];
 
 // Lo que ve el cliente de sí mismo (sin identificadores internos)
-const perfil = (c) => ({ nombre: c.nombre, correo: c.correo, telefono: c.telefono, nif: c.nif,
+const perfil = (c) => ({ nombre: c.nombre, persona_contacto: c.persona_contacto, correo: c.correo, telefono: c.telefono, nif: c.nif,
   direccion: c.direccion, fecha_alta: c.fecha_alta });
 
 // La cuenta puede haberse borrado con la sesión abierta
@@ -30,7 +31,7 @@ exports.datos = async (req, res) => {
   } catch (e) { registrar(e); fallo(res, 'No se pudieron leer tus datos'); }
 };
 
-// PUT /api/mi/datos   { nombre, telefono?, nif?, direccion? }   (el correo no se cambia desde aquí)
+// PUT /api/mi/datos   { nombre, persona_contacto?, telefono?, nif?, direccion? }   (el correo no se cambia desde aquí)
 exports.actualizarDatos = async (req, res) => {
   try {
     const { datos, errores } = validarDatos(req.body);
@@ -74,14 +75,22 @@ exports.cambiarContrasena = async (req, res) => {
   } catch (e) { devolver(); registrar(e); fallo(res, 'No se pudo cambiar la contraseña'); }
 };
 
-// GET /api/mi/solicitudes?estado=&limite=&offset=   (visitas técnicas y reservas de socorrista de sus pedidos)
+// GET /api/mi/solicitudes?estado=&servicio=&desde=&hasta=&limite=&offset=   (visitas técnicas y reservas de socorrista de sus pedidos)
 exports.solicitudes = async (req, res) => {
   try {
-    const estado = req.query.estado || undefined;
-    if (estado && !ESTADOS.includes(estado)) return invalido(res, { estado: `Estado no válido. Usa: ${ESTADOS.join(', ')}.` });
+    const { estado, servicio, desde, hasta } = req.query;
+    const errores = {};
+    if (estado && !ESTADOS.includes(estado)) errores.estado = `Estado no válido. Usa: ${ESTADOS.join(', ')}.`;
+    if (servicio && (!entero(servicio) || !/^\d+$/.test(servicio))) errores.servicio = 'Elige un servicio válido.';
+    for (const [campo, fecha] of Object.entries({ desde, hasta })) {
+      if (fecha && (typeof fecha !== 'string' || !fechaReal(fecha))) errores[campo] = 'Escribe una fecha válida en formato AAAA-MM-DD.';
+    }
+    if (desde && hasta && !errores.desde && !errores.hasta && desde > hasta)
+      errores.hasta = 'La fecha final no puede ser anterior a la inicial.';
+    if (Object.keys(errores).length) return invalido(res, errores);
     const limite = Math.min(Math.max(parseInt(req.query.limite, 10) || 50, 1), 100);
     const offset = Math.min(Math.max(parseInt(req.query.offset, 10) || 0, 0), 1000000);
-    const { filas, total } = await solicitudes.delCliente(req.session.usuario.id, { estado, limite, offset });
+    const { filas, total } = await solicitudes.delCliente(req.session.usuario.id, { estado, servicio: entero(servicio), desde, hasta, limite, offset });
     // Sin datos internos: quién la confirmó no se muestra, y de las fotos solo cuántas hay
     const items = filas.map(({ confirmada_por, rechazada_por, completada_por, devuelta_por, fotos, ...s }) => ({ ...s, total_fotos: fotos.length }));
     exito(res, { total, limite, offset, items });

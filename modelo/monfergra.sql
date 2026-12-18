@@ -26,6 +26,7 @@ CREATE TABLE `cliente` (
   `correo` varchar(150) NOT NULL,
   `contrasena_hash` varchar(255) NOT NULL,
   `nombre` varchar(100) NOT NULL,
+  `persona_contacto` varchar(100) DEFAULT NULL,
   `telefono` varchar(20) DEFAULT NULL,
   `fecha_alta` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `fecha_acepta_privacidad` datetime DEFAULT NULL,

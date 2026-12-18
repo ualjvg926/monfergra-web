@@ -1,22 +1,22 @@
-# Base de datos v2 · 16 de diciembre de 2026
+# Base de datos v2 · 18 de diciembre de 2026
 
 MONFERGRA · Equipo 10 · Marcos · Controlador y modelo
 
 ## 1. Resumen
 
-**El 15/12 se probó la v2 en una copia. La base real sigue en v1.** Antes de cambiarla hay que parar la web y hacer una copia de seguridad externa. Faltan las dos actualizaciones previas a la migración.
+**El 15/12 se probó la v2 en una copia.** Marcos migró la base local a v2 el 18/12. Para incorporar la persona de contacto a esa base se usa la actualización del apartado 9.
 
 El nuevo modelo separa el perfil del cliente, los datos de cada pedido y el contacto de cada solicitud. Permite reconstruir qué se reservó, cuánto se cobró y quién cambió el estado. La vista conserva los campos y las rutas que ya utilizaba.
 
 | Alcance | Resultado |
 | --- | --- |
-| Modelo | 20 tablas de negocio, 168 columnas y 34 claves externas. La tabla técnica `sesion` se instala aparte. |
+| Modelo | 20 tablas de negocio, 169 columnas y 34 claves externas. La tabla técnica `sesion` se instala aparte. |
 | Integridad | 20 claves primarias, 14 claves únicas, 38 índices adicionales y 33 restricciones `CHECK`. |
 | Pruebas del 16/12 | 647 comprobaciones de la aplicación, con 0 fallos, y 108 de 108 mutaciones cazadas. El 15/12, 247 del esquema y la migración, con 0 fallos. |
 
 **Instalación nueva.** En local se importan `monfergra.sql` y `sesiones.sql`, en ese orden. En una base vacía del panel se usa `monfergra_hosting.sql`, que reúne las dos estructuras. Para actualizar una v1 ya en uso, sigue el apartado 5.
 
-**Si ya se instaló la v2 del 15/12**, para la web, haz una copia y selecciona la base. Importa `actualizar_16-12.sql` una sola vez. Una segunda importación se detiene antes de modificar la tabla. Las instalaciones nuevas y la migración desde v1 ya llevan las columnas.
+**Si ya se instaló una v2**, para la web, haz una copia de seguridad y selecciona la base. Para la v2 del 15/12 importa `actualizar_16-12.sql` y después `actualizar_18-12.sql`. Si ya hay devoluciones, solo hace falta el segundo para añadir la persona de contacto. El servidor indica al arrancar qué scripts faltan. Importa cada bloque completo una sola vez, sin `--force`. Las instalaciones nuevas y la migración desde v1 ya llevan ambos cambios.
 
 ## 2. Qué fallaba en la v1
 
@@ -32,7 +32,7 @@ El nuevo modelo separa el perfil del cliente, los datos de cada pedido y el cont
 | Tabla | Qué guarda y qué exige |
 | --- | --- |
 | administrador | Usuario, correo opcional, hash de la contraseña, estado y accesos. Usuario y correo son únicos. Solo entran las cuentas activas. |
-| cliente | Perfil, NIF, domicilio, alta, privacidad y último acceso. El correo identifica una sola cuenta. |
+| cliente | Perfil, persona de contacto opcional, NIF, domicilio, alta, privacidad y último acceso. El correo identifica una sola cuenta. |
 | servicio | Nombre único, tipo de solicitud e importe de reserva positivo. El importe corresponde a la reserva. |
 | oferta | Servicio, título, descuento, vigencia y autor. El valor es positivo, el porcentaje inferior a 100 y el orden va de 1 a 99. El fin no precede al inicio. |
 | pedido | Cliente opcional, facturación, teléfono, condiciones y estado. Solo admite fecha de pago si está pagado y datos de cancelación si está cancelado. |
@@ -54,6 +54,8 @@ El nuevo modelo separa el perfil del cliente, los datos de cada pedido y el cont
 
 ## 4. Qué datos nuevos se guardan y para qué sirven
 
+**Persona de contacto.** Una comunidad puede guardar el nombre de quien la representa en `cliente.persona_contacto`. Editar este dato del perfil conserva intactos la facturación de los pedidos y el contacto de cada solicitud.
+
 **Una reserva conserva su precio.** La solicitud guarda el importe base, el descuento, el importe final y el título de la oferta. Si se cambia la promoción, el pedido anterior sigue mostrando lo pactado. La aplicación calcula en céntimos y la base comprueba la igualdad.
 
 **Un rechazo y un cobro son hechos distintos.** Al aceptar el pago se guarda la fecha y se marcan las líneas cobradas en la misma transacción. Cada confirmación, rechazo y finalización tiene fecha y responsable. El rechazo posterior no modifica el dinero cobrado.
@@ -68,7 +70,7 @@ El nuevo modelo separa el perfil del cliente, los datos de cada pedido y el cont
 ## 5. Cómo pasar de v1 a v2
 
 1. **Para la web y haz una copia externa.** Usa `mysqldump` o «Exportar» de phpMyAdmin. Verifica que puedes restaurarla y conserva también las fotos y los PDF de `controlador/subidas/`.
-2. **Prepara la v1.** Comprueba que existe `sesion`. En la base real faltan `actualizar_09-12.sql` y `actualizar_14-12.sql`. Impórtalos desde `modelo/` en ese orden. Revisa antes de seguir los documentos repetidos y los cobros dudosos. Si el servidor carece de zonas horarias, el segundo script usa +01:00 en invierno y requiere +02:00 en verano.
+2. **Prepara la v1.** Comprueba que existe `sesion`. Comprueba si faltan `actualizar_09-12.sql` y `actualizar_14-12.sql`. Importa desde `modelo/` los que falten en ese orden. Revisa antes de seguir los documentos repetidos y los cobros dudosos. Si el servidor carece de zonas horarias, el segundo script usa +01:00 en invierno y requiere +02:00 en verano.
 3. **Importa `migrar_a_v2.sql` una vez.** Selecciona la base en una conexión nueva y detente al primer error. Hace falta permiso para crear tablas temporales y modificar la estructura. En el hosting selecciona la base del panel y quita `USE monfergra;` de las copias de las dos actualizaciones.
 4. **Comprueba antes de borrar.** Contrasta los recuentos, los totales y las citas. Abre «Mi área» y varios justificantes. Solo después elimina a mano las 18 tablas `v1_*` en el orden comentado al final del script. Conserva la copia externa.
 
@@ -111,7 +113,13 @@ Las pruebas incluyen pagos simultáneos, series por tipo y año, permisos mínim
 
 **Criterios aceptados por Juan (16/12).** Se borran los pedidos pagados o cancelados con más de seis años desde su fecha más reciente (pedido, pago, cancelación, confirmación, rechazo, finalización o devolución). En los pagados lo impide una solicitud pendiente o confirmada; en los cancelados por impago, no. Después se borran sus PDF y fotos. Contactos y chats cuentan desde la última respuesta o mensaje. Cuentas, encuestas y obras no se borran.
 
-## 9. Anexo · Diagrama entidad-relación
+## 9. Cambio del 18/12: persona de contacto
+
+Marcos decidió incorporar la persona de contacto que figura en el mockup de Mis datos. Solo el propio cliente puede consultarla y cambiarla desde su cuenta. Es opcional, admite hasta 100 caracteres y queda a `NULL` cuando se vacía. El panel de administración no muestra este dato.
+
+En una v2 sin esa columna, importa `modelo/actualizar_18-12.sql` siguiendo las precauciones del apartado 1. Añade `persona_contacto` después de `nombre` y deja el valor a `NULL` en las cuentas existentes. Es independiente de la actualización de devoluciones. El control `ck_ya_existe_persona_contacto` bloquea una segunda importación antes del cambio de estructura.
+
+## 10. Anexo · Diagrama entidad-relación
 
 Cada flecha parte de una clave externa y llega a la clave referenciada. La tabla técnica de sesiones queda fuera del modelo.
 
@@ -122,6 +130,7 @@ erDiagram
     }
     cliente {
         int id PK
+        varchar persona_contacto
     }
     servicio {
         int id PK

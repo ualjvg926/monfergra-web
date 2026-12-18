@@ -57,9 +57,15 @@ El controlador de `controlador/` (Node.js y Express) usa la **base v2** de `mode
 - Solo para desarrollo, importa desde `controlador/bd/`, en orden, `usuario_local.sql`, `semilla_local.sql` y `semilla_solicitudes_local.sql`. Crea el administrador con `npm run crear-admin`. Después importa `semilla_chat_local.sql`, que usa al administrador número 1. Los datos son ficticios y los importes de 50 € son de prueba.
 - Para indicar el correo que se verá en la cabecera del administrador, usa `npm run crear-admin -- --correo DIRECCIÓN`. Sustituye DIRECCIÓN por el correo real. Si omites la opción al cambiar la contraseña, se conserva el correo anterior. También puedes combinarla con `--sql`.
 
-**Si ya tienes una v2 del 15/12**
+**Si ya tienes una v2**
 
-Para la web y haz una copia de seguridad. Selecciona la base local o la del panel e importa el bloque completo de `modelo/actualizar_16-12.sql` una sola vez. Necesita permisos de instalación y tablas temporales. Si ya existe `devuelta_en`, el control `ck_ya_existe_devuelta_en` detiene la segunda importación. Comprueba el esquema antes de volver a arrancar. La instalación nueva ya incluye las devoluciones.
+El servidor indica al arrancar qué actualización falta. Para la web, haz una copia de seguridad y selecciona la base local o la del panel. Usa una cuenta con permisos para cambiar la estructura y crear tablas temporales. Importa cada bloque completo una sola vez, sin `--force`.
+
+- Para la v2 del 15/12, importa `modelo/actualizar_16-12.sql` y después `modelo/actualizar_18-12.sql`.
+- Si ya tienes las devoluciones y falta la persona de contacto, importa solo `modelo/actualizar_18-12.sql`.
+- Si solo faltan las devoluciones, importa solo `modelo/actualizar_16-12.sql`. Los dos scripts son independientes.
+
+Los controles `ck_ya_existe_devuelta_en` y `ck_ya_existe_persona_contacto` detienen una segunda importación antes de alterar la tabla correspondiente. Comprueba el esquema antes de volver a arrancar. Las instalaciones nuevas incluyen ambos cambios.
 
 **Si ya tienes una base v1**
 
@@ -67,7 +73,7 @@ La base local de Marcos se migró el 18/12 con estos pasos, sin errores. Primero
 
 1. Para la web. **Haz una copia de seguridad externa** con `mysqldump` o «Exportar» de phpMyAdmin. Comprueba que se puede restaurar. Conserva también los archivos de `controlador/subidas/`.
 2. Comprueba que existe `sesion`. Si falta en local, importa `modelo/sesiones.sql`. Aplica las actualizaciones que falten, primero `modelo/actualizar_09-12.sql` y después `modelo/actualizar_14-12.sql`. Revisa los pagos dudosos y los documentos repetidos. Si hay errores, detente. Si faltan las zonas horarias, el segundo script usa `+01:00` en invierno. En verano cambia ese valor por `+02:00`.
-3. En una conexión nueva, selecciona la base e migra directamente con `modelo/migrar_a_v2.sql` una sola vez. Ya contiene las dos columnas de devolución. Omite `actualizar_16-12.sql` en este caso. Usa una cuenta de instalación con permisos para cambiar la estructura y crear tablas temporales. Detente al primer error, sin `--force`. Se cierran todas las sesiones y se pierden los carritos abiertos.
+3. En una conexión nueva, selecciona la base e migra directamente con `modelo/migrar_a_v2.sql` una sola vez. La migración ya incluye las devoluciones y la persona de contacto. Omite `actualizar_16-12.sql` y `actualizar_18-12.sql` en este caso. Usa una cuenta de instalación con permisos para cambiar la estructura y crear tablas temporales. Detente al primer error, sin `--force`. Se cierran todas las sesiones y se pierden los carritos abiertos.
 4. Comprueba los pedidos, cobros, documentos y «Mi área». La migración conserva 18 tablas `v1_*`. Bórralas a mano solo cuando todo esté comprobado, siguiendo el orden indicado al final del script. Conserva la copia externa.
 
 **Arranque y pruebas**
@@ -75,7 +81,7 @@ La base local de Marcos se migró el 18/12 con estos pasos, sin errores. Primero
 - Arranca con `npm run dev` en `controlador/`. El servidor sirve la API y `vista/` en `http://localhost:3000`. Si no se indica `PUERTO`, usa `PORT` cuando esté disponible. Si falta la migración, en desarrollo avisa y en producción no arranca.
 - Pasarela de pago: `PASARELA=simulada` en `.env` (solo desarrollo). Con `NODE_ENV=production`, `POST /api/pagos` responde 501 mientras no haya una pasarela real, diga lo que diga el `.env`. Excepción: con `PASARELA_DEMO=si` el pago sigue siendo simulado también en producción (no se cobra nada, el justificante lo indica y el servidor avisa al arrancar). Sirve para enseñar la demostración en el hosting; se quita cuando haya pasarela real.
 - Correo y facturas: variables `CORREO_*`, `SMTP_*` y `EMPRESA_*` del `.env` (ver `.env.ejemplo`). Con `CORREO_MODO=archivo` los correos se guardan como `.eml` en `correos/` dentro de `CARPETA_SUBIDAS` (por defecto, `controlador/subidas/correos/`), para ver cómo quedan sin servidor de correo. El envío por SMTP no usa librerías nuevas: admite el puerto 587 (STARTTLS) y el 465 (TLS directo), comprueba siempre el certificado y no manda la contraseña sin cifrar. Para probar el envío de verdad: `npm run probar-correo -- tucorreo@ejemplo.es` manda un correo con dos PDF de ejemplo usando esa misma configuración y, si falla, dice en español qué revisar (nunca escribe la contraseña). En producción, el servidor avisa al arrancar si el correo no está en modo `smtp`.
-- **Pruebas automáticas:** con MySQL arrancado, `npm test` en `controlador/` (comprobaciones sobre bases temporales, con el servidor funcionando con un usuario de la base que solo puede `SELECT`, `INSERT`, `UPDATE` y `DELETE`; no tocan `monfergra`). Conviene pasarlas antes de subir cambios del controlador o del modelo. Detalles en `controlador/pruebas/README.md`. En la Tarea 11B se completaron 647 comprobaciones con 0 fallos y se cazaron 108 de 108 mutaciones.
+- **Pruebas automáticas:** con MySQL arrancado, `npm test` en `controlador/` (comprobaciones sobre bases temporales, con el servidor funcionando con un usuario de la base que solo puede `SELECT`, `INSERT`, `UPDATE` y `DELETE`; no tocan `monfergra`). Conviene pasarlas antes de subir cambios del controlador o del modelo. Detalles en `controlador/pruebas/README.md`. El 18/12, tras la Tarea 18, se completaron 706 comprobaciones con 0 fallos y se cazaron 119 de 119 mutaciones.
 
 **Conservación de datos**
 
@@ -125,9 +131,9 @@ Con el esquema al día, al arrancar y cada hora se aplican los plazos del 16/12.
 | `GET/POST /api/chat/mensajes` | Público | Chat interno (por sesión; si es cliente, una sola conversación en su cuenta) |
 | `POST /api/auth/registro`, `POST /api/auth/login` | Público | Alta y acceso de clientes (`nombre`, `correo`, `telefono?`, `contrasena`, `privacidad`; el acceso solo `correo` y `contrasena`) |
 | `POST /api/auth/admin/login`, `POST /api/auth/logout`, `GET /api/auth/yo` | Todos | Sesión y rol: `yo` devuelve `{ id, nombre, rol }` con `rol` `cliente` o `administrador`, y 401 si no hay sesión |
-| `GET/PUT /api/mi/datos`, `PUT /api/mi/contrasena` | Cliente | Sus datos (`nombre`, `telefono`, `nif`, `direccion`) y cambio de contraseña (`actual`, `nueva`) |
-| `GET /api/mi/pedidos`, `GET /api/mi/solicitudes?estado=&limite=&offset=` | Cliente | Sus pedidos y solicitudes. En la lista de pedidos, cada solicitud lleva `cobrada` y el `total` de un pedido pagado conserva lo cobrado |
-| `GET /api/mi/documentos`, `GET /api/mi/documentos/:id/pdf` | Cliente | Sus facturas y citas, y el PDF de cada una (`url` en cada fila) |
+| `GET/PUT /api/mi/datos`, `PUT /api/mi/contrasena` | Cliente | Sus datos (`nombre`, `persona_contacto`, `telefono`, `nif`, `direccion`) y cambio de contraseña (`actual`, `nueva`) |
+| `GET /api/mi/pedidos`, `GET /api/mi/solicitudes?estado=&servicio=&desde=&hasta=&limite=&offset=` | Cliente | Sus pedidos y solicitudes. `servicio` es el id. `desde` y `hasta` filtran por fecha de solicitud (AAAA-MM-DD, ambos días incluidos). `total` cuenta las coincidencias antes de paginar. Un filtro inválido devuelve 400 con `campos`. En la lista de pedidos, cada solicitud lleva `cobrada` y el `total` de un pedido pagado conserva lo cobrado |
+| `GET /api/mi/documentos`, `GET /api/mi/documentos/:id/pdf` | Cliente | Justificantes de pago y confirmaciones de cita con `url` del PDF y `servicios` (nombres en orden alfabético, sin repetir). En el justificante solo cuentan las solicitudes cobradas y en la cita, su solicitud. |
 | `GET /api/admin/solicitudes?estado=&q=`, `PATCH /api/admin/solicitudes/:id/confirmar` | Admin | Pendientes, buscador y confirmación de cita. Cada fila trae `pedido_id`, `pedido_estado` (`pagado` o `pendiente_pago`: confirmar una sin pagar responde 409) y `fotos: [{ orden, url }]`; el nombre, correo y teléfono son los de esa solicitud |
 | `PATCH /api/admin/solicitudes/:id/devolver` | Admin | Anota la devolución externa de una solicitud rechazada y cobrada. Devuelve 200 con la solicitud, 404 si falta y 409 si no procede o ya se anotó. El panel recibe `devuelta_en` y `devuelta_por`. «Mi área» solo recibe la fecha. No mueve dinero, cambia el justificante ni envía correo. |
 | `PATCH /api/admin/solicitudes/:id/rechazar`, `PATCH /api/admin/solicitudes/:id/completar` | Admin | Rechazar una pendiente, aunque su pedido no esté pagado (avisa al cliente; no devuelve el dinero ni modifica el justificante de un pedido pagado), y completar una confirmada. Con el pedido cancelado, 409 |
@@ -152,7 +158,7 @@ Con el esquema al día, al arrancar y cada hora se aplican los plazos del 16/12.
 - **Acciones del panel.** Permite rechazar y completar solicitudes, abrir o descargar los PDF de la cita y del pago y anotar una devolución ya realizada fuera de la web si la solicitud está rechazada, cobrada y sin devolución previa.
 - **Históricos.** «Ventas del mes» usa `suma` de todos los pagos aceptados del filtro. El servidor filtra los presupuestos por servicio antes de paginar.
 - **Contacto de cada solicitud:** nombre, correo y teléfono son los de ese formulario, no los de facturación; el panel ya los muestra así.
-- **Cliente.** `vista/cliente.html` y `vista/cliente.js` permiten crear una cuenta e iniciar sesión. En «Mi área» se consultan los pedidos con sus totales, las solicitudes con sus fechas y devoluciones y los documentos PDF. La sesión de cliente devuelve `rol: "cliente"` en `GET /api/auth/yo`.
+- **Cliente.** `vista/cliente.html` y `vista/cliente.js` permiten crear una cuenta e iniciar sesión. «Mi área» reúne presupuestos en curso e histórico paginado, citas, devoluciones, documentos PDF, incidencias por chat interno y edición del perfil (también la persona de contacto) y la contraseña. Desde Mi área se puede pagar un pedido pendiente con `index.html?pagar=<id>#pago`, también en otra pestaña u otro navegador con la sesión iniciada. El servidor solo entrega el pedido si se creó en esa misma sesión o es del cliente que ha entrado. Si no, la web avisa de que no lo encuentra. El correo de acceso se muestra en solo lectura. La sesión de cliente devuelve `rol: "cliente"` en `GET /api/auth/yo`.
 - **Política de contenido:** el servidor envía `default-src 'self'` (con `img-src 'self' data:`). La vista de hoy funciona sin errores, pero no admite scripts en línea (`<script>…</script>`), atributos `style="…"` ni imágenes, tipos de letra o scripts de otros dominios. Si hace falta alguno, hay que avisar para ajustar la política.
 - **Idiomas.** `vista/idioma.js` se carga el primero en `index.html`, `cliente.html` y `privacidad.html`. Traduce los textos de la página y los mensajes del servidor. Las páginas, rutas y datos que se envían no cambian. En `localhost`, si falta una traducción, la consola avisa una vez con «[idioma] Sin traducción» y se ve el texto en español.
 - **Servicios.** En el panel, Contenidos → Servicios cambia el importe de reserva. Los errores salen junto al campo y, al guardar o cancelar, el foco vuelve al botón de la fila.
@@ -166,7 +172,7 @@ Con el esquema al día, al arrancar y cada hora se aplican los plazos del 16/12.
 
 **Para Jose**
 - Todo el SQL está en `controlador/modelos/`; basta sustituir el cuerpo de las funciones manteniendo lo que reciben y devuelven (está documentado al inicio de cada archivo).
-- **Modelo v2 (16/12).** `monfergra.sql` define el esquema. `monfergra.mwb` reproduce sus tablas y relaciones. Los `CHECK` figuran en los comentarios de cada tabla. Falta abrir el modelo en Workbench.
+- **Modelo v2 (18/12).** `monfergra.sql` define el esquema. `monfergra.mwb` reproduce sus tablas y relaciones. Los `CHECK` figuran en los comentarios de cada tabla. Falta abrir el modelo en Workbench.
 - `cliente` guarda el perfil. `pedido.cliente_id` puede quedar vacío si no hay cuenta. Cada solicitud guarda su contacto y separa confirmación, rechazo, finalización y cobro.
 - `documento` guarda el número y la ruta del PDF. `contador_documento` separa las series por tipo y año.
 - Por decidir entre todos: adjuntos en `mensaje_chat`, teléfono en `conversacion` y técnico en la cita.
@@ -175,6 +181,7 @@ Con el esquema al día, al arrancar y cada hora se aplican los plazos del 16/12.
 - Nueva tabla `sesion` en `modelo/sesiones.sql`, aparte del diseño de Workbench: es técnica y la usa solo el servidor.
 
 **Pendiente**
+- **Pregunta para Juan.** Número de WhatsApp de incidencias y teléfono de urgencias, si los quiere en Mi área (hoy las incidencias van por el chat interno).
 - **Vista (Juan).** Completar los textos legales y comprobar el botón de devoluciones en móvil, con teclado y con lector de pantalla. Revisar con el cliente la versión en inglés y decidir si la política en inglés dice que, ante diferencias, vale la española.
 - **Accesibilidad (Javi y Juan).** El [informe de accesibilidad](informes/accesibilidad-final.md) recoge las pruebas de teclado y Lighthouse. El indicador de pasos ya usa `#595959`. Quedan WAVE o TAW sobre la web publicada y la comprobación con lector de pantalla.
 - **Pruebas (Javi).** Repetir con XAMPP el recorrido de [Pruebas para el equipo](informes/entrega-frontend-fase1.md). Comprobar el justificante, los PDF adjuntos de los correos en modo archivo, el rechazo, la finalización y la anotación de devoluciones desde el panel. Revisar también el acceso de clientes, los límites de pedidos y pagos, las fotos y los envíos desde otra web. Anotar los resultados.

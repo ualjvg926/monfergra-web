@@ -793,7 +793,21 @@ async function cuentasDeCliente() {
 
   // Datos y contraseña
   [e, r] = await c2.pedir('GET', '/mi/datos');
-  ok('Mi área: sus datos, sin identificadores', e === 200 && igual(Object.keys(r.data).sort(), ['correo', 'direccion', 'fecha_alta', 'nif', 'nombre', 'telefono']) && r.data.correo === 'ana@ejemplo.es', r);
+  ok('Mi área: sus datos, sin identificadores', e === 200 && igual(Object.keys(r.data).sort(), ['correo', 'direccion', 'fecha_alta', 'nif', 'nombre', 'persona_contacto', 'telefono'])
+    && r.data.correo === 'ana@ejemplo.es' && r.data.persona_contacto === null, r);
+  const guardarContacto = persona_contacto => c2.pedir('PUT', '/mi/datos', { nombre: 'Ana López', persona_contacto });
+  for (const [valor, aviso] of [['a'.repeat(101), 'Máximo 100 caracteres.'], [{}, 'Escribe el nombre de la persona de contacto.']]) {
+    const [codigo, respuesta] = await guardarContacto(valor);
+    ok('persona de contacto inválida: ' + aviso, codigo === 400 && respuesta.campos?.persona_contacto === aviso, respuesta);
+  }
+  [e, r] = await guardarContacto('a'.repeat(100));
+  ok('se aceptan 100 caracteres de contacto', e === 200 && r.data.persona_contacto === 'a'.repeat(100), r);
+  [e, r] = await guardarContacto('  Ana López  ');
+  ok('el PUT y la lectura posterior dan el contacto sin espacios exteriores', e === 200 && r.data.persona_contacto === 'Ana López'
+    && (await c2.pedir('GET', '/mi/datos'))[1].data.persona_contacto === 'Ana López', r);
+  [e, r] = await guardarContacto('');
+  ok('vaciar el contacto lo deja a NULL', e === 200 && r.data.persona_contacto === null
+    && (await c2.pedir('GET', '/mi/datos'))[1].data.persona_contacto === null, r);
   [e, r] = await c2.pedir('PUT', '/mi/datos', { nombre: '', telefono: 'abc', nif: '1', direccion: 'x'.repeat(300) });
   ok('guardar datos inválidos: un mensaje por campo', e === 400 && igual(Object.keys(r.campos).sort(), ['direccion', 'nif', 'nombre', 'telefono']), r);
   [e, r] = await c2.pedir('PUT', '/mi/datos', { nombre: 'Ana López Gil', telefono: '', nif: 'B87654321', direccion: 'C/ Sol 9' });
@@ -824,6 +838,7 @@ async function cuentasDeCliente() {
   [e, r] = await ana.pedir('GET', '/mi/documentos');
   ok('tras pagar: su factura en Mi área, con su URL', e === 200 && r.data.length === 1 && r.data[0].tipo === 'factura' && r.data[0].pedido_id === pedidoAna.pedido_id
     && r.data[0].url === `/api/mi/documentos/${r.data[0].id}/pdf` && !('ruta_pdf' in r.data[0]), r);
+  ok('el justificante incluye los dos servicios en orden', igual(r.data[0].servicios, ['Piscinas', 'Socorrismo']), r);
   const [ed, pdf] = await ana.pedir('GET', r.data[0].url, undefined, { rutaCompleta: true });
   ok('la descarga es un PDF con sus datos', ed === 200 && textoDelPdf(pdf).includes('Ana López S.L.') && textoDelPdf(pdf).includes(r.data[0].numero));
   const [, solicitudes] = await ana.pedir('GET', '/mi/solicitudes');
@@ -831,6 +846,28 @@ async function cuentasDeCliente() {
     && solicitudes.data.items.every((s) => !('confirmada_por' in s) && !('fotos' in s) && s.total_fotos === 0 && s.visitante_correo === 'ana@ejemplo.es'), solicitudes);
   ok('con filtros y paginación', (await ana.pedir('GET', '/mi/solicitudes?limite=1&offset=1'))[1].data.items.length === 1
     && (await ana.pedir('GET', '/mi/solicitudes?estado=confirmada'))[1].data.total === 0 && await ana.estado('GET', '/mi/solicitudes?estado=otro') === 400);
+  const dia = enDias(-1);
+  await filas(`UPDATE solicitud SET fecha_solicitud = CASE WHEN servicio_id = 2 THEN ? ELSE ? END WHERE pedido_id = ?`,
+    [dia + ' 00:00:00', dia + ' 23:59:59', pedidoAna.pedido_id]);
+  const filtrar = async (cliente, filtros) => (await cliente.pedir('GET', '/mi/solicitudes?' + filtros))[1].data;
+  const rango = 'desde=' + dia + '&hasta=' + dia;
+  const extremos = await filtrar(ana, rango);
+  ok('incluye ambos extremos del día, ordenados del último al primero', extremos.total === 2 &&
+    igual(extremos.items.map(s => s.servicio_id), [3, 2]), extremos);
+  ok('excluye las fechas fuera del intervalo', (await filtrar(ana, 'desde=' + enDias(0))).total === 0 &&
+    (await filtrar(ana, 'hasta=' + enDias(-2))).total === 0);
+  const pagina = await filtrar(ana, rango + '&estado=pendiente&limite=1&offset=1');
+  ok('el total filtrado no se recorta al paginar', pagina.total === 2 && pagina.items.length === 1 && pagina.items[0].servicio_id === 2, pagina);
+  const piscina = await filtrar(ana, rango + '&servicio=2&estado=pendiente&limite=1');
+  ok('servicio, fechas y estado juntos', piscina.total === 1 && piscina.items[0].servicio_id === 2 &&
+    (await filtrar(ana, rango + '&servicio=2&estado=confirmada')).total === 0, piscina);
+  ok('un servicio inexistente devuelve cero', (await filtrar(ana, 'servicio=999999')).total === 0);
+  ok('Beto no ve el socorrismo de Ana al filtrar', (await filtrar(otroNavegador, rango + '&servicio=3')).total === 0);
+  for (const [filtro, campo] of [['servicio=abc', 'servicio'], ['desde=2026-02-30', 'desde'],
+    ['hasta=2026-13-01', 'hasta'], ['desde=2026-12-02&hasta=2026-12-01', 'hasta']]) {
+    const [codigo, respuesta] = await ana.pedir('GET', '/mi/solicitudes?' + filtro);
+    ok('filtro no válido: ' + filtro, codigo === 400 && Boolean(respuesta.campos?.[campo]), respuesta);
+  }
   const [, pedidosAna] = await ana.pedir('GET', '/mi/pedidos');
   ok('Mi área: sus pedidos con el total', pedidosAna.data.length === 1 && pedidosAna.data[0].estado === 'pagado' && pedidosAna.data[0].total === pedidoAna.total);
   const sid = (await pendientes(adm)).find((f) => f.pedido_id === pedidoAna.pedido_id && f.tipo_solicitud === 'presupuesto').id;
@@ -838,6 +875,8 @@ async function cuentasDeCliente() {
   const [, despues] = await ana.pedir('GET', '/mi/documentos');
   ok('al confirmarse la cita aparece su documento', despues.data.length === 2 && despues.data.some((d) => d.tipo === 'presupuesto' && d.solicitud_id === sid), despues);
   const cita = despues.data.find((d) => d.tipo === 'presupuesto');
+  ok('la cita solo trae su servicio y ningún documento revela la ruta', igual(cita.servicios, ['Piscinas']) &&
+    despues.data.every(d => !('ruta_pdf' in d)), despues);
   ok('y se descarga', (await ana.pedir('GET', cita.url, undefined, { rutaCompleta: true }))[0] === 200);
 
   // Otro cliente no ve nada de Ana
@@ -852,6 +891,14 @@ async function cuentasDeCliente() {
     await otro.pedir('POST', '/auth/login', { correo: 'ana@ejemplo.es', contrasena: 'otra-clave-2' });
     return await otro.estado('GET', `/pedidos/${pedidoAna.pedido_id}/factura`) === 200 && (await otro.pedir('GET', '/pedidos'))[1].data.length === 1;
   })());
+
+  // Dos reservas del mismo servicio y una de otro que se rechaza antes del cobro.
+  const parcial = await pedidoDe(ana, [lineaAna, { ...lineaAna, localidad: 'Aguadulce' }, SOCORRO]);
+  const sinCobrar = (await pendientes(adm)).find(s => s.pedido_id === parcial.pedido_id && s.servicio_id === 3);
+  ok('se rechaza socorrismo antes de pagar', await adm.estado('PATCH', `/admin/solicitudes/${sinCobrar.id}/rechazar`) === 200);
+  await pagar(ana, parcial.pedido_id);
+  const justificante = (await ana.pedir('GET', '/mi/documentos'))[1].data.find(d => d.pedido_id === parcial.pedido_id);
+  ok('el justificante no repite Piscinas ni incluye lo no cobrado', igual(justificante?.servicios, ['Piscinas']), justificante);
 
   // Chat y contacto con cuenta
   [e, r] = await ana.pedir('POST', '/chat/mensajes', { contenido: 'Hola, soy clienta' });
@@ -1016,11 +1063,13 @@ async function probarMigracion(intenta) {
     ok('v1 en desarrollo arranca y pide solo la migración', x.arranco && x.texto.includes('Importa modelo/migrar_a_v2.sql')
       && x.texto.includes('tabla visitante') && !x.texto.includes('actualizar_'), x.texto);
     x = await intenta({ NODE_ENV: 'production', SESION_SECRETO: SECRETO_LARGO }, false, bd);
-    ok('v1 en producción no arranca', !x.arranco && x.codigo === 1 && x.texto.includes('migrar_a_v2.sql'), x.texto);
+    ok('v1 en producción no arranca y pide solo la migración', !x.arranco && x.codigo === 1
+      && x.texto.includes('Importa modelo/migrar_a_v2.sql.') && !x.texto.includes('actualizar_'), x.texto);
     await sql('ALTER TABLE pedido DROP COLUMN fecha_acepta_condiciones');
     x = await intenta({}, false, bd);
     ok('si falta una columna del 14/12 pide los tres scripts en orden', x.arranco && x.texto.includes('pedido.fecha_acepta_condiciones')
-      && /actualizar_09-12\.sql.*actualizar_14-12\.sql.*migrar_a_v2\.sql/.test(x.texto), x.texto);
+      && /actualizar_09-12\.sql.*actualizar_14-12\.sql.*migrar_a_v2\.sql/.test(x.texto)
+      && !x.texto.includes('actualizar_18-12.sql'), x.texto);
     x = await intenta({ NODE_ENV: 'production', SESION_SECRETO: SECRETO_LARGO }, false, bd);
     ok('sin la columna del 14/12 tampoco arranca en producción', !x.arranco && x.codigo === 1
       && x.texto.includes('actualizar_14-12.sql') && x.texto.includes('migrar_a_v2.sql'), x.texto);
@@ -1034,6 +1083,8 @@ async function probarMigracion(intenta) {
     await sql(migrar);
     ok('se importa sobre otra base y deja copia de los pedidos', (await sql('SELECT DATABASE() AS bd'))[0].bd === bd
       && (await sql('SELECT * FROM v1_pedido')).length === 2);
+    const migrados = await sql('SELECT persona_contacto FROM cliente');
+    ok('la migración deja la persona de contacto a NULL', migrados.length > 0 && migrados.every(c => c.persona_contacto === null));
     ok('la visita conserva la hora', (await sql('SELECT fecha_hora_visita AS fecha FROM solicitud_presupuesto WHERE solicitud_id=1'))[0].fecha === '2027-07-15 10:30:00');
     ok('conserva el correo del administrador', (await sql('SELECT correo FROM administrador'))[0].correo === 'admin@ejemplo.es');
     ok('si no había factura propia se aprovecha la ficha', igual((await sql(

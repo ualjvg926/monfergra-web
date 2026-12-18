@@ -183,7 +183,7 @@ exports.adminCita = async (req, res) => {
 // ---------- Mi área (cliente) ----------
 const publico = (d) => ({
   id: d.id, tipo: d.tipo, numero: d.numero, fecha_emision: d.fecha_emision,
-  pedido_id: d.pedido_id, solicitud_id: d.solicitud_id, url: `/api/mi/documentos/${d.id}/pdf`
+  pedido_id: d.pedido_id, solicitud_id: d.solicitud_id, servicios: d.servicios, url: `/api/mi/documentos/${d.id}/pdf`
 });
 
 // GET /api/mi/documentos

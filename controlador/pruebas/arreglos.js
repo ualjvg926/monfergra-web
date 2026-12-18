@@ -1203,6 +1203,12 @@ async function conservacion() {
   ok('la segunda pasada no borra ni anota nada', igual(tras,await cuenta()) && igual(await resumen(),espera));
 }
 
+async function quitarDevoluciones(sql) {
+  await sql('ALTER TABLE solicitud DROP FOREIGN KEY fk_solicitud_devuelta_por');
+  await sql('ALTER TABLE solicitud DROP CONSTRAINT ck_solicitud_devolucion');
+  await sql('ALTER TABLE solicitud DROP KEY idx_solicitud_devuelta_por, DROP COLUMN devuelta_por, DROP COLUMN devuelta_en');
+}
+
 async function actualizarDevoluciones() {
   seccion('Actualización de una v2 anterior al 16/12');
   await parar();
@@ -1213,13 +1219,11 @@ async function actualizarDevoluciones() {
   const estructura = async () => (await sql('SHOW CREATE TABLE solicitud'))[0]['Create Table'];
   const datos = () => sql('SELECT * FROM solicitud ORDER BY id');
   try {
-    await sql('ALTER TABLE solicitud DROP FOREIGN KEY fk_solicitud_devuelta_por');
-    await sql('ALTER TABLE solicitud DROP CONSTRAINT ck_solicitud_devolucion');
-    await sql('ALTER TABLE solicitud DROP KEY idx_solicitud_devuelta_por, DROP COLUMN devuelta_por, DROP COLUMN devuelta_en');
+    await quitarDevoluciones(sql);
     const previas = await datos();
     const s = await arrancar();
-    ok('v2 anterior pide la actualización del 16/12 sin repetir la migración', s.texto.includes('actualizar_16-12.sql')
-      && !s.texto.includes('migrar_a_v2.sql'), s.texto);
+    ok('v2 anterior pide la actualización del 16/12 sin repetir la migración', s.texto.includes('Importa modelo/actualizar_16-12.sql.')
+      && !s.texto.includes('actualizar_18-12.sql') && !s.texto.includes('migrar_a_v2.sql'), s.texto);
     await parar();
     await sql(script);
     const ddl = await estructura(), despues = await datos();
@@ -1238,6 +1242,53 @@ async function actualizarDevoluciones() {
   } finally { await con.end(); }
 }
 
+async function actualizarContacto() {
+  seccion('Actualización de la persona de contacto en una v2 anterior al 18/12');
+  await parar();
+  const script = nombre => a.guion(path.join(a.RAIZ, 'modelo', nombre), BD);
+  const contacto = script('actualizar_18-12.sql');
+  const con = await a.conectar({ database: BD, multipleStatements: true, dateStrings: true });
+  const sql = async q => (await con.query(q))[0];
+  const datos = () => sql('SELECT * FROM cliente ORDER BY id');
+  const estructura = async () => (await sql('SHOW CREATE TABLE cliente'))[0]['Create Table'];
+  try {
+    await sql('ALTER TABLE cliente DROP COLUMN persona_contacto');
+    const previas = await datos();
+    ok('hay cuentas con datos para comprobar la actualización', previas.some(c => c.nombre && c.correo));
+    const s = await arrancar();
+    ok('si solo falta el contacto pide el 18/12', s.texto.includes('Importa modelo/actualizar_18-12.sql.')
+      && !s.texto.includes('actualizar_16-12.sql') && !s.texto.includes('migrar_a_v2.sql'), s.texto);
+    await parar();
+    const p = new a.Servidor(BD, { NODE_ENV: 'production', SESION_SECRETO: SECRETO_LARGO, PROXY: '1' });
+    servidores.push(p);
+    ok('en producción no arranca sin persona de contacto', !await p.esperar() && p.p.exitCode === 1
+      && p.texto.includes('cliente.persona_contacto') && p.texto.includes('Importa modelo/actualizar_18-12.sql.'), p.texto);
+    await parar();
+
+    await quitarDevoluciones(sql);
+    const ambas = await arrancar();
+    ok('sin las dos actualizaciones pide ambas en orden', ambas.texto.includes('Importa modelo/actualizar_16-12.sql y después modelo/actualizar_18-12.sql.')
+      && !ambas.texto.includes('migrar_a_v2.sql'), ambas.texto);
+    await parar();
+    await sql(script('actualizar_16-12.sql'));
+    await sql(contacto);
+    const columnas = await sql('SHOW COLUMNS FROM cliente');
+    const campo = columnas[columnas.findIndex(c => c.Field === 'nombre') + 1];
+    ok('persona_contacto tras nombre, varchar(100) opcional y NULL por defecto', campo?.Field === 'persona_contacto'
+      && campo.Type === 'varchar(100)' && campo.Null === 'YES' && campo.Default === null, campo);
+    const ddl = await estructura(), despues = await datos();
+    ok('todas las cuentas conservan sus datos y tienen el contacto a NULL',
+      igual(despues, previas.map(c => ({ ...c, persona_contacto: null }))));
+    let error;
+    try { await sql(contacto); } catch (e) { error = e; }
+    ok('segunda importación bloqueada antes del ALTER sin modificar cuentas ni estructura', error?.errno === 4025
+      && error.message.includes('ck_ya_existe_persona_contacto') && await estructura() === ddl
+      && igual(await datos(), despues), error?.message);
+    const actualizado = await arrancar();
+    ok('la v2 actualizada arranca sin avisos de esquema', !/actualizar_|migrar_a_v2|la base de datos no está al día/.test(actualizado.texto), actualizado.texto);
+  } finally { await con.end(); }
+}
+
 module.exports = async function bateriaDeArreglos() {
   const subidasDelRepositorio = path.join(a.CONTROLADOR, 'subidas');
   const antes = a.contenido(subidasDelRepositorio);
@@ -1249,7 +1300,7 @@ module.exports = async function bateriaDeArreglos() {
       pedidosYPagos, subidaDeFotos, privacidadYCondiciones, valoraciones, fechasDeCitas, serviciosAdmin, ofertasEImportes, chatAlEntrar,
       variasPeticionesALaVez, pedidosSinPagar, fotosSinMetadatos, peticionesDeOtrasWebs, facturaConDosProcesos,
       administradorAntiguo, buscadores, registrosSinDatos, zonaHoraria, piezasSueltas,
-      devoluciones, numeroAnulado, conservacion, actualizarDevoluciones];
+      devoluciones, numeroAnulado, conservacion, actualizarDevoluciones, actualizarContacto];
     const pedidas = (process.env.PRUEBAS_PARTES || '').split(',').filter(Boolean);
     const desconocidas = pedidas.filter((n) => !todas.some((p) => p.name === n));
     if (desconocidas.length) ok(`PRUEBAS_PARTES solo nombra partes que existen`, false, desconocidas);

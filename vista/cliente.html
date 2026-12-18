@@ -6,16 +6,29 @@
   <title>Mi área · MONFERGRA</title>
   <link rel="stylesheet" href="estilo.css">
   <script defer src="idioma.js"></script>
-<script defer src="formatos.js"></script>
+  <script defer src="formatos.js"></script>
   <script defer src="cliente.js"></script>
 </head>
 <body>
-  <header><a class="marca" href="index.html">MONFERGRA</a><a href="index.html">Vista de visitante</a>
-<div class="idiomas" role="group" aria-label="Idioma" hidden>
-  <button type="button" lang="es" aria-pressed="true">Español</button>
-  <button type="button" lang="en" aria-pressed="false">English</button>
-</div></header>
-  <main>
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <header>
+    <a class="marca" id="marca-web" href="index.html">MONFERGRA</a>
+    <a class="marca" id="marca-area" href="#inicio" hidden>MONFERGRA · Mi área</a>
+    <nav id="menu-area" aria-label="Mi área" hidden>
+      <a href="#presupuestos">Presupuestos</a>
+      <a href="#incidencias">Incidencias</a>
+      <a href="#documentos">Documentos</a>
+      <a href="#datos">Mis datos</a>
+    </nav>
+    <a id="vista-visitante" href="index.html">Vista de visitante</a>
+    <a id="volver-web" href="index.html" hidden>Volver a la web</a>
+    <button id="salir-cliente" type="button" hidden>Cerrar sesión</button>
+    <div class="idiomas" role="group" aria-label="Idioma" hidden>
+      <button type="button" lang="es" aria-pressed="true">Español</button>
+      <button type="button" lang="en" aria-pressed="false">English</button>
+    </div>
+  </header>
+  <main id="contenido">
     <h1 id="titulo-cliente" tabindex="-1">Mi área</h1>
     <p id="estado-cliente" role="status">Comprobando la sesión…</p>
     <button id="reintentar-cliente" type="button" hidden>Volver a conectar</button>
@@ -55,19 +68,181 @@
       </form>
     </div>
     <div id="panel-cliente" hidden>
-      <p id="cuenta-cliente"></p>
-      <button id="salir-cliente" type="button">Cerrar sesión</button>
-      <section>
-        <h2>Mis pedidos</h2>
-        <div id="pedidos-cliente"></div>
+      <section id="inicio" hidden>
+        <h1 tabindex="-1">Mi área</h1>
+        <p id="cuenta-cliente"></p>
+        <div class="fields opciones-area">
+          <article>
+            <h2>Ver presupuestos</h2>
+            <p>Consulta tus presupuestos vigentes y su estado. Desde aquí accedes también al histórico.</p>
+            <a class="action" href="#presupuestos">Ver presupuestos</a>
+          </article>
+          <article>
+            <h2>Incidencias</h2>
+            <p>Comunica una avería o incidencia y te atenderemos lo antes posible.</p>
+            <a class="action" href="#incidencias">Notificar incidencia</a>
+          </article>
+          <article>
+            <h2>Histórico de documentos</h2>
+            <p>Descarga facturas, certificados y otros documentos de tus obras y servicios.</p>
+            <a class="action" href="#documentos">Ver documentos</a>
+          </article>
+          <article>
+            <h2>Editar datos</h2>
+            <p>Actualiza tus datos de contacto y los de tu comunidad para que podamos atenderte mejor.</p>
+            <a class="action" href="#datos">Editar datos</a>
+          </article>
+        </div>
       </section>
-      <section>
-        <h2>Mis solicitudes</h2>
-        <div id="solicitudes-cliente"></div>
+      <section id="presupuestos" hidden>
+        <nav class="migas" aria-label="Migas de pan"><a href="#inicio">Mi área</a> › <span aria-current="page">Ver presupuestos</span></nav>
+        <h1 tabindex="-1">Presupuestos</h1>
+        <p>Presupuestos en curso y su estado. Para consultar los anteriores, accede al histórico.</p>
+        <div id="en-curso"></div>
+        <a class="action" href="#historico">Ver histórico de presupuestos</a>
       </section>
-      <section>
-        <h2>Mis documentos</h2>
+      <section id="historico" hidden>
+        <nav class="migas" aria-label="Migas de pan"><a href="#inicio">Mi área</a> › <a href="#presupuestos">Ver presupuestos</a> › <span aria-current="page">Histórico</span></nav>
+        <h1 tabindex="-1">Histórico de presupuestos</h1>
+        <p>Ordenado de más reciente a más antiguo.</p>
+        <form id="filtros-historial" novalidate>
+          <div class="filtros-area">
+          <div>
+            <label for="filtro-desde">Desde</label>
+            <input id="filtro-desde" name="desde" aria-describedby="error-filtro-desde" type="date">
+            <small class="error" id="error-filtro-desde"></small>
+          </div>
+          <div>
+            <label for="filtro-hasta">Hasta</label>
+            <input id="filtro-hasta" name="hasta" aria-describedby="error-filtro-hasta" type="date">
+            <small class="error" id="error-filtro-hasta"></small>
+          </div>
+          <div>
+            <label for="filtro-servicio">Servicio</label>
+            <select id="filtro-servicio" name="servicio" aria-describedby="error-filtro-servicio"><option value="">Todos</option></select>
+            <small class="error" id="error-filtro-servicio"></small>
+          </div>
+          <div>
+            <label for="filtro-estado">Estado</label>
+            <select id="filtro-estado" name="estado" aria-describedby="error-filtro-estado"><option value="">Todos</option><option value="pendiente">Pendiente</option><option value="confirmada">Aceptado</option><option value="completada">Completado</option><option value="rechazada">Rechazado</option></select>
+            <small class="error" id="error-filtro-estado"></small>
+          </div>
+          </div>
+          <button>Filtrar</button>
+          <button class="secundario" type="button" id="quitar-filtros">Quitar filtros</button>
+        </form>
+        <div id="resultados-historial"></div>
+        <div class="paginas-area">
+          <button class="secundario" id="anterior" disabled>‹ Anterior</button>
+          <span id="pagina" role="status"></span>
+          <button class="secundario" id="siguiente" disabled>Siguiente ›</button>
+        </div>
+        <a class="action secundario" href="#presupuestos">Volver a presupuestos</a>
+      </section>
+      <section id="incidencias" hidden>
+        <nav class="migas" aria-label="Migas de pan"><a href="#inicio">Mi área</a> › <span aria-current="page">Incidencias</span></nav>
+        <h1 tabindex="-1">Incidencias</h1>
+        <p>Cuéntanos la avería o incidencia por escrito. Te responderemos en esta misma conversación.</p>
+        <div class="incidencias-area">
+          <form id="chat-cliente" method="post" novalidate>
+            <div id="conversacion" tabindex="0" role="region" aria-label="Conversación"></div>
+            <button type="button" id="actualizar-chat" class="secundario">Ver respuestas nuevas</button>
+            <p role="status" id="estado-chat"></p>
+            <label for="incidencia">Describe la incidencia</label>
+            <textarea id="incidencia" name="contenido" rows="4" maxlength="1000" required aria-describedby="error-incidencia"></textarea>
+            <small class="error" id="error-incidencia"></small>
+            <button type="submit">Enviar</button>
+          </form>
+          <aside>
+            <h2>Cómo notificar una incidencia</h2>
+            <p>1 · Indica tu comunidad y la obra o servicio.</p>
+            <p>2 · Describe la avería con el máximo detalle.</p>
+            <p>3 · Te responderemos lo antes posible.</p>
+          </aside>
+        </div>
+      </section>
+      <section id="documentos" hidden>
+        <nav class="migas" aria-label="Migas de pan"><a href="#inicio">Mi área</a> › <span aria-current="page">Histórico de documentos</span></nav>
+        <h1 tabindex="-1">Histórico de documentos</h1>
+        <p>Facturas, certificados y otros documentos de tus obras y servicios.</p>
+        <div class="fields">
+          <div>
+            <label for="tipo-documento">Tipo de documento</label>
+            <select id="tipo-documento">
+              <option value="">Todos</option>
+              <option value="factura">Justificante de pago</option>
+              <option value="presupuesto">Confirmación de cita</option>
+            </select>
+          </div>
+          <div>
+            <label for="obra-documento">Obra o servicio</label>
+            <select id="obra-documento"><option value="">Todos</option></select>
+          </div>
+        </div>
+        <p role="status" id="total-documentos"></p>
         <div id="documentos-cliente"></div>
+      </section>
+      <section id="datos" hidden>
+        <nav class="migas" aria-label="Migas de pan"><a href="#inicio">Mi área</a> › <span aria-current="page">Editar datos</span></nav>
+        <h1 tabindex="-1">Editar datos</h1>
+        <p>Mantén actualizados tus datos de contacto para que podamos atenderte mejor.</p>
+        <form id="perfil" method="post" novalidate>
+          <div class="fields">
+          <div>
+            <label for="perfil-nombre">Nombre de la comunidad o cliente</label>
+            <input id="perfil-nombre" name="nombre" aria-describedby="error-perfil-nombre" autocomplete="name" maxlength="100" required>
+            <small class="error" id="error-perfil-nombre"></small>
+          </div>
+          <div>
+            <label for="perfil-contacto">Persona de contacto (opcional)</label>
+            <input id="perfil-contacto" name="persona_contacto" aria-describedby="error-perfil-contacto" autocomplete="name" maxlength="100">
+            <small class="error" id="error-perfil-contacto"></small>
+          </div>
+          <div>
+            <label for="perfil-nif">CIF / NIF (opcional)</label>
+            <input id="perfil-nif" name="nif" aria-describedby="error-perfil-nif" maxlength="15">
+            <small class="error" id="error-perfil-nif"></small>
+          </div>
+          <div>
+            <label for="perfil-telefono">Teléfono (opcional)</label>
+            <input id="perfil-telefono" name="telefono" aria-describedby="error-perfil-telefono" type="tel" autocomplete="tel" maxlength="20">
+            <small class="error" id="error-perfil-telefono"></small>
+          </div>
+          <div>
+            <label for="perfil-direccion">Dirección (opcional)</label>
+            <input id="perfil-direccion" name="direccion" aria-describedby="error-perfil-direccion" autocomplete="street-address" maxlength="255">
+            <small class="error" id="error-perfil-direccion"></small>
+          </div>
+          <div>
+            <label for="perfil-correo">Correo electrónico</label>
+            <input id="perfil-correo" type="email" name="correo" readonly aria-describedby="nota-correo">
+            <small id="nota-correo">Es tu usuario para entrar. Para cambiarlo, escríbenos desde <a href="#incidencias">Incidencias</a>.</small>
+          </div>
+          </div>
+          <button>Guardar cambios</button>
+          <button type="button" id="cancelar-perfil" class="secundario">Cancelar</button>
+          <p role="status" id="estado-perfil"></p>
+        </form>
+        <form id="cambio-clave" method="post" novalidate>
+          <h2>Cambiar contraseña</h2>
+          <div>
+            <label for="clave-actual">Contraseña actual</label>
+            <input id="clave-actual" name="actual" aria-describedby="error-clave-actual" type="password" autocomplete="current-password" required>
+            <small class="error" id="error-clave-actual"></small>
+          </div>
+          <div>
+            <label for="clave-nueva">Contraseña nueva</label>
+            <input id="clave-nueva" name="nueva" aria-describedby="error-clave-nueva" type="password" autocomplete="new-password" required>
+            <small class="error" id="error-clave-nueva"></small>
+          </div>
+          <div>
+            <label for="clave-repetir">Repetir contraseña nueva</label>
+            <input id="clave-repetir" name="repetir" aria-describedby="error-clave-repetir" type="password" autocomplete="new-password" required>
+            <small class="error" id="error-clave-repetir"></small>
+          </div>
+          <button>Cambiar contraseña</button>
+          <p role="status" id="estado-clave"></p>
+        </form>
       </section>
     </div>
   </main>

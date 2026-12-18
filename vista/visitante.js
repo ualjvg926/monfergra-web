@@ -428,6 +428,19 @@ seleccion('#reintentar-desglose').onclick = async () => {
   if (document.activeElement === document.body) seleccion('#pago h1').focus(); // el botón se oculta: el foco no se pierde
 };
 seleccion('#justificante').onclick = descargarJustificante;
+// Desde Mi área se puede retomar un pedido en otra pestaña. El servidor comprueba a quién pertenece.
+{
+  const parametros = new URLSearchParams(location.search);
+  const pagar = parametros.get('pagar');
+  if (pagar !== null && /^[1-9]\d{0,9}$/.test(pagar)) {
+    const id = Number(pagar);
+    if (leerPedido()?.id !== id) guardarPedido({ id });
+    history.replaceState(null, '', location.pathname + '#pago');
+  } else if (pagar !== null) {
+    parametros.delete('pagar');
+    history.replaceState(null, '', location.pathname + (parametros.size ? '?' + parametros : '') + location.hash);
+  }
+}
 window.addEventListener('hashchange', revisarPedido);
 revisarPedido();
 

@@ -302,3 +302,70 @@ Comprobado por Claude en el navegador integrado, con el servidor real y la misma
 **Pendiente.**
 - Juan y el cliente deben fijar los importes reales, que ya se pueden cambiar desde el panel.
 - Falta probar con lector de pantalla y en un móvil físico.
+
+## 18 de diciembre de 2026 — Mi área como en los mockups
+
+Por encargo de Marcos, Claude leyó los mockups de la página Cliente de Figma, preparó el encargo y revisa el resultado. ChatGPT implementó los cambios. Juan no realizó estos cambios.
+
+**Motivo.** Organizar la cuenta según los recorridos del diseño. El cliente puede consultar citas y presupuestos, buscar documentos, comunicar incidencias y mantener sus datos sin salir de Mi área.
+
+**Cambios en la vista.**
+
+- `cliente.html` y `cliente.js` incorporan la cabecera de cuenta, las cuatro tarjetas, las migas y la navegación por anclas. Los presupuestos incluyen visitas y socorrismo, con histórico de diez en diez. Las citas enlazan a su PDF y los justificantes se encuentran en Documentos.
+- Incidencias usa la conversación interna y la actualización manual. Mis datos permite editar el perfil y cambiar la contraseña. El correo sigue siendo el usuario de acceso y se muestra en solo lectura.
+- `estilo.css` adapta las tablas, las tarjetas, los estados y los formularios al móvil. `idioma.js` incluye los textos en inglés. La API incorpora filtros de servicio y fechas y los nombres de los servicios en los documentos.
+
+**Comprobaciones de ChatGPT.**
+
+- Pasaron `node --check` en los ocho JavaScript modificados y el comprobador de traducciones (468 textos únicos y 0 fallos).
+- En copias temporales en Edge a 375 px, con respuestas simuladas en español e inglés, se comprobaron las seis secciones, el foco, el ancla desconocida, la paginación, las fechas invertidas, el enlace PDF, el filtro de documentos, el chat con 429 y reenvío, la edición del nombre, las contraseñas distintas, el error de contraseña actual, el envío correcto y la salida. Se corrigió el desbordamiento de los números ocultos de los PDF y se repitió el recorrido sin desbordamiento de página.
+- Con una conexión simulada se comprobaron la validación de filtros, los parámetros de las consultas y la agrupación de servicios.
+
+### Arreglos tras la prueba real
+
+Claude detectó estos cinco problemas. ChatGPT los corrigió por encargo de Marcos. Juan no realizó estos cambios.
+
+- **Foco.** Al reactivar los botones de consulta y envío se recupera el foco perdido durante la espera, sin apartarlo de un campo con error ni devolverlo a una sección oculta.
+- **Incidencias.** Una zona de estado anuncia el envío o cuántas respuestas nuevas hay al actualizar. Así se sabe que la consulta terminó sin que el lector de pantalla vuelva a leer toda la conversación.
+- **Errores.** Cada aviso general se muestra en una sola zona. Si el mismo error ya está junto al campo, se evita repetirlo.
+- **Saltar al contenido.** El primer enlace de la página lleva al título visible sin cambiar el ancla, para evitar recorrer toda la cabecera con el teclado.
+- **Pagos pendientes.** Presupuestos e Histórico ofrecen un enlace por pedido pendiente de las filas visibles. Al abrirlo, la web recupera el pedido por su número aunque se haya creado en otra pestaña. Si ya está guardado ese pedido, conserva el desglose.
+
+### Comprobaciones de Claude
+
+El 18/12, en un servidor local de pruebas (puerto 3222) con una base temporal, en español e inglés y con el teclado:
+
+- Pasaron `node --check`, `git diff --check` y el comprobador de traducciones (474 textos, 0 fallos).
+- **Foco.** Tras «Ver respuestas nuevas», «Guardar cambios» y «Cambiar contraseña», el foco vuelve al botón. Con un error va al campo que falla y, tras enviar al chat, al cuadro de texto.
+- **Incidencias.** Al entrar no se anuncia nada. Con 0, 1 y 2 respuestas nuevas el aviso dice «No new replies.», «1 new reply.» y «2 new replies.» en inglés, y «No hay respuestas nuevas.» en español. Al enviar sale «Message sent.» y el cuadro se vacía. Si se envía vacío, el error sale solo junto al campo.
+- **Errores.** Con la contraseña actual mal, el aviso general («Invalid details.») sale una sola vez, en el formulario, y el error concreto junto al campo. Lo escrito se conserva.
+- **Saltar al contenido.** Aparece al recibir el foco y lleva al título de la sección visible (Mi área e Incidencias) sin cambiar la dirección.
+- **Pagos pendientes.** Con dos pedidos sin pagar creados en otras sesiones, Presupuestos e Histórico muestran «You have 2 unpaid orders.» y un enlace por pedido. El enlace abre la pasarela con el desglose y deja la dirección en `index.html#pago`. Un `?pagar=abc` se quita sin tocar el pedido guardado. El pedido de otra persona muestra «We could not find order no. 11…» y no se puede pagar. Tras un pago simulado, el aviso pasa a «Tienes un pedido sin pagar.» y el justificante aparece en Documentos.
+- A 375 px no se desborda nada. En la consola solo aparecen los dos errores provocados a propósito (400 y 404).
+- **Retoque de Claude.** `cliente.js` pone a cero el recuento de respuestas al vaciar el área. Así, otra cuenta que entre en la misma pestaña no hereda el número de la anterior.
+
+**Pendiente.** Probar con un lector de pantalla real y en un móvil físico. Confirmar con Juan si quiere facilitar WhatsApp y teléfono de urgencias.
+
+## 18 de diciembre de 2026 — Persona de contacto en Mis datos
+
+Marcos decidió incorporar este campo del mockup para que una comunidad pueda indicar quién la representa. ChatGPT programó los cambios por encargo de Claude. Juan no realizó estos cambios.
+
+**Trabajo realizado.** En Mis datos, Persona de contacto aparece después del nombre de la comunidad o cliente. Es opcional y admite hasta 100 caracteres. Solo la propia cuenta puede consultarlo o editarlo. Guardar recorta los espacios exteriores, vaciar el campo borra el valor y Cancelar repone el último dato guardado. Se actualizaron el perfil de la API, el modelo, la fila de privacidad y los textos en inglés. La rejilla existente admite los seis campos sin cambiar los estilos.
+
+**Comprobaciones de ChatGPT.** Pasaron `node --check` en los nueve JavaScript modificados y el comprobador de traducciones con 475 textos y 0 fallos. En memoria se comprobó el orden de los campos, el límite de longitud, el recorte, la reposición del perfil y el error del servidor junto al campo con el foco y el texto conservado. Se regeneraron los SQL de migración y hosting y el modelo de Workbench, que pasó la comprobación del generador con 169 columnas.
+
+### Comprobaciones de Claude
+
+Claude revisó todos los cambios de ChatGPT antes de probarlos. Solo retocó el estilo de dos líneas de `servidor.js`. El 18/12 lo probó en un servidor local de pruebas (puerto 3222) con una base temporal y un cliente ficticio, en español e inglés y con el teclado:
+
+- **Guardar.** Con «  María Pérez  » se guarda «María Pérez», sin los espacios, y sale «Datos actualizados.». El dato sigue ahí al volver a cargar la página.
+- **Cancelar.** Tras cambiar el campo sin guardar, Cancelar vuelve a Mi área y repone el dato guardado. Si había un aviso de error, también lo quita.
+- **Vaciar.** Al borrar el campo y guardar, la API devuelve `null`.
+- **Límite.** El campo no deja escribir más de 100 caracteres. Si se fuerzan 101, sale «Máximo 100 caracteres.» («Maximum 100 characters.» en inglés) junto al campo, el foco va a él, lo escrito se conserva y no se envía nada. Al corregirlo y pulsar Intro, se guarda.
+- **Inglés y privacidad.** La etiqueta es «Contact person (optional)». En privacidad, la fila de la cuenta de cliente nombra la persona de contacto en los dos idiomas.
+- **Teclado.** El tabulador recorre Nombre, Persona de contacto, CIF / NIF, Teléfono, Dirección y Correo, el mismo orden que en el mockup.
+- A 375 px los campos van en una sola columna y no se desborda nada. Durante esta prueba, la consola solo mostró el 401 esperado al abrir la página sin sesión.
+
+La actualización de la base, las pruebas automáticas y las mutaciones están en el informe de Marcos.
+
+**Pendiente.** Probar con un lector de pantalla real y en un móvil físico. Abrir el modelo en Workbench. Que Juan revise la fila de privacidad de la cuenta de cliente: no nombra el NIF ni la dirección, que el perfil también guarda.

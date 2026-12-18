@@ -31,10 +31,11 @@ function validarRegistro(entrada = {}) {
   return { datos, errores };
 }
 
-// PUT /api/mi/datos   { nombre, telefono?, nif?, direccion? }   (lo que se deja vacío se borra)
+// PUT /api/mi/datos   { nombre, persona_contacto?, telefono?, nif?, direccion? }   (lo que se deja vacío se borra)
 function validarDatos(entrada = {}) {
   return validarCampos({
     nombre: REGLA_NOMBRE,
+    persona_contacto: { obligatorio: false, max: 100, mensaje: 'Escribe el nombre de la persona de contacto.' },
     telefono: REGLA_TELEFONO,
     nif: { obligatorio: false, max: 15, patron: /^[A-Za-z0-9-]{8,15}$/, mensaje: 'El NIF o CIF no es válido.' },
     direccion: { obligatorio: false, max: 255, mensaje: 'Escribe la dirección de facturación.' }

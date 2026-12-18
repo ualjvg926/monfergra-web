@@ -24,6 +24,22 @@ const REGISTROS = path.join(os.tmpdir(), 'monfergra-mutaciones');
 //   [archivo desde controlador/, texto original, texto estropeado]...). Los del modelo van con «../modelo/…».
 const m = (id, nombre, bateria, partes, ...cambios) => ({ id, nombre, bateria, partes, cambios });
 const MUTACIONES = [
+  m('S18a', 'El perfil omite la persona de contacto', 'cuentas', 'cuentasDeCliente',
+    ['controladores/clienteControlador.js', 'persona_contacto: c.persona_contacto, ', '']),
+  m('S18b', 'Se pierde la persona de contacto al guardar', 'cuentas', 'cuentasDeCliente',
+    ['modelos/clienteModelo.js', 'persona_contacto || null', 'null']),
+  m('S18c', 'Se admite una persona de contacto de más de 100 caracteres', 'cuentas', 'cuentasDeCliente',
+    ['validadores/cliente.js', 'persona_contacto: { obligatorio: false, max: 100,', 'persona_contacto: { obligatorio: false,']),
+  m('S18d', 'El arranque no exige la persona de contacto', 'arreglos', 'actualizarContacto',
+    ['servidor.js', "  { tabla: 'cliente', columna: 'persona_contacto', script: A_18_12 },\n", '']),
+  m('S18e', 'El aviso solo nombra la primera actualización pendiente', 'arreglos', 'actualizarContacto',
+    ['servidor.js', "pendientes.join(' y después modelo/')", 'pendientes[0]']),
+  m('S18f', 'La segunda importación llega al ALTER sin comprobar la columna', 'arreglos', 'actualizarContacto',
+    ['../modelo/actualizar_18-12.sql', ',\n  CONSTRAINT ck_ya_existe_persona_contacto CHECK (pendiente = 1)', '']),
+  m('S16a', 'Se aceptan fechas inexistentes en Mi área', 'cuentas', 'cuentasDeCliente',
+    ['controladores/clienteControlador.js', '!fechaReal(fecha)', 'false']),
+  m('S16b', 'Se excluye el último segundo del día en Mi área', 'cuentas', 'cuentasDeCliente',
+    ['modelos/solicitudModelo.js', 's.fecha_solicitud <= ?', 's.fecha_solicitud < ?']),
   m('S15a', 'Se admiten milésimas en la reserva', 'arreglos', 'serviciosAdmin',
     ['validadores/servicio.js', '{1,2}', '{1,3}']),
   m('S15b', 'Se permite una reserva gratis al cambiar el importe', 'arreglos', 'serviciosAdmin',

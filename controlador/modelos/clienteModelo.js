@@ -6,16 +6,16 @@
 //     Guarda cuándo se aceptó la privacidad (cliente.fecha_acepta_privacidad): el validador la exige.
 //   buscarPorCorreo(correo)      -> { id, correo, nombre, contrasena_hash } | null
 //   buscarPorId(id)              -> CLIENTE | null
-//   actualizar(id, { nombre, telefono, nif, direccion }) -> CLIENTE | null
+//   actualizar(id, { nombre, persona_contacto, telefono, nif, direccion }) -> CLIENTE | null
 //   contrasenaDe(id)             -> hash | null
 //   cambiarContrasena(id, hash)
-//     CLIENTE = { id, nombre, correo, telefono, nif, direccion, fecha_alta }
+//     CLIENTE = { id, nombre, persona_contacto, correo, telefono, nif, direccion, fecha_alta }
 const bd = require('./conexion');
 const actividad = require('./actividadModelo');
 const { transaccion } = require('./transaccion');
 
 async function buscarPorId(id) {
-  const [f] = await bd.query('SELECT id, nombre, correo, telefono, fecha_alta, nif, direccion FROM cliente WHERE id = ?', [id]);
+  const [f] = await bd.query('SELECT id, nombre, persona_contacto, correo, telefono, fecha_alta, nif, direccion FROM cliente WHERE id = ?', [id]);
   return f[0] || null;
 }
 
@@ -60,10 +60,10 @@ async function anotarAcceso(id) {
   await cambio(id, 'cliente.entrar', 'UPDATE cliente SET ultimo_acceso = NOW() WHERE id = ?', []);
 }
 
-async function actualizar(id, { nombre, telefono, nif, direccion }) {
+async function actualizar(id, { nombre, persona_contacto, telefono, nif, direccion }) {
   const existe = await cambio(id, 'cliente.actualizar',
-    'UPDATE cliente SET nombre = ?, telefono = ?, nif = ?, direccion = ? WHERE id = ?',
-    [nombre, telefono || null, nif || null, direccion || null]);
+    'UPDATE cliente SET nombre = ?, persona_contacto = ?, telefono = ?, nif = ?, direccion = ? WHERE id = ?',
+    [nombre, persona_contacto || null, telefono || null, nif || null, direccion || null]);
   return existe ? buscarPorId(id) : null;
 }
 

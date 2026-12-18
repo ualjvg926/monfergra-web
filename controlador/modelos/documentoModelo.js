@@ -8,7 +8,7 @@
 //   anular(id) -> anota el fallo de guardado y elimina la fila sin reutilizar el número
 //   buscarPorOrigen(tipo, { pedidoId | solicitudId }) -> fila | null
 //   buscarPorId(id) -> fila | null
-//   delCliente(clienteId) -> [ fila ]   documentos de sus pedidos y solicitudes, más recientes primero
+//   delCliente(clienteId) -> [ fila con servicios ]   documentos de sus pedidos y solicitudes, más recientes primero
 //   deCliente(id, clienteId) -> fila | null   (solo si es de ese cliente)
 //     fila = { id, tipo, numero, solicitud_id, pedido_id, ruta_pdf, fecha_emision }
 const bd = require('./conexion');
@@ -71,9 +71,22 @@ const DEL_CLIENTE = `
   WHERE (p1.cliente_id = ? OR p2.cliente_id = ?)`;
 
 async function delCliente(clienteId) {
-  const [f] = await bd.query(`SELECT ${COLUMNAS} ${DEL_CLIENTE} ORDER BY d.fecha_emision DESC, d.id DESC`,
-    [clienteId, clienteId]);
-  return f;
+  // Una cita corresponde a una solicitud. Para el justificante solo cuentan las líneas cobradas.
+  const [filas] = await bd.query(`
+    SELECT DISTINCT ${COLUMNAS}, sv.nombre AS servicio
+    FROM documento d
+    LEFT JOIN solicitud cita ON cita.id = d.solicitud_id
+    JOIN pedido p ON p.id = COALESCE(d.pedido_id, cita.pedido_id)
+    LEFT JOIN solicitud cobro ON d.tipo = 'factura' AND cobro.pedido_id = p.id AND cobro.cobrada = 1
+    LEFT JOIN servicio sv ON sv.id = COALESCE(cita.servicio_id, cobro.servicio_id)
+    WHERE p.cliente_id = ?
+    ORDER BY d.fecha_emision DESC, d.id DESC, sv.nombre`, [clienteId]);
+  const documentos = new Map();
+  for (const { servicio, ...d } of filas) {
+    if (!documentos.has(d.id)) documentos.set(d.id, { ...d, servicios: [] });
+    if (servicio) documentos.get(d.id).servicios.push(servicio);
+  }
+  return [...documentos.values()];
 }
 
 async function deCliente(id, clienteId) {

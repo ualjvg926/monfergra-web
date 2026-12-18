@@ -8,7 +8,7 @@
 //   rechazar(id, adminId) -> fila actualizada | null (solo si estaba pendiente)
 //   devolver(id, adminId) -> fila actualizada | null (rechazada, cobrada y sin devolución previa)
 //   completar(id, adminId) -> fila actualizada | null (solo si estaba confirmada)
-//   delCliente(clienteId, { estado?, limite, offset }) -> { filas, total }
+//   delCliente(clienteId, { estado?, servicio?, desde?, hasta?, limite, offset }) -> { filas, total }
 //   Cada fila lleva el contacto de la solicitud, cobrada y la fecha y responsable de cada cambio.
 const bd = require('./conexion');
 const actividad = require('./actividadModelo');
@@ -152,8 +152,11 @@ async function completar(id, adminId) {
   return cambio ? buscarPorId(id) : null;
 }
 
-async function delCliente(clienteId, { estado, limite, offset }) {
+async function delCliente(clienteId, { estado, servicio, desde, hasta, limite, offset }) {
   const cond = ['p.cliente_id = ?'], params = [clienteId];
+  if (servicio) { cond.push('s.servicio_id = ?'); params.push(servicio); }
+  if (desde) { cond.push('s.fecha_solicitud >= ?'); params.push(desde + ' 00:00:00'); }
+  if (hasta) { cond.push('s.fecha_solicitud <= ?'); params.push(hasta + ' 23:59:59'); }
   if (estado) { cond.push('s.estado = ?'); params.push(estado); }
   const where = cond.join(' AND ');
   const [filas] = await bd.query(
