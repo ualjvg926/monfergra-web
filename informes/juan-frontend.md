@@ -375,3 +375,18 @@ La actualización de la base, las pruebas automáticas y las mutaciones están e
 Revisé lo que Marcos dejó pendiente para mí. Con ayuda de Claude, la fila «Usas el chat o tu cuenta de cliente» de `privacidad.html` nombra ahora el CIF / NIF y la dirección, que el perfil también guarda. Se actualizó su traducción en `idioma.js` y `node --check` pasa.
 
 **Pendiente de decidir con el equipo y el cliente.** Datos de contacto y textos legales (marcados en la política), importes reales, WhatsApp y teléfono de urgencias, qué versión de la política prevalece y la revisión de las traducciones al inglés.
+
+## 19 de diciembre de 2026 — Revisión de traducciones, zoom y móvil
+
+Revisé con Claude los puntos pendientes del 18/12, salvo el despliegue.
+
+**Trabajo realizado.**
+- Se leyeron las 607 entradas de `idioma.js`. Respetan el glosario y no hay errores de sentido. Solo se unificó el apóstrofo tipográfico en «contact person’s».
+- Los datos de la empresa, los textos legales, los importes reales, WhatsApp y el teléfono de urgencias siguen pendientes del cliente. No se añadieron datos provisionales.
+
+**Comprobado por Claude en el navegador integrado**, con la vista servida en local y el modo de demostración (sin base de datos):
+- A 640 px de ancho, equivalente al zoom del 200 % en una pantalla de 1280 px, `index.html`, Piscinas, `cliente.html`, `privacidad.html` y `admin.html?demo=1` no se desbordan en español ni en inglés.
+- En inglés, Contacto y la encuesta muestran sus errores traducidos junto a cada campo, y la consola no avisa de textos sin traducción.
+- A 375 px el menú se abre, se cierra con Escape y devuelve el foco al botón. El carrito sigue visible y la página no se desborda.
+
+**Pendiente.** Lector de pantalla real, un móvil físico y decidir si la política en inglés indica que prevalece la versión en español.

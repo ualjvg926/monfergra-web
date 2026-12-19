@@ -570,7 +570,7 @@ const traducciones = /* inicio EN */
   "Mantén actualizados tus datos de contacto para que podamos atenderte mejor.": "Keep your contact details up to date so we can assist you better.",
   "Nombre de la comunidad o cliente": "Name of residents’ association or customer",
   "Persona de contacto (opcional)": "Contact person (optional)",
-  "Escribe el nombre de la persona de contacto.": "Enter the contact person's name.",
+  "Escribe el nombre de la persona de contacto.": "Enter the contact person’s name.",
   "CIF / NIF (opcional)": "Tax ID (CIF / NIF, optional)",
   "Dirección (opcional)": "Address (optional)",
   "Es tu usuario para entrar. Para cambiarlo, escríbenos desde": "You use this email address to sign in. To change it, contact us via",
