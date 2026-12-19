@@ -204,7 +204,7 @@ const traducciones = /* inicio EN */
   "Conocer cómo lo hacemos y, si lo decidimos, publicar tu opinión en la web con ese nombre": "Find out how we are doing and, if we decide to, publish your review on the website under that name",
   "Tu consentimiento al enviarla (art. 6.1.a)": "Your consent when you submit it (Art. 6(1)(a))",
   "Usas el chat o tu cuenta de cliente": "You use chat or your customer account",
-  "Nombre, correo, teléfono y persona de contacto (opcionales), mensajes, pedidos y facturas. La contraseña se guarda cifrada": "Name, email, optional phone number and contact person, messages, orders and invoices. Your password is stored in encrypted form",
+  "Nombre, correo, teléfono, persona de contacto, CIF / NIF y dirección (opcionales), mensajes, pedidos y facturas. La contraseña se guarda cifrada": "Name, email, optional phone number, contact person, tax ID (CIF / NIF) and address, messages, orders and invoices. Your password is stored in encrypted form",
   "Atenderte y que puedas consultar tus pedidos, facturas y citas": "Help you and let you view your orders, invoices and appointments",
   "Contrato o petición tuya (art. 6.1.b)": "Contract or request from you (Art. 6(1)(b))",
   "Visitas la web": "You visit the website",

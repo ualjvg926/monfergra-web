@@ -369,3 +369,9 @@ Claude revisó todos los cambios de ChatGPT antes de probarlos. Solo retocó el 
 La actualización de la base, las pruebas automáticas y las mutaciones están en el informe de Marcos.
 
 **Pendiente.** Probar con un lector de pantalla real y en un móvil físico. Abrir el modelo en Workbench. Que Juan revise la fila de privacidad de la cuenta de cliente: no nombra el NIF ni la dirección, que el perfil también guarda.
+
+## 19 de diciembre de 2026 — Fila de privacidad de la cuenta de cliente
+
+Revisé lo que Marcos dejó pendiente para mí. Con ayuda de Claude, la fila «Usas el chat o tu cuenta de cliente» de `privacidad.html` nombra ahora el CIF / NIF y la dirección, que el perfil también guarda. Se actualizó su traducción en `idioma.js` y `node --check` pasa.
+
+**Pendiente de decidir con el equipo y el cliente.** Datos de contacto y textos legales (marcados en la política), importes reales, WhatsApp y teléfono de urgencias, qué versión de la política prevalece y la revisión de las traducciones al inglés.
